@@ -125,7 +125,7 @@ export function threadsAfter(world: Readonly<World>, raw: Record<string, unknown
         goal: e.goal || e.title,
         origin: originOf(e.origin ?? ''),
         giver: e.giver ? { npcId: giver?.id ?? null, name: giver?.name ?? e.giver } : null,
-        stakeholders: e.giver ? [{ npcId: giver?.id ?? null, name: giver?.name ?? e.giver, interest: e.goal || 'wants it done' }] : [],
+        stakeholders: e.giver ? [{ npcId: giver?.id ?? null, name: giver?.name ?? e.giver, interest: 'asked for it' }] : [],
         facts: [],
         hidden: [],
         leads: [],

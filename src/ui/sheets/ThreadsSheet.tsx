@@ -29,7 +29,7 @@ const darkWord = (v: number) => (v < 0.25 ? 'gentle' : v < 0.5 ? 'grounded' : v 
 const themeWord = (v: number | undefined) => (v === 0 ? 'never' : v !== undefined && v > 1 ? 'more' : 'as it comes');
 
 function people(world: Readonly<World>, t: Thread): string {
-  const names = t.stakeholders.map((s) => {
+  const names = t.stakeholders.filter((s) => !t.giver || s.name !== t.giver.name).map((s) => {
     const n = s.npcId ? world.npcs[s.npcId] : undefined;
     const name = n ? (n.nameKnown ? n.name : n.knownAs || n.name) : s.name;
     return s.interest ? `${name} (${s.interest})` : name;
@@ -71,7 +71,7 @@ function ThreadCard({ app, world, t, run }: { app: EngineApp; world: Readonly<Wo
           </ul>
         </>
       )}
-      {t.stakeholders.length > 0 && <p class="iee-muted">People: {people(world, t)}.</p>}
+      {people(world, t) && <p class="iee-muted">People: {people(world, t)}.</p>}
       {t.rivals.length > 0 && <p class="iee-muted">Also after it: {t.rivals.join(', ')}.</p>}
       {t.progress.length > 0 && <p class="iee-muted">Last: {t.progress[t.progress.length - 1]!.text}</p>}
       <details class="iee-thread__notes">

@@ -126,9 +126,14 @@ test('a thread taken up, the director pushing it through the world, and a light 
   await page.screenshot({ path: 'test-results/backstage-director.png' });
 
   // A reload keeps it all.
-  await page.reload();
+  await page.evaluate(() => (window as unknown as { ImmersiveEngine: { app: { flush(): Promise<void> } } }).ImmersiveEngine.app.flush());
+  const before = await world(page);
   await openSt(page);
+  await page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { selectCharacterById(id: number): Promise<void> } } }).SillyTavern.getContext().selectCharacterById(0));
+  await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  await expect.poll(async () => (await world(page))?.threads.list[t.id]?.status ?? null, { timeout: 20_000 }).toBe('done');
   w = await world(page);
+  expect(w).toEqual(before);
   expect(w.threads.list[t.id]!.status).toBe('done');
   expect(w.director.config.preset).toBe('wild');
 
