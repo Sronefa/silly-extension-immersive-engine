@@ -41,7 +41,9 @@ export const DeltaSchema = z.object({
   present: z.array(DeltaPersonSchema).max(30).nullable().default(null).describe('EVERY character present with the player right now (not the player), or null if unchanged'),
   mood: Str(60).nullable().default(null).describe('Mood of the scene in 1 to 3 words, or null'),
   tension: z.string().nullable().default(null).describe(`One of: ${TENSION_SCALE.bands.map((b) => b.word).join(', ')}, or null`),
-});
+})
+  // Modules add their own fields (body, belongings, optional modules); keep them through caching.
+  .loose();
 export type Delta = z.infer<typeof DeltaSchema>;
 
 /** Extra corrections only the fix call may make. */

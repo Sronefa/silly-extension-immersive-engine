@@ -1,0 +1,17 @@
+{
+  "_about": "Wound rules. healDays is for a moderate wound (severity 2) left alone in good rest; severity multiplies it. bleed is mL per hour at each severity (1 minor .. 5 critical) before clotting; infect is how readily a dirty wound festers.",
+  "severities": ["minor", "moderate", "serious", "severe", "critical"],
+  "severityHeal": [0.5, 1, 1.7, 2.6, 3.6],
+  "types": {
+    "graze": { "label": "graze", "healDays": 5, "bleed": [2, 8, 25, 60, 120], "infect": 0.4, "open": true, "stitch": false },
+    "cut": { "label": "cut", "healDays": 10, "bleed": [8, 40, 200, 600, 1500], "infect": 0.6, "open": true, "stitch": true },
+    "stab": { "label": "stab wound", "healDays": 21, "bleed": [10, 60, 300, 800, 1800], "infect": 0.9, "open": true, "stitch": true },
+    "bite": { "label": "bite", "healDays": 14, "bleed": [6, 30, 150, 450, 1000], "infect": 1.4, "open": true, "stitch": true },
+    "burn": { "label": "burn", "healDays": 18, "bleed": [0, 0, 0, 0, 0], "infect": 0.8, "open": true, "stitch": false },
+    "bruise": { "label": "bruise", "healDays": 7, "bleed": [0, 0, 0, 0, 0], "infect": 0, "open": false, "stitch": false },
+    "crush": { "label": "crushing injury", "healDays": 28, "bleed": [0, 0, 20, 120, 400], "infect": 0.3, "open": false, "stitch": false },
+    "fracture": { "label": "broken bone", "healDays": 49, "bleed": [0, 0, 10, 60, 200], "infect": 0.2, "open": false, "stitch": false, "splint": true }
+  },
+  "parts": ["head", "face", "neck", "chest", "belly", "back", "left arm", "right arm", "left hand", "right hand", "left leg", "right leg", "left foot", "right foot"],
+  "limbs": ["left arm", "right arm", "left hand", "right hand", "left leg", "right leg", "left foot", "right foot"]
+}

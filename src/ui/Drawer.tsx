@@ -4,6 +4,18 @@ import { closeSheet, drawerOpen, show } from './state';
 
 const ICONS: Record<string, ComponentChildren> = {
   state: <path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm-7 17c0-3.9 3.1-7 7-7s7 3.1 7 7" />,
+  self: (
+    <>
+      <circle cx="12" cy="5" r="2.5" />
+      <path d="M12 8v7M12 10l-5 4M12 10l5 4M12 15l-3.5 6M12 15l3.5 6" />
+    </>
+  ),
+  inventory: (
+    <>
+      <rect x="3.5" y="4" width="17" height="16" rx="2" />
+      <path d="M3.5 9.5h17M3.5 15h17M9 4v16M15 4v16" />
+    </>
+  ),
   calendar: (
     <>
       <rect x="3.5" y="5" width="17" height="15" rx="2" />
@@ -16,6 +28,8 @@ const ICONS: Record<string, ComponentChildren> = {
 };
 
 const TILES: { id: SheetId; label: string }[] = [
+  { id: 'self', label: 'Self' },
+  { id: 'inventory', label: 'Inventory' },
   { id: 'state', label: 'State' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'fix', label: 'Fix state' },

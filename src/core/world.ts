@@ -1,11 +1,13 @@
 import { z } from 'zod';
+import { BodySchema, defaultBody } from '../systems/body/schema';
+import { ItemSchema } from '../systems/inventory/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 2;
+export const WORLD_SCHEMA_VERSION = 3;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -94,6 +96,13 @@ export const TrackerStateSchema = z.object({
   modules: z.record(z.string(), z.object({ enabled: z.boolean(), state: JsonSchema })),
 });
 
+/** Something the player did through a menu (treated a wound, changed clothes), told to the narrator once. */
+export const ActionSchema = z.object({
+  at: z.number().int().nonnegative(),
+  text: ShortText.min(1),
+});
+export type PlayerAction = z.infer<typeof ActionSchema>;
+
 /** One World per chat. */
 export const WorldSchema = z.object({
   schemaVersion: z.literal(WORLD_SCHEMA_VERSION),
@@ -107,6 +116,12 @@ export const WorldSchema = z.object({
   scene: SceneSchema,
   npcs: z.record(z.string(), NpcSchema),
   tracker: TrackerStateSchema,
+  /** The player character's body (Phase 2). */
+  body: BodySchema,
+  /** Every item in the world the engine knows about, wherever it is. */
+  items: z.record(z.string(), ItemSchema),
+  /** Recent menu actions, newest last; the narrator hears the ones since the last reply. */
+  actions: z.array(ActionSchema).max(20),
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -123,5 +138,8 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     scene: { present: [], mood: '', tension: 0 },
     npcs: {},
     tracker: { trackingFrom: null, modules: {} },
+    body: defaultBody(start),
+    items: {},
+    actions: [],
   };
 }
