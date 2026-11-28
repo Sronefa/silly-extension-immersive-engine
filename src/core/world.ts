@@ -12,13 +12,15 @@ import { defaultFactions, defaultNews, FactionsSchema, NewsSchema } from '../sys
 import { defaultLaw, LawSchema } from '../systems/law/schema';
 import { defaultDirector, DirectorSchema } from '../systems/director/schema';
 import { defaultThreads, ThreadsSchema } from '../systems/threads/schema';
+import { defaultLife, LifeSchema } from '../systems/life/schema';
+import { defaultLiving, LivingSchema } from '../systems/living/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 9;
+export const WORLD_SCHEMA_VERSION = 10;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -161,6 +163,10 @@ export const WorldSchema = z.object({
   threads: ThreadsSchema,
   /** The director: pressure points, beats, the coincidence budget and its log (W4). */
   director: DirectorSchema,
+  /** Everyday life: home, jobs, routine, moodlets, life goals, the lives of others, family, letters (W5). */
+  life: LifeSchema,
+  /** The living world: animals, place memory, customs, sickness going round (W5). */
+  living: LivingSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -193,5 +199,7 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     news: defaultNews(),
     threads: defaultThreads(),
     director: defaultDirector(start),
+    life: defaultLife(start),
+    living: defaultLiving(start),
   };
 }

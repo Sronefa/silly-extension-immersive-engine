@@ -108,7 +108,7 @@ function push(b: Builder, ps: Patch[]): void {
 }
 
 /** The sg a number of named coins is worth to the player here. */
-function coinsSg(world: Readonly<World>, amount: number, coin: string | null): number {
+export function coinsSg(world: Readonly<World>, amount: number, coin: string | null): number {
   const ct = findCoinType(world, coin);
   if (!ct) return 0;
   const local = localCurrency(world);

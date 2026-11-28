@@ -297,7 +297,7 @@ describe('the v8 to v9 migration', () => {
     delete v8.director;
     const { world, migrated } = migrateWorld(v8);
     expect(migrated).toBe(true);
-    expect(world.schemaVersion).toBe(9);
+    expect(world.schemaVersion).toBe(10);
     expect(world.threads.list).toEqual({});
     expect(world.director.config.preset).toBe('chronicler');
     expect(world.director.budget).toBe(1);

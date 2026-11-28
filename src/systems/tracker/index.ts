@@ -17,6 +17,8 @@ import { factionsModule, newsModule } from '../factions';
 import { lawModule } from '../law';
 import { threadsModule } from '../threads';
 import { directorModule } from '../director';
+import { lifeModule } from '../life';
+import { livingModule } from '../living';
 import { peopleModule, placeModule, playerModule, sceneModule } from '../world';
 import type { Delta, DeltaOptions, DeltaResult, Fix } from './delta';
 import { DeltaSchema, deltaToPatches, FixSchema } from './delta';
@@ -48,6 +50,8 @@ export function createTracker(): ModuleRegistry {
     .register(newsModule)
     .register(threadsModule)
     .register(directorModule)
+    .register(lifeModule)
+    .register(livingModule)
     .register(bladderModule);
 }
 
