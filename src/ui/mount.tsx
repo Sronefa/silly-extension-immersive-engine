@@ -6,6 +6,9 @@ import { loadCreator } from './creator/store';
 import { Drawer } from './Drawer';
 import { TalkStrip } from './talk/TalkStrip';
 import { openGame } from './game';
+import { MapSheet } from './travel/MapSheet';
+import { TravelStrip } from './travel/TravelStrip';
+import { startLightScreen } from './travel/screen';
 import { Hud } from './Hud';
 import { EditPanel } from './sheets/EditPanel';
 import { FixPanel } from './sheets/FixPanel';
@@ -43,6 +46,8 @@ function Sheets({ app }: { app: EngineApp }) {
       return <CreatorSheet app={app} />;
     case 'studio':
       return <StudioSheet app={app} />;
+    case 'map':
+      return <MapSheet app={app} />;
     default:
       return null;
   }
@@ -54,6 +59,7 @@ function Root({ app }: { app: EngineApp }) {
       <div class="iee-top">
         <Hud app={app} />
         <TalkStrip app={app} />
+        <TravelStrip app={app} />
       </div>
       {app.status.value !== 'no-chat' && <Drawer onPlay={() => void openGame(app).catch((e) => console.error('[Immersive Engine] game view failed to load', e))} />}
       <Sheets app={app} />
@@ -67,6 +73,7 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   root.classList.add('iee-root');
   render(<Root app={app} />, root);
   const stopChatView = new ChatViewController(app).start();
+  const stopScreen = startLightScreen(app);
   void loadCreator(app.host.bulk);
   // Automatic portraits: whenever the scene or the album changes, paint the next missing face (one at a time).
   const stopAuto = effect(() => {
@@ -76,6 +83,7 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   });
   return () => {
     stopAuto();
+    stopScreen();
     stopChatView();
     render(null, root);
   };

@@ -198,6 +198,30 @@ export function FieldsSheet({ app }: { app: EngineApp }) {
           />{' '}
           Let the rules decide attempts, talks and fights (one small hidden call per message)
         </label>
+        <label class="iee-check">
+          <input
+            type="checkbox"
+            checked={app.settings.value.travel.engine}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              app.updateSettings((s) => ({ ...s, travel: { ...s.travel, engine: on } }));
+            }}
+            data-testid="iee-set-travel"
+          />{' '}
+          Walk journeys in engine beats (the narrator tells each stretch of road)
+        </label>
+        <label class="iee-check">
+          <input
+            type="checkbox"
+            checked={app.settings.value.light.screen}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              app.updateSettings((s) => ({ ...s, light: { ...s.light, screen: on } }));
+            }}
+            data-testid="iee-set-light-screen"
+          />{' '}
+          Darken the screen with the light where your character is
+        </label>
       </section>
     </Sheet>
   );

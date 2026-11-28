@@ -120,6 +120,14 @@ export class FakeHost implements HostAdapter {
     return l;
   }
 
+  /** Messages sent from the UI as the player (tests answer them). */
+  readonly sentAsPlayer: string[] = [];
+
+  async sendAsPlayer(text: string): Promise<void> {
+    this.sentAsPlayer.push(text);
+    this.send(text);
+  }
+
   /** The player sends a message (no event; the reply's message-received drives the tracker, as in ST). */
   send(text: string): number {
     const l = this.list();

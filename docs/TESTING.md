@@ -32,6 +32,14 @@ hairpin and remembered locks, haggling, fit and wording, the lie ledger, weapon 
 v6 migration) and `tests/host/phase5.test.ts` (the engine resolves a haggle and a climb before the narrator writes,
 the outcome lands with the reply, a swipe reuses the same outcome without a new call, the decider switch).
 
+Phase 6 adds `tests/systems/worldclock.test.ts` (the same weather for the same world and time, every climate's wet
+days, fronts moving with the prevailing wind, mud after rain, forecasts by skill and signs, rain soaking with and
+without a cloak, daylight and moonlight levels, night vision by race, a sealed cellar, a torch burning out and the eyes
+adjusting, a told place on the map, a 60 km road walked in beats with a stop at dusk, a gone bridge, an old map,
+getting lost, beat lengths, the v6 to v7 migration) and `tests/host/phase6.test.ts` (a told place becomes a journey,
+each turn on the road is one engine beat the narrator is told before it writes, the narrator's own minutes are
+dropped, a swipe retells the same beat).
+
 ## Tests in a real SillyTavern
 
 `tests/browser/st-smoke.spec.ts` drives a real SillyTavern on a phone-sized Chromium:
@@ -103,3 +111,9 @@ The stub answers the decider call (`[Immersive Engine · decider]`) per `market 
 outcome the narrator was told. It checks the haggle opens with Tam's profile and the asking price, the talk strip
 (words only, price, approach chips, walk away), that a swipe reuses the outcome without a new decider call, and that
 the climb shows in Backstage under Rolls and outcomes with its factors.
+
+`tests/browser/st-travel.spec.ts` is the Phase 6 check: at an inn the innkeeper tells the way to Velmar (`road N`
+lines), the player sets off and walks on. It checks the told site, the travel strip (where to, how far in words,
+pace and beat chips in the options drawer), that a one-hour beat moves the clock by exactly one hour whatever the
+narrator claims, that a swipe retells the same `[Travel, ...]` stretch and lands the same, the world map (Velmar with
+its doubt circle, your position, the sky card with weather, light and the forecast) and stopping from the strip.

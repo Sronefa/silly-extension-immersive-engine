@@ -100,9 +100,21 @@ const MARKET = [
 ];
 export const MARKET_TURNS = MARKET.length;
 
+// Phase 6: the road to Velmar. The innkeeper tells the way, the player sets off and walks on in engine beats.
+const crookedMug = { name: 'The Crooked Mug', kind: 'inn', within: 'Harrowford', nameKnown: true, knownAs: '', description: 'A low inn by the east road.' };
+const ROAD = [
+  { reply: 'Rain drums on the shutters of the Crooked Mug.', delta: { activity: 'talk', minutes: 5, location: crookedMug, tension: 'calm' } },
+  { reply: '"Velmar? A day east along the road, past the old bridge," the innkeeper says.', delta: { activity: 'talk', minutes: 3, geography: [{ place: 'Velmar', from: null, direction: 'e', km: 30, by: 'road', walled: true, howKnown: 'told', teller: 'the innkeeper' }] } },
+  { reply: 'You shoulder your pack and step out onto the road east.', delta: { activity: 'walk', minutes: 5, travel: { setOff: 'Velmar' } } },
+];
+const ROAD_WALK = { reply: 'The road winds east through wet fields.', delta: { activity: 'walk', minutes: 300 } };
+const roadTurn = (n) => ROAD[n] ?? ROAD_WALK;
+
 function delta(key) {
   const mk = /^m(\d+)$/.exec(key);
   if (mk) return MARKET[Number(mk[1])]?.delta ?? {};
+  const rk = /^r(\d+)$/.exec(key);
+  if (rk) return roadTurn(Number(rk[1])).delta;
   const pk = /^p(\d+)$/.exec(key);
   if (pk) return peopleTurn(Number(pk[1])).delta;
   const j = /^j(\d+)$/.exec(key);
@@ -223,6 +235,13 @@ function reply(body) {
     const outcome = hit ? hit.slice(hit.search(/(^|\n)ENGINE/)).trim().split('\n')[0] : null;
     log.main.push({ turn: null, market: Number(mn), outcome });
     return `${MARKET[Number(mn)]?.reply ?? 'The market bustles.'} ⟦d:m${mn}⟧`;
+  }
+  const rn = /road (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (rn !== undefined) {
+    const hit = messages.map((m) => text(m.content)).find((t) => t.includes('[Travel, already decided'));
+    const outcome = hit ? hit.slice(hit.indexOf('[Travel, already decided')).split(']')[0] + ']' : null;
+    log.main.push({ turn: null, road: Number(rn), outcome });
+    return `${roadTurn(Number(rn)).reply} ⟦d:r${rn}⟧`;
   }
   const pn = /people (\d+)/.exec(text(lastUser?.content))?.[1];
   if (pn !== undefined) {

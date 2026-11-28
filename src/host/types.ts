@@ -124,4 +124,6 @@ export interface HostAdapter {
    * generation that is not added to the chat).
    */
   narrate(instruction: string): Promise<string>;
+  /** Send a message as the player, as if typed and sent (the reply follows as usual). */
+  sendAsPlayer(text: string): Promise<void>;
 }

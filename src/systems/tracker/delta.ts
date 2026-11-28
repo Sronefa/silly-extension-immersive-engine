@@ -122,6 +122,8 @@ export interface DeltaOptions {
   visibility: (fieldId: string) => Visibility;
   /** Fix mode: minutes is a signed correction instead of a duration estimate. */
   fix?: boolean;
+  /** The engine already owns this exchange's time (a travel beat): move the clock exactly this many minutes. */
+  minutes?: number;
 }
 
 export interface DeltaResult {
@@ -147,6 +149,9 @@ export function deltaToPatches(world: Readonly<World>, delta: Delta | Fix, optio
   if (options.fix) {
     const secs = Math.round((Number(delta.minutes) || 0) * 60);
     if (secs !== 0) patches.push({ type: 'clock.set', payload: { seconds: Math.max(0, world.clock.seconds + secs) } });
+  } else if (options.minutes !== undefined) {
+    const secs = Math.max(0, Math.round(options.minutes * 60));
+    if (secs > 0) patches.push({ type: 'clock.advance', payload: { seconds: secs } });
   } else {
     const c = clampDuration(delta.activity, delta.minutes);
     if (c.clamped) notes.push(`Time estimate of ${delta.minutes} min for "${c.activity}" clamped to ${Math.round(c.seconds / 6) / 10} min`);
