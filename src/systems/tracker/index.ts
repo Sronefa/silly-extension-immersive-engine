@@ -3,6 +3,7 @@ import type { Patch } from '../../core/patch';
 import { applyPatches } from '../../core/patch';
 import type { World } from '../../core/world';
 import { bodyModule } from '../body';
+import { characterModule } from '../creator';
 import { inventoryModule } from '../inventory';
 import { bladderModule } from '../modules/bladder';
 import { memoryModule } from '../people';
@@ -16,7 +17,7 @@ import { ModuleRegistry } from './framework';
 export * from './framework';
 export * from './views';
 
-/** The tracker with every core module (Phases 1 to 3) and the optional modules registered. */
+/** The tracker with every core module (Phases 1 to 4) and the optional modules registered. */
 export function createTracker(): ModuleRegistry {
   return new ModuleRegistry()
     .register(timeModule)
@@ -25,6 +26,7 @@ export function createTracker(): ModuleRegistry {
     .register(sceneModule)
     .register(peopleModule)
     .register(bodyModule)
+    .register(characterModule)
     .register(inventoryModule)
     .register(memoryModule)
     .register(bladderModule);

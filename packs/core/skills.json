@@ -10,6 +10,13 @@
     { "name": "Master", "xp": 1500 }
   ],
   "skills": {
+    "farming": { "name": "Farming", "attr": "endurance", "aliases": ["farm", "farmwork", "ploughing", "harvest"] },
+    "fishing": { "name": "Fishing", "attr": "perception", "aliases": ["fish", "angling", "nets"] },
+    "sailing": { "name": "Sailing", "attr": "agility", "aliases": ["sail", "seamanship", "boating", "rowing"] },
+    "mining": { "name": "Mining", "attr": "strength", "aliases": ["mine", "digging", "quarrying"] },
+    "animals": { "name": "Animal handling", "attr": "charisma", "aliases": ["animal handling", "taming", "husbandry", "horses"] },
+    "etiquette": { "name": "Etiquette", "attr": "presence", "aliases": ["manners", "court manners", "courtesy"] },
+    "lore": { "name": "Lore", "attr": "intellect", "aliases": ["history", "legends", "scholarship", "knowledge"] },
     "medicine": { "name": "Medicine", "attr": "intellect", "aliases": ["first aid", "healing", "surgery", "treat wounds"] },
     "herbalism": { "name": "Herbalism", "attr": "intellect", "aliases": ["herbs", "alchemy"] },
     "cooking": { "name": "Cooking", "attr": "wits", "aliases": ["cook", "baking"] },

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BodySchema, defaultBody } from '../systems/body/schema';
+import { CharacterSchema, defaultCharacter } from '../systems/creator/schema';
 import { ItemSchema } from '../systems/inventory/schema';
 import { defaultPeople, PeopleStateSchema } from '../systems/people/schema';
 import { JsonSchema } from './json';
@@ -8,7 +9,7 @@ import { JsonSchema } from './json';
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 4;
+export const WORLD_SCHEMA_VERSION = 5;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -127,6 +128,8 @@ export const WorldSchema = z.object({
   actions: z.array(ActionSchema).max(20),
   /** Minds, bonds, gossip and pledges of the people in the world (Phase 3). */
   people: PeopleStateSchema,
+  /** The character made in the creator (Phase 4): the locked look, background and mind. */
+  character: CharacterSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -147,5 +150,6 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     items: {},
     actions: [],
     people: defaultPeople(start),
+    character: defaultCharacter(),
   };
 }
