@@ -3,7 +3,20 @@
 A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
 
-> Status: **Phase 7 (society: money, law and factions).** Every realm mints its own coins by real metal weight:
+> Status: **Phase 8 (story: Threads and the director).** Quests are Threads: real situations that come out of the
+> story (a request, an event, a rumour, a find, your own goal), never authored. The engine keeps what you know, your
+> leads, who has a stake, the agreed pay and a deadline in words; the world does not wait, so a passed deadline fails
+> the thread. Closing is light: a one-line epilogue and a short "what changed" list in the Chronicle, and each thread
+> gets a Quests entry in the chat's lorebook and a marker on known places of the map. The director reads pressure
+> points out of the world (debts, the watch, wars, shortages, grudges, promises, stalled threads, tensions the story
+> set up) and lets at most one grounded event through per look, with its cause chain; quiet days are allowed, signs
+> come first only sometimes, lucky breaks come from a strict coincidence budget, and a rare plausible last chance
+> before a death is paid from it. A small hidden call may suggest events, but each must cite a pressure point or it is
+> refused. Presets (Chronicler, Saga, Cruel, Wild), frequency, darkness, themes, a never-touch list and your own wish
+> for the story are in the new Threads screen's Director tab; the log with its causes sits in Backstage behind a
+> spoiler button.
+>
+> Phase 7 (society: money, law and factions): every realm mints its own coins by real metal weight:
 > home money counts at face, foreign or clipped coin is weighed less a cut, stalls refuse gold and send you to the
 > money changer, and a false coin may be bitten. Prices live per town (what the land makes is cheap, what it lacks is
 > dear, seasons, war and famine shocks), and you remember what you paid elsewhere. When a trader is in the scene, a

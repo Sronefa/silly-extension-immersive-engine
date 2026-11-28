@@ -39,6 +39,15 @@ death sentence carried out, legal status from the creator's words, a war shock a
 level of detail, the v7 to v8 migration) and `tests/host/phase7.test.ts` (wages in local coin, buying and haggling
 from the market menu, a loan taken in the story and repaid from the menu, a theft with a witness).
 
+Phase 8 adds `tests/systems/story.test.ts` (a thread opened from a request with giver, deadline and snapshot, facts,
+leads and hidden truths, closing with an epilogue and "what changed", deadlines failing threads on the daily tick;
+the director's pressure points and cause chains, deterministic picks, foreshadowing signs before the event, quiet
+days, refusing AI events with no cause, on the never-touch list or needing a spent coincidence, the slow budget
+refill and presets, stalled-thread nudges, the last chance with a friend present and none alone in the wild, story
+tensions cooling, the darkness knob, the v8 to v9 migration) and `tests/host/phase8.test.ts` (the exit test through
+the full app: a thread from Mira, the director's side call with one grounded and one refused proposal, replay on a
+swipe back, the beat told once, notes, the light closing).
+
 Phase 6 adds `tests/systems/worldclock.test.ts` (the same weather for the same world and time, every climate's wet
 days, fronts moving with the prevailing wind, mud after rain, forecasts by skill and signs, rain soaking with and
 without a cloak, daylight and moonlight levels, night vision by race, a sealed cellar, a torch burning out and the eyes
@@ -129,3 +138,10 @@ lines), the player sets off and walks on. It checks the told site, the travel st
 pace and beat chips in the options drawer), that a one-hour beat moves the clock by exactly one hour whatever the
 narrator claims, that a swipe retells the same `[Travel, ...]` stretch and lands the same, the world map (Velmar with
 its doubt circle, your position, the sky card with weather, light and the forecast) and stopping from the strip.
+
+`tests/browser/st-story.spec.ts` is the Phase 8 check (`story N` lines; the stub answers the director call
+`[Immersive Engine · director]` with one event citing the thread and one with no cause). Mira asks the player to find
+her brother; it checks the Threads screen (under way, deadline in words), switches the director to Wild in the
+Director tab, lets a night pass so the director lets the grounded event through and refuses the other, checks the
+narrator is told it on the next reply, the new lead, the closing into the Chronicle, the Backstage director log behind
+its spoiler button, and a reload.
