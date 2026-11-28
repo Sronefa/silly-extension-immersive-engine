@@ -1,5 +1,5 @@
 import type { Grid, PlacedProp } from './grid';
-import { inside, levelOf, propOn, surfaceAt, tileOf, topLevels } from './grid';
+import { crossOk, inside, levelOf, propOn, surfaceAt, tileOf, topLevels } from './grid';
 import type { Vec2 } from './iso';
 import { LEVEL_M } from './iso';
 
@@ -94,7 +94,10 @@ function footprint(x: number, y: number, radius: number): [number, number][] {
  * height under it, see Support.step); in the air it may pass over anything lower than its feet (`fromZ` is z).
  */
 export function canOccupy(g: Grid, b: BodyLike, x: number, y: number, radius: number, fromZ: number, air: boolean): boolean {
+  const [cr, cc] = tileOf(x, y);
   for (const [px, py] of footprint(x, y, radius)) {
+    const [pr, pc] = tileOf(px, py);
+    if ((pr !== cr || pc !== cc) && !crossOk(g, cr, cc, pr, pc)) return false;
     // In the air a prop top counts as reachable when the feet are above it; on the ground only from its height.
     const s = supportAt(g, b, px, py, air ? fromZ + 0.2 : fromZ + stepUp(g, b));
     if (s.blocked) return false;
@@ -118,13 +121,19 @@ export function moveBody(g: Grid, b: BodyLike, pos: Vec2, dx: number, dy: number
   if (!canOccupy(g, b, x, y, radius, z, air)) radius = 0;
   const sx = dx / steps;
   const sy = dy / steps;
+  const through = (nx: number, ny: number) => {
+    const [r0, c0] = tileOf(x, y);
+    const [r1, c1] = tileOf(nx, ny);
+    return crossOk(g, r0, c0, r1, c1);
+  };
+  const ok = (nx: number, ny: number) => through(nx, ny) && canOccupy(g, b, nx, ny, radius, z, air);
   for (let i = 0; i < steps; i++) {
-    if (canOccupy(g, b, x + sx, y + sy, radius, z, air)) {
+    if (ok(x + sx, y + sy)) {
       x += sx;
       y += sy;
-    } else if (sx !== 0 && canOccupy(g, b, x + sx, y, radius, z, air)) {
+    } else if (sx !== 0 && ok(x + sx, y)) {
       x += sx;
-    } else if (sy !== 0 && canOccupy(g, b, x, y + sy, radius, z, air)) {
+    } else if (sy !== 0 && ok(x, y + sy)) {
       y += sy;
     } else {
       break;

@@ -1,5 +1,5 @@
 import type { Grid } from './grid';
-import { inside, levelOf, tileOf, walkable } from './grid';
+import { crossOk, doorBetween, inside, levelOf, tileOf, walkable } from './grid';
 import type { Vec2 } from './iso';
 
 /**
@@ -16,12 +16,22 @@ export function canStand(g: Grid, x: number, y: number, radius: number, fromLeve
     [x - radius, y + radius],
     [x + radius, y + radius],
   ];
+  const [cr, cc] = tileOf(x, y);
   for (const [px, py] of pts) {
     const [r, c] = tileOf(px, py);
     if (!walkable(g, r, c)) return false;
     if (Math.abs(levelOf(g, r, c) - fromLevel) > g.maxStep) return false;
+    // A body never pokes through a wall between rooms.
+    if ((r !== cr || c !== cc) && !crossOk(g, cr, cc, r, c)) return false;
   }
   return true;
+}
+
+/** Does moving the center from a to b cross a closed wall edge. */
+export function crosses(g: Grid, ax: number, ay: number, bx: number, by: number): boolean {
+  const [r0, c0] = tileOf(ax, ay);
+  const [r1, c1] = tileOf(bx, by);
+  return !crossOk(g, r0, c0, r1, c1);
 }
 
 function levelUnder(g: Grid, x: number, y: number): number {
@@ -41,12 +51,13 @@ export function moveWithCollision(g: Grid, pos: Vec2, dx: number, dy: number, ra
   const sy = dy / steps;
   for (let i = 0; i < steps; i++) {
     const from = levelUnder(g, x, y);
-    if (canStand(g, x + sx, y + sy, radius, from)) {
+    const ok = (nx: number, ny: number) => canStand(g, nx, ny, radius, from) && !crosses(g, x, y, nx, ny);
+    if (ok(x + sx, y + sy)) {
       x += sx;
       y += sy;
-    } else if (sx !== 0 && canStand(g, x + sx, y, radius, from)) {
+    } else if (sx !== 0 && ok(x + sx, y)) {
       x += sx;
-    } else if (sy !== 0 && canStand(g, x, y + sy, radius, from)) {
+    } else if (sy !== 0 && ok(x, y + sy)) {
       y += sy;
     } else {
       break;
@@ -60,17 +71,29 @@ export function segmentClear(g: Grid, a: Vec2, b: Vec2, radius: number): boolean
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const n = Math.max(1, Math.ceil(len / 0.1));
   let level = levelUnder(g, a.x, a.y);
+  let px = a.x;
+  let py = a.y;
   for (let i = 1; i <= n; i++) {
     const x = a.x + ((b.x - a.x) * i) / n;
     const y = a.y + ((b.y - a.y) * i) / n;
-    if (!canStand(g, x, y, radius, level)) return false;
+    if (!canStand(g, x, y, radius, level) || crosses(g, px, py, x, y)) return false;
     level = levelUnder(g, x, y);
+    px = x;
+    py = y;
   }
   return true;
 }
 
-function stepOk(g: Grid, r0: number, c0: number, r1: number, c1: number): boolean {
-  return walkable(g, r1, c1) && Math.abs(levelOf(g, r1, c1) - levelOf(g, r0, c0)) <= g.maxStep;
+/**
+ * Can one step between neighbor tiles. Closed doors count as passable for paths (walking into one opens
+ * it, see PlaceSession); only walls and locked or hidden doors stop a path.
+ */
+function stepOk(g: Grid, r0: number, c0: number, r1: number, c1: number, doors = true): boolean {
+  if (!walkable(g, r1, c1) || Math.abs(levelOf(g, r1, c1) - levelOf(g, r0, c0)) > g.maxStep) return false;
+  if (crossOk(g, r0, c0, r1, c1)) return true;
+  if (!doors || Math.abs(r1 - r0) + Math.abs(c1 - c0) !== 1) return false;
+  const d = doorBetween(g, r0, c0, r1, c1);
+  return !!d && !d.hidden && !d.locked;
 }
 
 const DIRS: [number, number, number][] = [

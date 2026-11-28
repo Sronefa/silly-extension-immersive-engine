@@ -9,6 +9,7 @@
     "rug": { "kind": "floor", "material": "wool", "sound": "soft", "art": { "paint": "rug", "params": { "base": "#8e2f2a", "border": "#d9a84a", "inner": "#5c1d1d" } } },
     "doormat": { "kind": "floor", "material": "straw", "sound": "soft", "art": { "paint": "doormat", "params": { "base": "#b08d4f", "dark": "#7d6334" } } },
     "stairs-wood": { "kind": "floor", "material": "wood", "sound": "creak", "art": { "paint": "stairs", "params": { "base": "#8f5f37", "dark": "#5a381f", "light": "#b07c4e" } } },
+    "stair-hole": { "kind": "floor", "material": "wood", "sound": "creak", "verbs": ["go down"], "art": { "paint": "stairHole", "params": { "base": "#8f5f37", "dark": "#2a1a10", "light": "#b07c4e" } } },
     "wall-timber": { "kind": "wall", "material": "timber and plaster", "heightM": 3.4, "art": { "paint": "wallTimber", "params": { "plaster": "#d8c7a3", "timber": "#5b3a22", "wainscot": "#7a4e2d" } } },
     "wall-window": { "kind": "wall", "material": "timber and plaster", "heightM": 3.4, "verbs": ["look out"], "art": { "paint": "wallTimber", "params": { "plaster": "#d8c7a3", "timber": "#5b3a22", "wainscot": "#7a4e2d", "window": true } } },
     "wall-stone": { "kind": "wall", "material": "fieldstone", "heightM": 3.4, "art": { "paint": "wallStone", "params": { "base": "#8a857c", "dark": "#57524b", "light": "#a8a297" } } }
@@ -30,6 +31,13 @@
     "shelf-bottles": { "name": "shelf of bottles", "material": "pine and glass", "heightM": 2.0, "block": false, "onWall": true, "verbs": ["take a bottle"], "art": { "paint": "shelf", "params": { "wood": "#6b4326" } } },
     "lamp-wall": { "name": "oil lamp", "material": "brass", "heightM": 2.0, "block": false, "onWall": true, "verbs": ["take", "put out"], "light": { "radius": 4, "color": "#ffc77a", "intensity": 0.85, "flicker": 0.15, "heightM": 2.0 }, "art": { "paint": "lampWall", "params": { "metal": "#b48a3c" } } },
     "painting": { "name": "painting of a ship", "material": "canvas", "heightM": 2.0, "block": false, "onWall": true, "verbs": ["look at"], "art": { "paint": "painting", "params": { "frame": "#a07a32" } } },
-    "door": { "name": "door", "material": "oak", "heightM": 2.1, "block": false, "onWall": true, "verbs": ["open", "knock"], "art": { "paint": "door", "params": { "wood": "#5e3a20", "iron": "#2f2e2c" } } }
+    "door": { "name": "door", "material": "oak", "heightM": 2.1, "block": false, "onWall": true, "verbs": ["open", "knock", "go outside"], "art": { "paint": "door", "params": { "wood": "#5e3a20", "iron": "#2f2e2c" } } },
+    "door-inner": { "name": "door", "material": "pine", "heightM": 2.1, "block": false, "onWall": true, "verbs": ["open", "knock"], "art": { "paint": "doorInner", "params": { "wood": "#7a4e2c", "iron": "#2f2e2c" } } },
+    "bed": { "name": "bed", "material": "pine and straw", "heightM": 0.55, "seatM": 0.5, "climb": true, "weightKg": 40, "verbs": ["sit", "lie down", "sleep", "hide under", "push"], "clearM": 0.3, "art": { "paint": "bed", "params": { "wood": "#7c4f2c", "sheet": "#e8dcc0", "blanket": "#6a3a3a" } } },
+    "chest": { "name": "chest", "material": "oak and iron", "heightM": 0.6, "seatM": 0.6, "climb": true, "weightKg": 25, "verbs": ["open", "sit", "push", "climb"], "art": { "paint": "chest", "params": { "wood": "#7a4a26", "iron": "#3a3836" } } },
+    "cupboard": { "name": "cupboard", "material": "pine", "heightM": 1.9, "weightKg": 70, "fade": true, "verbs": ["open", "hide in", "push"], "art": { "paint": "cupboard", "params": { "wood": "#6e4426", "dark": "#43281a" } } },
+    "desk": { "name": "writing desk", "material": "walnut", "heightM": 0.78, "clearM": 0.62, "climb": true, "weightKg": 35, "verbs": ["read", "write", "search the drawers", "hide under", "push"], "art": { "paint": "desk", "params": { "wood": "#5a3a22", "paper": "#efe4c8" } } },
+    "trapdoor": { "name": "trapdoor", "material": "oak", "heightM": 0.05, "block": false, "verbs": ["open"], "art": { "paint": "trapdoor", "params": { "wood": "#6a4426", "iron": "#2f2e2c" } } },
+    "loose-board": { "name": "loose board", "material": "pine", "heightM": 0.02, "block": false, "verbs": ["lift"], "art": { "paint": "looseBoard", "params": { "wood": "#8a5a34", "dark": "#2a1a10" } } }
   }
 }

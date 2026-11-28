@@ -286,7 +286,128 @@ const hearth: PropPainter = (p) => {
   return out;
 };
 
-export const PROPS: Record<string, PropPainter> = { tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth };
+const bed: PropPainter = (p) => {
+  const { ctx, out } = standing(100, 50);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#7c4f2c');
+  const sheet = str(p, 'sheet', '#e8dcc0');
+  const blanket = str(p, 'blanket', '#6a3a3a');
+  shadow(ctx, ox, oy, 0.5, 0.25);
+  legs(ctx, ox, oy, [[-0.42, -0.32], [0.42, -0.32], [-0.42, 0.32], [0.42, 0.32]], 0.32, shade(wood, -0.15), 0.06);
+  isoBox(ctx, ox, oy, -0.46, -0.36, 0.92, 0.72, 0.26, 0.08, { top: wood });
+  isoBox(ctx, ox, oy, -0.44, -0.34, 0.88, 0.68, 0.34, 0.1, { top: sheet });
+  // Pillow at the head (back), blanket over the foot.
+  isoBox(ctx, ox, oy, -0.42, -0.28, 0.22, 0.56, 0.44, 0.06, { top: shade(sheet, 0.05) });
+  isoBox(ctx, ox, oy, -0.12, -0.36, 0.58, 0.72, 0.4, 0.06, { top: blanket });
+  isoBox(ctx, ox, oy, -0.5, -0.36, 0.06, 0.72, 0.26, 0.5, { top: shade(wood, 0.08) });
+  return out;
+};
+
+const chest: PropPainter = (p) => {
+  const { ctx, out } = standing(76, 52);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#7a4a26');
+  const iron = str(p, 'iron', '#3a3836');
+  shadow(ctx, ox, oy, 0.36, 0.25);
+  isoBox(ctx, ox, oy, -0.32, -0.22, 0.64, 0.44, 0, 0.4, { top: wood });
+  if (p.open === true) {
+    isoBox(ctx, ox, oy, -0.3, -0.2, 0.6, 0.4, 0.4, 0.01, { top: '#1c120a' }, false);
+    isoBox(ctx, ox, oy, -0.34, -0.24, 0.04, 0.48, 0.4, 0.4, { top: shade(wood, 0.1) });
+  } else {
+    isoBox(ctx, ox, oy, -0.33, -0.23, 0.66, 0.46, 0.4, 0.12, { top: shade(wood, 0.12) });
+  }
+  ctx.strokeStyle = iron;
+  ctx.lineWidth = 1.6;
+  for (const x of [-0.2, 0.2]) {
+    ctx.beginPath();
+    ctx.moveTo(...P(ox, oy, x, 0.22, 0));
+    ctx.lineTo(...P(ox, oy, x, 0.22, p.open === true ? 0.4 : 0.52));
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#c8a040';
+  const [lx, ly] = P(ox, oy, 0, 0.23, 0.36);
+  ctx.fillRect(lx - 1.5, ly - 2, 3, 4);
+  return out;
+};
+
+const cupboard: PropPainter = (p) => {
+  const { ctx, out } = standing(84, 96);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#6e4426');
+  const dark = str(p, 'dark', '#43281a');
+  shadow(ctx, ox, oy, 0.42, 0.25);
+  isoBox(ctx, ox, oy, -0.36, -0.24, 0.72, 0.48, 0, 1.9, { top: shade(wood, 0.1), left: wood, right: shade(wood, -0.25) });
+  ctx.strokeStyle = rgba(dark, 0.9);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(...P(ox, oy, 0, 0.24, 0.1));
+  ctx.lineTo(...P(ox, oy, 0, 0.24, 1.8));
+  ctx.stroke();
+  ctx.fillStyle = '#c8a040';
+  for (const x of [-0.05, 0.05]) {
+    const [hx, hy] = P(ox, oy, x, 0.24, 1);
+    ctx.fillRect(hx - 1, hy - 1, 2, 2);
+  }
+  return out;
+};
+
+const desk: PropPainter = (p) => {
+  const { ctx, out } = standing(90, 60);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#5a3a22');
+  const paper = str(p, 'paper', '#efe4c8');
+  shadow(ctx, ox, oy, 0.4, 0.25);
+  legs(ctx, ox, oy, [[-0.36, -0.22], [0.36, -0.22], [-0.36, 0.22], [0.36, 0.22]], 0.72, shade(wood, -0.15), 0.05);
+  isoBox(ctx, ox, oy, -0.4, -0.27, 0.8, 0.54, 0.72, 0.05, { top: wood });
+  isoBox(ctx, ox, oy, 0.05, -0.25, 0.32, 0.5, 0.52, 0.18, { top: shade(wood, -0.05) });
+  isoBox(ctx, ox, oy, -0.25, -0.12, 0.22, 0.28, 0.77, 0.004, { top: paper }, false);
+  cylinder(ctx, ox, oy, 0.18, -0.12, 0.04, 0.77, 0.06, '#1c1c24');
+  return out;
+};
+
+const trapdoor: PropPainter = (p) => {
+  const { ctx, out } = standing(80, 50, 30);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#6a4426');
+  const iron = str(p, 'iron', '#2f2e2c');
+  if (p.open === true) {
+    isoBox(ctx, ox, oy, -0.4, -0.4, 0.8, 0.8, 0, 0.001, { top: '#120a06' }, true);
+    // The lid stands up against the back edge.
+    isoBox(ctx, ox, oy, -0.42, -0.4, 0.05, 0.8, 0, 0.75, { top: shade(wood, 0.1), left: wood, right: shade(wood, -0.2) });
+    return out;
+  }
+  isoBox(ctx, ox, oy, -0.4, -0.4, 0.8, 0.8, 0, 0.03, { top: wood });
+  ctx.strokeStyle = rgba(INK, 0.45);
+  ctx.lineWidth = 0.7;
+  for (const y of [-0.13, 0.13]) {
+    ctx.beginPath();
+    ctx.moveTo(...P(ox, oy, -0.4, y, 0.03));
+    ctx.lineTo(...P(ox, oy, 0.4, y, 0.03));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = iron;
+  ctx.lineWidth = 1.4;
+  const [rx, ry] = P(ox, oy, 0.22, 0, 0.03);
+  ctx.beginPath();
+  ctx.ellipse(rx, ry, 3.2, 1.8, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  return out;
+};
+
+const looseBoard: PropPainter = (p) => {
+  const { ctx, out } = standing(70, 30, 24);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#8a5a34');
+  const dark = str(p, 'dark', '#2a1a10');
+  isoBox(ctx, ox, oy, -0.42, -0.1, 0.84, 0.16, 0, 0.001, { top: dark }, false);
+  ctx.save();
+  ctx.translate(0, -2);
+  isoBox(ctx, ox, oy, -0.42, -0.08, 0.84, 0.14, 0, 0.03, { top: shade(wood, 0.08) });
+  ctx.restore();
+  return out;
+};
+
+export const PROPS: Record<string, PropPainter> = { tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth, bed, chest, cupboard, desk, trapdoor, looseBoard };
 
 /* ---------- wall props (flat on the wall, 64 wide, v down from the wall top) ---------- */
 
@@ -422,7 +543,61 @@ const door: WallPainter = (ctx, p, _r, h) => {
   ctx.stroke();
 };
 
-export const WALL_PROPS: Record<string, WallPainter> = { shelf, lampWall, painting, door };
+/** The arch of a door between rooms, in the wall's flat space. */
+function arch(ctx: Parameters<WallPainter>[0], h: number): void {
+  const top = h - 2.1 * PX_PER_M;
+  ctx.beginPath();
+  ctx.moveTo(12, h);
+  ctx.lineTo(12, top + 10);
+  ctx.quadraticCurveTo(32, top - 6, 52, top + 10);
+  ctx.lineTo(52, h);
+  ctx.closePath();
+}
+
+/** Cuts the doorway out of a wall between rooms (drawn over the wall painting, so you see through when open). */
+export const doorway: WallPainter = (ctx, _p, _r, h) => {
+  ctx.save();
+  arch(ctx, h);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fill();
+  ctx.restore();
+  arch(ctx, h);
+  ctx.strokeStyle = rgba(INK, 0.8);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+};
+
+/** A plank door between rooms: shut in the arch, or swung back against the hinge side. */
+const doorInner: WallPainter = (ctx, p, _r, h) => {
+  const wood = str(p, 'wood', '#7a4e2c');
+  const iron = str(p, 'iron', '#2f2e2c');
+  const top = h - 2.1 * PX_PER_M;
+  if (p.open === true) {
+    ctx.fillStyle = shade(wood, -0.2);
+    ctx.fillRect(12, top - 4, 7, h - top + 4);
+    ctx.fillStyle = iron;
+    ctx.fillRect(12, top + 16, 7, 2.5);
+    ctx.fillRect(12, h - 20, 7, 2.5);
+    return;
+  }
+  ctx.save();
+  arch(ctx, h);
+  ctx.clip();
+  for (let u = 12; u < 52; u += 8) {
+    ctx.fillStyle = shade(wood, (u % 16) / 160 - 0.03);
+    ctx.fillRect(u, top - 10, 7.4, h - top + 10);
+  }
+  ctx.fillStyle = iron;
+  ctx.fillRect(12, top + 16, 40, 2.5);
+  ctx.fillRect(12, h - 20, 40, 2.5);
+  ctx.restore();
+  ctx.fillStyle = iron;
+  ctx.beginPath();
+  ctx.arc(45, h - 38, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+};
+
+export const WALL_PROPS: Record<string, WallPainter> = { shelf, lampWall, painting, door, doorInner };
 
 /** Fire frames for the hearth: tongues of flame that the renderer cycles. */
 export function paintFire(frame: number, frames: number): Painted {

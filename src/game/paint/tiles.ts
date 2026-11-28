@@ -220,7 +220,29 @@ function stoneSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   }
 }
 
-export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat };
+/** The top of a staircase going down: a dark well with the first steps showing. */
+function stairHole(ctx: Ctx, p: Params): void {
+  const base = str(p, 'base', '#8f5f37');
+  const dark = str(p, 'dark', '#2a1a10');
+  const light = str(p, 'light', '#b07c4e');
+  ctx.fillStyle = dark;
+  ctx.fillRect(0, 0, 64, 64);
+  for (let k = 0; k < 4; k++) {
+    const v = 4 + k * 15;
+    const g = ctx.createLinearGradient(0, v, 0, v + 11);
+    g.addColorStop(0, mix(base, light, 0.3 - k * 0.08));
+    g.addColorStop(1, shade(base, -0.25 - k * 0.15));
+    ctx.fillStyle = g;
+    ctx.globalAlpha = 1 - k * 0.22;
+    ctx.fillRect(4, v, 56, 10);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = rgba(INK, 0.7);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 62, 62);
+}
+
+export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat, stairHole };
 export const SIDES: Record<string, SidePainter> = { planksSide, stoneSide };
 
 function timberWall(ctx: Ctx, p: Params, r: () => number, h: number): void {

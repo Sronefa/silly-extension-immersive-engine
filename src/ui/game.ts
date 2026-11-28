@@ -2,14 +2,13 @@ import { effect } from '@preact/signals';
 import type { EngineApp } from '../app';
 import type * as Game from '../game';
 import { dropAction, pickUpAction } from '../systems/inventory/actions';
-import { rating } from '../systems/mechanics/resolve';
+import { mathRandom } from '../core/rng';
+import { isSuccess } from '../systems/mechanics/grades';
+import { rating, resolveCheck } from '../systems/mechanics/resolve';
 
 type GameModule = typeof Game;
 let loading: Promise<GameModule> | null = null;
 let close: (() => void) | null = null;
-
-/** The one hand-made place for now; the map agent (G4) gives every place its own id. */
-const PLACE_ID = 'tavern-common-room';
 
 /** A rating (about -2 for weak and untrained .. +3 for strong and expert) as a factor around 1. */
 const factor = (v: number) => Math.max(0.5, Math.min(1.6, 1 + (v + 0.5) * 0.15));
@@ -51,14 +50,35 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       if (why) console.warn('[Immersive Engine] fall wound not added:', why);
     },
     say: (text) => app.host.sendAsPlayer(text),
-    async loadLayout() {
+    async loadLayout(placeId) {
       const w = world();
       if (!w) return null;
-      return ((await app.host.bulk.get(`game-layout:${w.id}:${PLACE_ID}`)) as Partial<Game.PlaceLayout> | null) ?? null;
+      return ((await app.host.bulk.get(`game-layout:${w.id}:${placeId}`)) as Partial<Game.PlaceLayout> | null) ?? null;
     },
-    saveLayout(layout) {
+    saveLayout(placeId, layout) {
       const w = world();
-      if (w) void app.host.bulk.set(`game-layout:${w.id}:${PLACE_ID}`, layout);
+      if (w) void app.host.bulk.set(`game-layout:${w.id}:${placeId}`, layout);
+    },
+    async place() {
+      const w = world();
+      return w ? app.map.place(w) : null;
+    },
+    seen(buildingId) {
+      const w = world();
+      if (w) void app.map.lock(w, buildingId);
+    },
+    enterRoom(placeId) {
+      const w = world();
+      if (!w || w.player.placeId === placeId || !w.places[placeId]) return;
+      const why = app.act([{ type: 'player.move', payload: { placeId } } as never]);
+      if (why) console.warn('[Immersive Engine] room change not tracked:', why);
+    },
+    search(difficulty) {
+      const w = world();
+      if (!w) return false;
+      const d = (['easy', 'normal', 'hard', 'extreme'].includes(difficulty) ? difficulty : 'normal') as 'easy' | 'normal' | 'hard' | 'extreme';
+      const res = resolveCheck(w, { skill: null, attribute: 'perception', difficulty: d, sight: true }, mathRandom);
+      return !res.impossible && isSuccess(res.grade);
     },
     strength() {
       const w = world();

@@ -5,6 +5,7 @@ painted art never slow SillyTavern's startup (`dist/chunks/`).
 
 G1: renderer, movement and one hand-made place. G2: layered chibis driven by the look builder and the tracker.
 G3: interactions and body physics (verb ring, push, hide, climb, sit, doors, floor items, jumps and falls).
+G4: interiors built by the map agent (`src/agents/map/`): rooms, walls and doors between them, storeys, secrets.
 
 | File | What it does |
 | --- | --- |
@@ -38,6 +39,13 @@ go to the story as the player's action. A push needs strength for the prop's wei
 athletics scale pushing and jumping. Falls hurt by height for the body's size (a 10 cm person shrugs off 4 m) and
 add a wound to the tracker. Pushed furniture, open doors and where dropped items lie are saved per world in
 host bulk storage (`game-layout:<world>:<place>`), so things stay where they fell.
+
+Interiors (G4): a place can have walls between rooms (`walls.inner`, on a tile's north or west edge) with doors
+in them, `rooms` (unseen rooms are not drawn, rooms seen before stay dim, people and items in rooms out of view
+are hidden), `exits` (stairs up, a stair hole or a trapdoor down: one storey is shown at a time) and `secrets`
+(hidden doors, trapdoors, stashes, peepholes, found by **Search** on the self ring, a Perception check). Walking
+into a closed door opens it; a locked one says so. Walls between rooms are painted lower than back walls and fade
+when they hide the player. Outdoors (no building), the hand-made tavern stands in until the outdoor maps (G5).
 
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**

@@ -185,12 +185,14 @@ export class LoreService {
     return e ? placeRecordOf(parseEntry(e.content, 'place', e.comment)) : null;
   }
 
-  /** The map agent writes back what it built into the place record. */
-  writeBuilt(placeId: string, text: string, stamp: string): Promise<boolean> {
+  /** The map agent writes back what it built into the place record, and adds the secrets it placed (narrator only). */
+  writeBuilt(placeId: string, text: string, stamp: string, secrets = ''): Promise<boolean> {
     return this.serial(async () => {
       const ref = this.linkOf('place', placeId);
       if (!ref) return false;
-      return this.commit(ref, [{ name: 'Built', text }], true, stamp);
+      const ok = await this.commit(ref, [{ name: 'Built', text }], true, stamp);
+      if (secrets.trim()) await this.commit(ref, [{ name: 'Secrets', text: secrets }], false, stamp);
+      return ok;
     });
   }
 

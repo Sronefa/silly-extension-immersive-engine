@@ -1,11 +1,12 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import packJson from '../../packs/fantasy/iso/pack.json';
 import tavernJson from '../../packs/fantasy/iso/places/tavern.json';
 import type { ChibiSpec, Pose } from './chibi/spec';
 import type { GameAction, GamePrefs } from './input';
 import { ACTIONS, DEFAULT_KEYS, actionFor, keyDirection, keyLabel, loadPrefs, rebind, savePrefs } from './input';
+import type { Pack, PlaceDef } from './pack';
 import { parsePack, parsePlace } from './pack';
 import type { FrameStats, Quality } from './renderer';
 import { IsoRenderer } from './renderer';
@@ -35,13 +36,40 @@ export interface GameBridge {
   hurt(wound: { type: string; part: string; severity: number; cause: string }): void;
   /** Send a line to the story as the player (describe, talk). */
   say(text: string): Promise<void>;
-  /** Where things were left in this place last time (per world). */
-  loadLayout(): Promise<Partial<PlaceLayout> | null>;
-  saveLayout(layout: PlaceLayout): void;
+  /** Where things were left in a place (a storey) last time (per world). */
+  loadLayout(placeId: string): Promise<Partial<PlaceLayout> | null>;
+  saveLayout(placeId: string, layout: PlaceLayout): void;
+  /** The building the player is in, from the map agent (null outdoors, where the hand-made tavern stands in). */
+  place(): Promise<GameBuilding | null>;
+  /** The player has seen the building: the map agent locks it so it never changes. */
+  seen(buildingId: string): void;
+  /** The player walked into a room that is a tracker place. */
+  enterRoom(placeId: string): void;
+  /** Searching for a hidden thing: a Perception check. True when found. */
+  search(difficulty: string): boolean;
   /** Jump and push strength from attributes and skills (1 is average). */
   strength(): { athletic: number; strength: number };
   /** Called when the tracker changes; returns a function that stops it. */
   watch(onChange: () => void): () => void;
+}
+
+/** A building as the map agent built it: one place per storey, and where to start. */
+export interface GameBuilding {
+  buildingId: string;
+  name: string;
+  storeys: unknown[];
+  start: { storey: number; at: [number, number] | null };
+}
+
+/** The storey on screen now, the others of the building, and where the player arrives. */
+interface Scene {
+  pack: Pack;
+  storeys: PlaceDef[];
+  def: PlaceDef;
+  arrive: [number, number] | null;
+  buildingId: string | null;
+  /** Bumped on every change of storey, so the view is built again even for the same storey. */
+  n: number;
 }
 
 /** What tests and the console can reach while the game is open. */
@@ -212,7 +240,53 @@ function togglePause(h: GameHandle | null) {
   if (h) h.session.paused = paused.value;
 }
 
+/** Loads the building (or the hand-made tavern outdoors), then shows one storey at a time. */
 function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
+  const [scene, setScene] = useState<Scene | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const pack = parsePack(packJson);
+    const tavern = (): Scene => {
+      const def = parsePlace(tavernJson, pack);
+      return { pack, storeys: [def], def, arrive: null, buildingId: null, n: 0 };
+    };
+    void (async () => {
+      let next: Scene;
+      try {
+        const b = opts.bridge ? await opts.bridge.place() : null;
+        if (b && b.storeys.length) {
+          const storeys = b.storeys.map((d) => parsePlace(d, pack));
+          const def = storeys[b.start.storey] ?? storeys[0]!;
+          next = { pack, storeys, def, arrive: b.start.at, buildingId: b.buildingId, n: 0 };
+          opts.bridge!.seen(b.buildingId);
+        } else next = tavern();
+      } catch (err) {
+        console.warn('[Immersive Engine] the building could not be built; showing the tavern', err);
+        next = tavern();
+      }
+      if (!gone) setScene(next);
+    })();
+    return () => {
+      gone = true;
+    };
+  }, []);
+  if (!scene) {
+    return (
+      <div class="iee-game" data-testid="iee-game" data-status="loading">
+        <div class="iee-game__center">Setting the scene…</div>
+      </div>
+    );
+  }
+  const exit = (to: string | null, arrive: [number, number] | null, label: string) => {
+    const def = to ? scene.storeys.find((d) => d.id === to) : undefined;
+    if (!def) return showToast(to === null ? 'The street outside comes with the outdoor maps.' : `The way ${label} leads nowhere yet.`);
+    status.value = 'loading';
+    setScene({ ...scene, def, arrive, n: scene.n + 1 });
+  };
+  return <PlaceView key={`${scene.def.id}:${scene.n}`} opts={opts} close={close} scene={scene} onExit={exit} />;
+}
+
+function PlaceView({ opts, close, scene, onExit }: { opts: GameOptions; close: () => void; scene: Scene; onExit: (to: string | null, arrive: [number, number] | null, label: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<GameHandle | null>(null);
   const stick = useRef({ dx: 0, dy: 0 });
@@ -220,9 +294,10 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
   useEffect(() => {
     let disposed = false;
     const held = new Set<string>();
-    const pack = parsePack(packJson);
-    const place = parsePlace(tavernJson, pack);
+    const pack = scene.pack;
+    const place = scene.def;
     const session = new PlaceSession(place, pack, { name: opts.playerName, spec: opts.player ?? undefined });
+    if (scene.arrive) session.placePlayer(scene.arrive[0], scene.arrive[1]);
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
     const bridge = opts.bridge;
     let layoutSpots: Record<string, [number, number]> = {};
@@ -237,12 +312,20 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     const saveLayout = () => {
       if (!bridge) return;
       if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => bridge.saveLayout(session.layout()), 400);
+      saveTimer = setTimeout(() => bridge.saveLayout(place.id, session.layout()), 400);
     };
-    session.onEvent = (e: GameEvent) => onGameEvent(e, session, bridge, saveLayout);
+    session.onEvent = (e: GameEvent) => {
+      if (e.type === 'exit') {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = null;
+        bridge?.saveLayout(place.id, session.layout());
+        return onExit(e.to, e.arrive, e.label);
+      }
+      onGameEvent(e, session, bridge, saveLayout);
+    };
     const unwatchWorld = bridge?.watch(syncWorld);
     void bridge
-      ?.loadLayout()
+      ?.loadLayout(place.id)
       .then((l) => {
         if (disposed || !l) return;
         session.applyLayout(l);
@@ -411,7 +494,7 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
       unwatchWorld?.();
       if (saveTimer) {
         clearTimeout(saveTimer);
-        bridge?.saveLayout(session.layout());
+        bridge?.saveLayout(place.id, session.layout());
       }
       if (longTimer) clearTimeout(longTimer);
       ring.value = null;
@@ -441,7 +524,7 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
         <button type="button" class="iee-game__btn" onClick={close} aria-label="Leave the game view" data-testid="iee-game-leave">
           ‹
         </button>
-        <span class="iee-game__place">{tavernJson.name}</span>
+        <span class="iee-game__place" data-testid="iee-game-place">{scene.def.name}</span>
         <button type="button" class={`iee-game__btn ${paused.value ? 'is-on' : ''}`} onClick={() => togglePause(handle.current)} aria-label={paused.value ? 'Resume' : 'Pause'} data-testid="iee-game-pause">
           {paused.value ? '▶' : '❚❚'}
         </button>
@@ -489,6 +572,23 @@ function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | u
       return;
     case 'layout':
       return saveLayout();
+    case 'room': {
+      const id = session.place.rooms[e.index]?.placeId;
+      if (id) bridge?.enterRoom(id);
+      return;
+    }
+    case 'search': {
+      const found: string[] = [];
+      for (const sec of e.secrets) {
+        // Without a tracked character, an even chance.
+        const ok = bridge ? bridge.search(sec.difficulty) : Math.random() < 0.5;
+        if (!ok) continue;
+        const text = session.reveal(sec.id);
+        if (text) found.push(text);
+      }
+      showToast(found.length ? found.join(' ') : 'You search carefully and find nothing out of place.');
+      return;
+    }
     case 'pickUp': {
       if (!bridge) return showToast('Items need a tracked chat.');
       const name = session.items.find((i) => i.id === e.id)?.name ?? 'it';

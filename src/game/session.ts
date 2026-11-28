@@ -2,7 +2,7 @@ import { ITEM_TEMPLATES } from '../systems/inventory/packs';
 import type { ChibiSpec, Pose } from './chibi/spec';
 import { actorLookSchema, specFromActorLook } from './chibi/spec';
 import type { Grid, PlacedProp } from './grid';
-import { blocks, compileGrid, inside, levelOf, moveProp, propOn, surfaceAt, tileOf, topLevels } from './grid';
+import { blocks, compileGrid, doorBetween, inside, isInner, levelOf, moveProp, propOn, roomAt, surfaceAt, tileOf, topLevels } from './grid';
 import type { Vec2 } from './iso';
 import { LEVEL_M, facingOf, screenDirToWorld } from './iso';
 import { canStand, findPath, moveWithCollision, nearestWalkable } from './nav';
@@ -113,13 +113,23 @@ export type GameEvent =
   | { type: 'pickUp'; id: string }
   | { type: 'putDown'; id: string; x: number; y: number }
   | { type: 'fall'; meters: number; harm: { type: string; severity: number; part: string } | null }
-  | { type: 'layout' };
+  | { type: 'layout' }
+  /** Stepped onto stairs or through a trapdoor: go to another storey (`to`), or outside (null). */
+  | { type: 'exit'; to: string | null; arrive: [number, number] | null; label: string }
+  /** Walked into another room (index into the place's rooms). */
+  | { type: 'room'; index: number }
+  /** Searching: the hidden things near enough to be found, each with how hard it is. */
+  | { type: 'search'; secrets: { id: string; kind: string; difficulty: string }[] };
 
 /** Where things in a place are now, saved per world so pushed furniture and dropped items stay put. */
 export interface PlaceLayout {
   props: Record<string, [number, number]>;
   open: number[];
   items: Record<string, [number, number]>;
+  /** Secrets found here (by id). */
+  found?: string[];
+  /** Rooms seen (by index): unseen rooms stay dark. */
+  seen?: number[];
 }
 
 function radiusOf(a: Pick<Actor, 'heightM'>): number {
@@ -209,6 +219,16 @@ export class PlaceSession {
   onEvent: (e: GameEvent) => void = () => {};
   /** An action waiting for the player to get there. */
   private pending: { target: Target; verb: string } | null = null;
+  /** The room the player is in (-1 in a place without rooms), the rooms seen, and what is in view now. */
+  room = -1;
+  readonly seen = new Set<number>();
+  visible = new Set<number>();
+  /** Bumped when what is in view changes, so the renderer updates the dark rooms. */
+  roomsVersion = 0;
+  readonly found = new Set<string>();
+  /** The tile the player was on, to notice stepping onto an exit. */
+  private tileKey = -1;
+  private lockedSaid = 0;
 
   constructor(
     readonly place: PlaceDef,
@@ -222,6 +242,138 @@ export class PlaceSession {
       this.grid,
     );
     this.actors = place.actors.map((a) => makeActor({ ...a, spec: specFromActorLook(a.look, a.heightM, ITEM_TEMPLATES) }, this.grid));
+    this.tileKey = this.tileIndex(this.player);
+    this.refreshSight();
+  }
+
+  /** Put the player somewhere (arriving by the stairs). */
+  placePlayer(x: number, y: number): void {
+    const p = this.player;
+    p.x = x;
+    p.y = y;
+    p.z = surfaceAt(this.grid, x, y);
+    p.ground = p.z;
+    p.path = null;
+    this.tileKey = this.tileIndex(p);
+    // Only what is seen from where the player arrives counts as seen (not the storey's default spawn).
+    this.seen.clear();
+    this.visible = new Set();
+    this.room = -1;
+    this.refreshSight();
+  }
+
+  private tileIndex(a: Vec2): number {
+    const [r, c] = tileOf(a.x, a.y);
+    return inside(this.grid, r, c) ? r * this.grid.cols + c : -1;
+  }
+
+  /** Which rooms are in view: the player's own and those seen through an open door. Seen rooms are remembered. */
+  refreshSight(): void {
+    if (!this.place.rooms.length) return;
+    const g = this.grid;
+    const here = roomAt(g, this.player.x, this.player.y);
+    const vis = new Set<number>(here >= 0 ? [here] : []);
+    for (const pr of g.props) {
+      if (!pr.wall || !pr.open || pr.hidden || !isInner(g, pr)) continue;
+      const i = pr.r * g.cols + pr.c;
+      const other = pr.wall === 'top' ? i - g.cols : i - 1;
+      const a = g.room[i]!;
+      const b = g.room[other]!;
+      if (a === here) vis.add(b);
+      if (b === here) vis.add(a);
+    }
+    const changed = vis.size !== this.visible.size || [...vis].some((v) => !this.visible.has(v)) || here !== this.room;
+    for (const v of vis) this.seen.add(v);
+    this.visible = vis;
+    if (here !== this.room) {
+      this.room = here;
+      if (here >= 0) this.onEvent({ type: 'room', index: here });
+    }
+    if (changed) this.roomsVersion++;
+  }
+
+  /** A secret is found: it shows, and a hidden door works as a door. Returns what was found, in words. */
+  reveal(id: string): string | null {
+    const sec = this.place.secrets.find((s) => s.id === id);
+    if (!sec || this.found.has(id)) return null;
+    this.found.add(id);
+    for (const pr of this.grid.props) if (pr.secret === id) pr.hidden = false;
+    this.propsVersion++;
+    this.refreshSight();
+    this.onEvent({ type: 'layout' });
+    const room = this.place.rooms[this.grid.room[sec.at[0] * this.grid.cols + sec.at[1]] ?? -1]?.name ?? 'room';
+    if (sec.kind === 'door' || sec.kind === 'passage') return `A hidden door in the wall of the ${room}.`;
+    if (sec.kind === 'trapdoor') return `A trapdoor under the floor of the ${room}.`;
+    if (sec.kind === 'peephole') return `A peephole in the wall of the ${room}.`;
+    return `A loose board in the floor of the ${room}${sec.holds ? `. Under it: ${sec.holds}` : ''}.`;
+  }
+
+  /** Secrets close enough to find by searching here (the player's room, or a few meters around). */
+  private searchable(): { id: string; kind: string; difficulty: string }[] {
+    const g = this.grid;
+    const p = this.player;
+    return this.place.secrets
+      .filter((s) => !this.found.has(s.id))
+      .filter((s) => {
+        const [r, c] = s.at;
+        const rm = g.room[r * g.cols + c] ?? -1;
+        // A hidden door belongs to both rooms it joins.
+        const pr = g.props.find((x) => x.secret === s.id && x.wall);
+        const other = pr ? g.room[pr.wall === 'top' ? (r - 1) * g.cols + c : r * g.cols + c - 1] : -1;
+        if (this.room >= 0) return rm === this.room || other === this.room;
+        return Math.hypot(c + 0.5 - p.x, r + 0.5 - p.y) < 4;
+      })
+      .map((s) => ({ id: s.id, kind: s.kind, difficulty: s.difficulty }));
+  }
+
+  /** Walking into a closed door opens it (a locked one says so). */
+  private openDoorAhead(a: Actor, dx: number, dy: number): void {
+    const d = Math.hypot(dx, dy);
+    if (d < 1e-6) return;
+    const [r0, c0] = tileOf(a.x, a.y);
+    const look = radiusOf(a) + 0.15;
+    for (const [lx, ly] of [
+      [(dx / d) * look, (dy / d) * look],
+      [Math.sign(dx) * look, 0],
+      [0, Math.sign(dy) * look],
+    ] as const) {
+      const [r1, c1] = tileOf(a.x + lx, a.y + ly);
+      const door = doorBetween(this.grid, r0, c0, r1, c1);
+      if (!door || door.open || door.hidden) continue;
+      if (door.locked) {
+        if (a === this.player && performance.now() - this.lockedSaid > 3000) {
+          this.lockedSaid = performance.now();
+          this.onEvent({ type: 'say', text: 'The door is locked.' });
+        }
+        continue;
+      }
+      door.open = true;
+      this.propsVersion++;
+      this.refreshSight();
+      this.onEvent({ type: 'layout' });
+      return;
+    }
+  }
+
+  /** After the player moved: a new room, or an exit underfoot. */
+  private afterMove(): void {
+    const p = this.player;
+    const k = this.tileIndex(p);
+    if (k === this.tileKey) return;
+    this.tileKey = k;
+    this.refreshSight();
+    if (p.air || p.tween || k < 0) return;
+    const r = Math.floor(k / this.grid.cols);
+    const c = k % this.grid.cols;
+    const exit = this.place.exits.find((e) => e.at[0] === r && e.at[1] === c);
+    if (!exit) return;
+    if (exit.via !== undefined) {
+      const via = this.grid.props[exit.via];
+      if (!via || !via.open || via.hidden) return;
+    }
+    this.stop();
+    this.pending = null;
+    this.onEvent({ type: 'exit', to: exit.to, arrive: exit.arrive, label: exit.label });
   }
 
   /** The tracker changed the player (clothes, wounds, mood, size): the renderer paints it again. */
@@ -346,6 +498,7 @@ export class PlaceSession {
     }
     for (const a of this.actors) this.think(a, dt);
     for (const a of this.everyone) this.settle(a, dt);
+    this.afterMove();
   }
 
   private fly(p: Actor, dt: number): void {
@@ -415,6 +568,7 @@ export class PlaceSession {
       if (p.pose !== 'lie') out.push({ id: 'pose:lie', label: 'Lie down' });
       out.push({ id: 'crouch', label: p.crouch ? 'Get up' : 'Crawl' });
       if (!p.seat && p.pose !== 'lie') out.push({ id: 'jump', label: 'Jump' });
+      out.push({ id: 'search', label: this.room >= 0 ? 'Search the room' : 'Search around' });
       for (const h of held) out.push({ id: `drop:${h.id}`, label: `Put down ${h.name}` });
       return out;
     }
@@ -429,7 +583,7 @@ export class PlaceSession {
     ];
     if (t.kind === 'floor') return [{ id: 'goto', label: 'Go here' }];
     const prop = this.grid.props[t.index];
-    if (!prop) return [];
+    if (!prop || prop.hidden) return [];
     const out: Verb[] = [];
     for (const word of prop.def.verbs) {
       const id = VERB_WORDS.find(([re]) => re.test(word))?.[1];
@@ -475,6 +629,7 @@ export class PlaceSession {
       return;
     }
     if (verb === 'crouch') return this.toggleCrouch();
+    if (verb === 'search') return this.onEvent({ type: 'search', secrets: this.searchable() });
     if (verb.startsWith('pose:')) return this.setPose(verb.slice(5) as Pose);
     if (verb.startsWith('drop:')) {
       const id = verb.slice(5);
@@ -548,9 +703,11 @@ export class PlaceSession {
     return null;
   }
 
-  /** The floor point in front of something on a back wall (a door). */
+  /** The floor point in front of something on a wall (a door); for a wall between rooms, on the player's side. */
   private wallFront(p: PlacedProp): Vec2 {
-    return p.wall === 'top' ? { x: p.c + 0.5, y: 0.35 } : { x: 0.35, y: p.r + 0.5 };
+    const pl = this.player;
+    if (p.wall === 'top') return isInner(this.grid, p) && pl.y < p.r ? { x: p.c + 0.5, y: p.r - 0.35 } : { x: p.c + 0.5, y: p.r + 0.35 };
+    return isInner(this.grid, p) && pl.x < p.c ? { x: p.c - 0.35, y: p.r + 0.5 } : { x: p.c + 0.35, y: p.r + 0.5 };
   }
 
   /** How close the player must be to act on a target, in meters. */
@@ -623,8 +780,10 @@ export class PlaceSession {
     const back = { x: p.x, y: p.y };
     switch (verb) {
       case 'door':
+        if (pr.locked && !pr.open) return this.onEvent({ type: 'say', text: `The ${pr.def.name} is locked.` });
         pr.open = !pr.open;
         this.propsVersion++;
+        this.refreshSight();
         this.onEvent({ type: 'layout' });
         return;
       case 'sit':
@@ -724,7 +883,7 @@ export class PlaceSession {
     };
     for (const it of this.items) consider({ kind: 'item', id: it.id }, it);
     for (const a of this.actors) consider({ kind: 'actor', id: a.id }, a);
-    for (const pr of this.grid.props) if (pr.def.verbs.length) consider({ kind: 'prop', index: pr.index }, this.pointOf({ kind: 'prop', index: pr.index }));
+    for (const pr of this.grid.props) if (pr.def.verbs.length && !pr.hidden) consider({ kind: 'prop', index: pr.index }, this.pointOf({ kind: 'prop', index: pr.index }));
     return (best as { t: Target } | null)?.t ?? null;
   }
 
@@ -748,7 +907,7 @@ export class PlaceSession {
     });
     const items: PlaceLayout['items'] = {};
     for (const i of this.items) items[i.id] = [Math.round(i.x * 100) / 100, Math.round(i.y * 100) / 100];
-    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items };
+    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items, found: [...this.found], seen: [...this.seen] };
   }
 
   applyLayout(l: Partial<PlaceLayout>): void {
@@ -760,7 +919,14 @@ export class PlaceSession {
       const pr = this.grid.props[i];
       if (pr) pr.open = true;
     }
+    for (const id of l.found ?? []) {
+      this.found.add(id);
+      for (const pr of this.grid.props) if (pr.secret === id) pr.hidden = false;
+    }
+    for (const i of l.seen ?? []) this.seen.add(i);
     this.propsVersion++;
+    this.roomsVersion++;
+    this.refreshSight();
   }
 
   /* ---------------- people ---------------- */
@@ -835,6 +1001,7 @@ export class PlaceSession {
 
   private step(a: Actor, dx: number, dy: number, dt: number): void {
     const player = a === this.player;
+    if (this.grid.props.length && (dx || dy)) this.openDoorAhead(a, dx, dy);
     const next = player ? moveBody(this.grid, a, a, dx, dy, radiusOf(a), this.stepLevel(a), false) : moveWithCollision(this.grid, a, dx, dy, radiusOf(a));
     const moved = Math.hypot(next.x - a.x, next.y - a.y);
     const f = facingOf(dx, dy);

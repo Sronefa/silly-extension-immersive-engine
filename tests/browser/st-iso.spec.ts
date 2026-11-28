@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { openSt } from './helpers';
+const STUB = process.env.STUB_URL ?? 'http://127.0.0.1:5005';
 
 /**
  * G1 exit check in a real SillyTavern: the iso game view opens from the drawer, draws the painted tavern
@@ -82,9 +83,20 @@ const pos = (page: Page) =>
 
 const dist = (a: Pos, b: Pos) => Math.hypot(a.x - b.x, a.y - b.y);
 
+const APP_JS = 'globalThis.ImmersiveEngine.app';
+const STREET = { id: 'iso-test-street', name: 'Harbor Street', knownAs: 'a street', nameKnown: true, kind: 'outdoors', parentId: null, description: '', firstVisited: null };
+
+/** Put the player somewhere for the test (outdoors the hand-made tavern stands in; in a building the map agent builds it). */
+async function moveTo(page: Page, places: unknown[], placeId: string) {
+  const why = await page.evaluate(([ps, id]) => (window as unknown as AppWin).ImmersiveEngine.app.act([...(ps as unknown[]).map((p) => ({ type: 'place.upsert', payload: p })), { type: 'player.move', payload: { placeId: id } }]), [places, placeId] as const);
+  expect(why).toBeNull();
+}
+
 async function openGame(page: Page) {
   await page.evaluate(() => (window as unknown as GameWin).SillyTavern.getContext().selectCharacterById(0));
   await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  // Outdoors (no building to build), the game shows the hand-made tavern.
+  await moveTo(page, [STREET], STREET.id);
   await page.getByTestId('iee-menu').click();
   await page.getByTestId('iee-tile-play').click();
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
@@ -293,5 +305,84 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   await page.evaluate(() => localStorage.removeItem('iee.game.prefs'));
   await page.getByTestId('iee-game-leave').click();
 
+  expect(errors).toEqual([]);
+});
+
+test('the map agent plans an inn, and the game builds it: rooms, doors, stairs and a secret', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Immersive Engine|pixi/i.test(m.text())) errors.push(m.text());
+  });
+  await fetch(`${STUB}/stub/reset`, { method: 'POST' });
+  await openSt(page);
+  await page.evaluate(() => (window as unknown as GameWin).SillyTavern.getContext().selectCharacterById(0));
+  await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  const G = 'globalThis.ImmersiveEngine.game';
+  const INN = { id: 'iso-test-inn', name: 'The Gilded Gull', knownAs: 'a harbor inn', nameKnown: true, kind: 'building', parentId: null, description: 'A busy inn by the harbor.', firstVisited: null };
+  const TAP = { id: 'iso-test-taproom', name: 'the taproom', knownAs: 'a taproom', nameKnown: true, kind: 'room', parentId: INN.id, description: '', firstVisited: null };
+  const was = (await page.evaluate(`${APP_JS}.world.value.player.placeId`)) as string | null;
+  const wid = (await page.evaluate(`${APP_JS}.world.value.id`)) as string;
+  // Start from nothing built (an earlier run may have left the inn).
+  await page.evaluate(`Promise.all(['iee:map:${wid}:${INN.id}', 'game-layout:${wid}:${INN.id}~0', 'game-layout:${wid}:${INN.id}~1'].map((k) => ${APP_JS}.host.bulk.remove(k)))`);
+  await moveTo(page, [INN, TAP], TAP.id);
+
+  // The map agent's background turn: a sketch at once, then the model's plan (from the stub) replaces it.
+  await page.evaluate(`${APP_JS}.map.ensure(${APP_JS}.world.value)`);
+  const log = (await (await fetch(`${STUB}/stub/log`)).json()) as { map: number };
+  expect(log.map).toBe(1);
+
+  await page.getByTestId('iee-menu').click();
+  await page.getByTestId('iee-tile-play').click();
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game-place')).toHaveText('The Gilded Gull, ground floor');
+  const rooms = (await page.evaluate(`${G}.session.place.rooms.map((r) => r.name)`)) as string[];
+  expect(rooms).toEqual(expect.arrayContaining(['the taproom', 'the kitchen', 'the pantry']));
+  // The player starts in the taproom (the tracker's room), and only that room is in view.
+  const here = await page.evaluate(`${G}.session.place.rooms[${G}.session.room].name`);
+  expect(here).toBe('the taproom');
+  expect(await page.evaluate(`${G}.session.visible.size`)).toBe(1);
+  // Seen, so the building is locked: it never changes again.
+  await expect.poll(() => page.evaluate(`${APP_JS}.host.bulk.get('iee:map:${wid}:${INN.id}').then((s) => s.locked)`)).toBe(true);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/iso-inn-phone.png' });
+
+  // Open the door to the kitchen: the kitchen comes into view.
+  const kitchen = rooms.indexOf('the kitchen');
+  const door = (await page.evaluate(`(() => { const g = ${G}.session.grid; return g.props.find((p) => p.id === 'door-inner' && !p.hidden && [g.room[p.r * g.cols + p.c], g.room[p.wall === 'top' ? (p.r - 1) * g.cols + p.c : p.r * g.cols + p.c - 1]].includes(${kitchen})).index; })()`)) as number;
+  await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${door} }, 'door')`);
+  await expect.poll(() => page.evaluate(`${G}.session.visible.has(${kitchen})`), { timeout: 20_000 }).toBe(true);
+
+  // Search the taproom: the keeper's stash turns up (an easy Perception check; a few tries at most).
+  let found = false;
+  for (let n = 0; n < 12 && !found; n++) {
+    await page.evaluate(`${G}.session.act({ kind: 'self' }, 'search')`);
+    found = (await page.evaluate(`${G}.session.found.size`)) === 1;
+  }
+  expect(found).toBe(true);
+  await expect(page.locator('.iee-game__toast')).toContainText('30 silver');
+  expect(await page.evaluate(`${G}.session.grid.props.some((p) => p.id === 'loose-board' && !p.hidden)`)).toBe(true);
+
+  // Up the stairs: the upper floor, one storey at a time.
+  const up = (await page.evaluate(`${G}.session.place.exits.find((e) => e.label.startsWith('up'))`)) as { at: [number, number] };
+  await page.evaluate(`${G}.session.walkTo(${up.at[1] + 0.5}, ${up.at[0] + 0.5})`);
+  await expect(page.getByTestId('iee-game-place')).toHaveText('The Gilded Gull, upper floor', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  expect(await page.evaluate(`${G}.session.place.rooms.map((r) => r.name)`)).toEqual(expect.arrayContaining(['guest room', "the keeper's room"]));
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/iso-upstairs-phone.png' });
+  // And down again through the stair hole.
+  const down = (await page.evaluate(`${G}.session.place.exits.find((e) => e.label.startsWith('down'))`)) as { at: [number, number] };
+  await page.evaluate(`${G}.session.walkTo(${down.at[1] + 0.5}, ${down.at[0] + 0.5})`);
+  await expect(page.getByTestId('iee-game-place')).toHaveText('The Gilded Gull, ground floor', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  // The stash stays found.
+  expect(await page.evaluate(`${G}.session.found.has('secret-0')`)).toBe(true);
+  await page.getByTestId('iee-game-leave').click();
+
+  // Put the chat back as it was.
+  if (was) await page.evaluate(`${APP_JS}.act([{ type: 'player.move', payload: { placeId: '${was}' } }])`);
+  await page.evaluate(`${APP_JS}.act([{ type: 'place.remove', payload: { id: '${TAP.id}' } }, { type: 'place.remove', payload: { id: '${INN.id}' } }])`);
   expect(errors).toEqual([]);
 });
