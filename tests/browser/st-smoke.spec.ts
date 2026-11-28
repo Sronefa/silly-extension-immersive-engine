@@ -12,7 +12,7 @@ const GIT_BRANCH = process.env.IEE_GIT_BRANCH;
 
 test.describe.configure({ mode: 'serial' });
 
-async function openSt(page: Page) {
+async function openSt(page: Page, { waitForEngine = true } = {}) {
   // Sandboxed test machines have no internet; SillyTavern's AI Horde status check would then fail its startup.
   await page.route('**/api/horde/**', (r) => r.fulfill({ json: r.request().url().includes('models') ? [] : {} }));
   await page.goto(ST_URL);
@@ -20,7 +20,11 @@ async function openSt(page: Page) {
   // A fresh SillyTavern asks for a persona name once and holds its startup until it is saved.
   // The extension boots on APP_READY, after which ImmersiveEngine.app exists.
   const onboarding = page.locator('dialog:has-text("Your Persona")').getByText('Save', { exact: true });
-  const booted = () => page.evaluate(() => !!(window as { ImmersiveEngine?: { app?: unknown } }).ImmersiveEngine?.app);
+  const booted = () =>
+    page.evaluate((engine) => {
+      const w = window as { ImmersiveEngine?: { app?: unknown }; SillyTavern?: { getContext(): { eventSource: { autoFireLastArgs: Map<string, unknown> } } } };
+      return engine ? !!w.ImmersiveEngine?.app : !!w.SillyTavern?.getContext().eventSource.autoFireLastArgs.has('app_ready');
+    }, waitForEngine);
   await expect
     .poll(
       async () => {
@@ -54,7 +58,7 @@ async function chatId(page: Page) {
 
 test('installs from Git through SillyTavern', async ({ page }) => {
   test.skip(!GIT_URL, 'IEE_GIT_URL not set; assuming the extension is already installed');
-  await openSt(page);
+  await openSt(page, { waitForEngine: false });
   const status = await page.evaluate(
     async ({ url, branch }) => {
       const ctx = (window as unknown as { SillyTavern: { getContext(): { getRequestHeaders(): Record<string, string> } } }).SillyTavern.getContext();
