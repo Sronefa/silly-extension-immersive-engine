@@ -5,6 +5,7 @@ import type { World } from '../../core/world';
 import { bodyModule } from '../body';
 import { characterModule } from '../creator';
 import { inventoryModule } from '../inventory';
+import { mechanicsModule } from '../mechanics';
 import { bladderModule } from '../modules/bladder';
 import { memoryModule } from '../people';
 import { timeModule } from '../time';
@@ -29,6 +30,7 @@ export function createTracker(): ModuleRegistry {
     .register(characterModule)
     .register(inventoryModule)
     .register(memoryModule)
+    .register(mechanicsModule)
     .register(bladderModule);
 }
 

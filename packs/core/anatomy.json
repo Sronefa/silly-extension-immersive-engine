@@ -1,0 +1,75 @@
+{
+  "_about": "Body-part health pools for combat. size is the share of the body a blow lands on (sums to 1); hp is the pool of an average adult of that shape; vital parts kill when destroyed; limb says what a destroyed part disables; wound is the wound part name the body system uses; covers lists the garment slots whose armor protects it.",
+  "templates": {
+    "humanoid": {
+      "name": "humanoid",
+      "parts": [
+        { "id": "head", "label": "head", "size": 0.08, "hp": 45, "vital": true, "limb": null, "wound": "head", "covers": ["head", "eyes", "mouth", "neck"] },
+        { "id": "thorax", "label": "chest", "size": 0.28, "hp": 95, "vital": true, "limb": null, "wound": "chest", "covers": ["chest", "torso", "back", "shoulders"] },
+        { "id": "stomach", "label": "belly", "size": 0.16, "hp": 70, "vital": false, "limb": null, "wound": "belly", "covers": ["torso", "waist", "hips"] },
+        { "id": "leftArm", "label": "left arm", "size": 0.12, "hp": 60, "vital": false, "limb": "arm", "side": "left", "wound": "left arm", "covers": ["arms", "wrists", "hands", "shoulders"] },
+        { "id": "rightArm", "label": "right arm", "size": 0.12, "hp": 60, "vital": false, "limb": "arm", "side": "right", "wound": "right arm", "covers": ["arms", "wrists", "hands", "shoulders"] },
+        { "id": "leftLeg", "label": "left leg", "size": 0.12, "hp": 65, "vital": false, "limb": "leg", "side": "left", "wound": "left leg", "covers": ["legs", "ankles", "feet", "hips"] },
+        { "id": "rightLeg", "label": "right leg", "size": 0.12, "hp": 65, "vital": false, "limb": "leg", "side": "right", "wound": "right leg", "covers": ["legs", "ankles", "feet", "hips"] }
+      ]
+    },
+    "quadruped": {
+      "name": "four-legged beast",
+      "parts": [
+        { "id": "head", "label": "head", "size": 0.1, "hp": 40, "vital": true, "limb": null, "wound": "head", "covers": ["head"] },
+        { "id": "thorax", "label": "chest", "size": 0.26, "hp": 95, "vital": true, "limb": null, "wound": "chest", "covers": ["chest", "torso"] },
+        { "id": "stomach", "label": "belly", "size": 0.2, "hp": 75, "vital": false, "limb": null, "wound": "belly", "covers": ["torso"] },
+        { "id": "foreLegs", "label": "forelegs", "size": 0.22, "hp": 80, "vital": false, "limb": "leg", "wound": "left leg", "covers": ["legs"] },
+        { "id": "hindLegs", "label": "hind legs", "size": 0.22, "hp": 80, "vital": false, "limb": "leg", "wound": "right leg", "covers": ["legs"] }
+      ]
+    },
+    "winged": {
+      "name": "winged creature",
+      "parts": [
+        { "id": "head", "label": "head", "size": 0.08, "hp": 30, "vital": true, "limb": null, "wound": "head", "covers": ["head"] },
+        { "id": "thorax", "label": "body", "size": 0.34, "hp": 80, "vital": true, "limb": null, "wound": "chest", "covers": ["chest", "torso"] },
+        { "id": "leftWing", "label": "left wing", "size": 0.2, "hp": 40, "vital": false, "limb": "wing", "side": "left", "wound": "left arm", "covers": ["arms"] },
+        { "id": "rightWing", "label": "right wing", "size": 0.2, "hp": 40, "vital": false, "limb": "wing", "side": "right", "wound": "right arm", "covers": ["arms"] },
+        { "id": "legs", "label": "legs", "size": 0.18, "hp": 50, "vital": false, "limb": "leg", "wound": "left leg", "covers": ["legs"] }
+      ]
+    },
+    "serpentine": {
+      "name": "serpent",
+      "parts": [
+        { "id": "head", "label": "head", "size": 0.12, "hp": 40, "vital": true, "limb": null, "wound": "head", "covers": ["head"] },
+        { "id": "thorax", "label": "fore body", "size": 0.3, "hp": 90, "vital": true, "limb": null, "wound": "chest", "covers": ["torso"] },
+        { "id": "midBody", "label": "mid body", "size": 0.33, "hp": 90, "vital": false, "limb": null, "wound": "belly", "covers": ["torso"] },
+        { "id": "tail", "label": "tail", "size": 0.25, "hp": 70, "vital": false, "limb": "leg", "wound": "back", "covers": [] }
+      ]
+    },
+    "many-limbed": {
+      "name": "many-limbed creature",
+      "parts": [
+        { "id": "head", "label": "head", "size": 0.1, "hp": 40, "vital": true, "limb": null, "wound": "head", "covers": ["head"] },
+        { "id": "thorax", "label": "body", "size": 0.36, "hp": 110, "vital": true, "limb": null, "wound": "chest", "covers": ["torso"] },
+        { "id": "leftLimbs", "label": "left limbs", "size": 0.27, "hp": 90, "vital": false, "limb": "leg", "side": "left", "wound": "left leg", "covers": ["legs"] },
+        { "id": "rightLimbs", "label": "right limbs", "size": 0.27, "hp": 90, "vital": false, "limb": "leg", "side": "right", "wound": "right leg", "covers": ["legs"] }
+      ]
+    },
+    "amorphous": {
+      "name": "shapeless thing",
+      "parts": [
+        { "id": "thorax", "label": "core", "size": 0.25, "hp": 60, "vital": true, "limb": null, "wound": "chest", "covers": [] },
+        { "id": "mass", "label": "mass", "size": 0.75, "hp": 160, "vital": false, "limb": null, "wound": "belly", "covers": [] }
+      ]
+    },
+    "swarm": {
+      "name": "swarm",
+      "parts": [{ "id": "thorax", "label": "swarm", "size": 1, "hp": 120, "vital": true, "limb": null, "wound": "chest", "covers": [], "weakTo": { "cut": 0.3, "pierce": 0.15, "blunt": 0.6 } }]
+    }
+  },
+  "woundToPart": {
+    "head": "head", "face": "head", "neck": "head",
+    "chest": "thorax", "back": "thorax",
+    "belly": "stomach",
+    "left arm": "leftArm", "left hand": "leftArm", "left forearm": "leftArm", "left shoulder": "leftArm",
+    "right arm": "rightArm", "right hand": "rightArm", "right forearm": "rightArm", "right shoulder": "rightArm",
+    "left leg": "leftLeg", "left foot": "leftLeg", "left thigh": "leftLeg", "left knee": "leftLeg",
+    "right leg": "rightLeg", "right foot": "rightLeg", "right thigh": "rightLeg", "right knee": "rightLeg"
+  }
+}

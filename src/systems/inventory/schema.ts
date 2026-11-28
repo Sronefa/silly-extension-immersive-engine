@@ -76,6 +76,29 @@ export const RestraintSchema = z.object({
   escape: z.number().min(0).max(10),
 });
 
+/**
+ * Condition and make of a weapon or a piece of armor (W1). Stats come from the weapons pack by template; this is
+ * what changes per item: the edge dulls with use, rust grows when it is left wet, damage (chips, cracked hafts,
+ * broken rings) builds up, and upkeep (sharpening, oiling, repairs) undoes it.
+ */
+export const GearSchema = z.object({
+  /** Weapon family or armor material from the pack (for one-off items without a template). */
+  family: z.string().min(1).max(40),
+  /** -2 shoddy .. 0 common .. 2 masterwork; from crafting. */
+  quality: z.number().int().min(-2).max(2),
+  /** 1 keen .. 0 blunt as a spoon (cutting and piercing edges only). */
+  edge: z.number().min(0).max(1),
+  /** 0 clean .. 1 rotten with rust. */
+  rust: z.number().min(0).max(1),
+  /** 0 sound .. 1 about to break (chips, cracks, broken rings, cut straps). */
+  damage: z.number().min(0).max(1),
+  /** When it was last oiled or cared for. */
+  lastCare: z.number().int().nonnegative().nullable(),
+  /** Flaws and virtues from its making ("a hairline crack", "perfectly balanced"). */
+  traits: z.array(z.string().min(1).max(60)).max(6),
+});
+export type Gear = z.infer<typeof GearSchema>;
+
 export const FoodSchema = z.object({ kcal: z.number().min(0), waterL: z.number().min(0) });
 
 export const ItemSchema = z.object({
@@ -99,6 +122,8 @@ export const ItemSchema = z.object({
   container: ContainerSchema.nullable(),
   restraint: RestraintSchema.nullable(),
   food: FoodSchema.nullable(),
+  /** Weapons and armor: condition and make (W1). */
+  gear: GearSchema.nullable(),
   /** Wear and state, drawn as overlays (never a new image). */
   state: z.object({ wet: z.number().min(0).max(100), bloody: z.boolean(), torn: z.boolean(), broken: z.boolean() }),
   description: z.string().max(300),

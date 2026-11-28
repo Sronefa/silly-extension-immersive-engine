@@ -1,4 +1,5 @@
 import type { World } from '../../core/world';
+import { freshGear, gearFamily } from '../combat/packs';
 import { slug } from '../tracker/delta';
 import type { ItemTemplate } from './packs';
 import { ITEM_TEMPLATES } from './packs';
@@ -29,6 +30,8 @@ export function makeItem(world: Readonly<World>, id: string, templateId: string 
   const kind: ItemKind = t?.kind ?? ((ITEM_KINDS as readonly string[]).includes(o.kind ?? '') ? (o.kind as ItemKind) : 'misc');
   const fitCm = world.body.heightCm;
   const restraint = t?.restraint ? { ...t.restraint, kind: o.restraintKind ?? t.restraint.kind, locked: o.locked ?? t.restraint.locked } : null;
+  const tags = [...(t?.tags ?? [])];
+  const family = gearFamily(t ? templateId! : '', kind, tags);
   return {
     id,
     name,
@@ -38,13 +41,14 @@ export function makeItem(world: Readonly<World>, id: string, templateId: string 
     size: t ? [t.size[0], t.size[1]] : [1, 1],
     qty: Math.max(1, Math.round(o.qty ?? 1)),
     uses: t?.uses ?? null,
-    tags: [...(t?.tags ?? [])],
+    tags,
     twoHanded: t?.twoHanded ?? false,
     loc,
     garment: t?.garment ? { ...t.garment, fitCm, locked: false } : null,
     container: t?.container ? { grid: t.container.grid ? [t.container.grid[0], t.container.grid[1]] : null, capacityKg: t.container.capacityKg } : null,
     restraint,
     food: t?.food ? { ...t.food } : null,
+    gear: family ? freshGear(family) : null,
     state: { wet: 0, bloody: false, torn: false, broken: false },
     description: (o.description ?? '').slice(0, 300),
   };
