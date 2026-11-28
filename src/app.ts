@@ -10,8 +10,11 @@ import type { Patch, PatchLogEntry, PatchSource } from './core/patch';
 import { PatchError } from './core/patch';
 import type { LoadOutcome } from './core/persistence';
 import { WorldStore } from './core/persistence';
-import type { Timeline } from './core/timeline';
+import { Timeline } from './core/timeline';
 import type { World } from './core/world';
+import { createWorld } from './core/world';
+import { MediaStore } from './media/store';
+import { ImageStudio } from './media/studio';
 import type { ChatMessage, HostAdapter, HostKind } from './host/types';
 import type { Settings } from './settings';
 import { parseSettings } from './settings';
@@ -76,6 +79,9 @@ export class EngineApp {
   readonly loreVersion = signal(0);
   /** Bumped when a message's view should be redrawn (its delta or the roster changed). */
   readonly viewVersion = signal(0);
+  /** The image studio's album of the open world. */
+  readonly media: MediaStore;
+  readonly studio: ImageStudio;
   private loreBusy = false;
   private loreAgain = false;
 
@@ -108,6 +114,8 @@ export class EngineApp {
       this.loreVersion.value++;
       this.updatePrompt();
     });
+    this.media = new MediaStore(host.bulk);
+    this.studio = new ImageStudio(this);
   }
 
   private loreOptions() {
@@ -347,12 +355,14 @@ export class EngineApp {
       this.updatePrompt();
       if (!chatId) {
         await this.lore.open(null);
+        await this.media.open(null);
         return;
       }
       try {
         const result = await this.store.load(chatId);
         if (this.host.getChatId() !== chatId) return; // switched again while loading; the next job handles it
         await this.lore.open(chatId);
+        await this.media.open(result.timeline.world.id);
         if (this.host.getChatId() !== chatId) return;
         this.timeline = result.timeline;
         this.timelineChat = chatId;
@@ -373,6 +383,35 @@ export class EngineApp {
           this.status.value = 'error';
         });
       }
+    });
+  }
+
+  /**
+   * Start this chat's world over from the creator: a fresh world (same id, same clock) with the creator's patches
+   * as its base, tracking only the messages from now on. Older messages stay as history the tracker never re-reads.
+   */
+  beginWorld(patches: readonly Patch[]): Promise<World> {
+    let out: World | null = null;
+    const job = this.enqueue(async () => {
+      const chatId = this.host.getChatId();
+      const old = this.timeline;
+      if (!chatId || chatId !== this.timelineChat || !old) throw new Error('No world loaded');
+      const fresh = Timeline.fresh(this.tracker.patches, createWorld(old.world.id, old.world.clock.seconds));
+      const persona = this.host.getNames().user.trim();
+      const base: Patch[] = [{ type: 'tracker.trackingFrom', payload: { messageId: this.host.getChat().length } }];
+      if (persona) base.push({ type: 'player.set', payload: { name: persona.slice(0, 200) } });
+      fresh.dispatch([...base, ...patches], { source: 'user' });
+      fresh.compact();
+      this.timeline = fresh;
+      this.sync = emptySync();
+      this.publish();
+      this.updatePrompt();
+      await this.store.save(chatId, fresh, { sync: this.sync });
+      out = fresh.world;
+    });
+    return job.then(() => {
+      if (!out) throw new Error('No world loaded');
+      return out;
     });
   }
 

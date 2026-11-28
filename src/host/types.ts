@@ -65,6 +65,22 @@ export interface LorePort {
   save(book: LoreBook): Promise<void>;
 }
 
+/** One image to generate. Sizes are hints; the host's own image settings may override them. */
+export interface ImageRequest {
+  prompt: string;
+  negative?: string;
+  width?: number;
+  height?: number;
+}
+
+/** The host's image generation (SillyTavern's Image Generation extension and its many backends). */
+export interface ImagePort {
+  /** True when an image generator looks set up. Generating may still fail; the copy-prompt route always works. */
+  available(): boolean;
+  /** Generate one image; resolves to a URL or a data URL. Rejects when nothing came back. */
+  generate(req: ImageRequest): Promise<string>;
+}
+
 /**
  * Everything the extension needs from the host app. `src/host` is the only place that imports
  * SillyTavern; the rest of the code talks to this interface, and tests use `FakeHost`.
@@ -96,4 +112,16 @@ export interface HostAdapter {
   messageElement(id: number): HTMLElement | null;
   /** Register a slash command (e.g. "iee-lore"); `run` gets the text after the command and returns a reply. */
   registerCommand(name: string, help: string, run: (args: string) => Promise<string> | string): void;
+  readonly images: ImagePort;
+  /** True when a new chat can be started (a character or group is open). */
+  canStartChat(): boolean;
+  /** Start a new chat with the open character; resolves with the new chat id once it is open. */
+  newChat(): Promise<string | null>;
+  /** Add a story message from the character (the opening scene) to the open chat; resolves with its id. */
+  appendMessage(text: string): Promise<number>;
+  /**
+   * A narration from the main model with the character card, the chat and the extension prompts (a quiet
+   * generation that is not added to the chat).
+   */
+  narrate(instruction: string): Promise<string>;
 }
