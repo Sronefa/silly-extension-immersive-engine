@@ -50,6 +50,13 @@ sheet, moves an item in the Inventory grid, checks the cut heals, and that cuffs
 
 `ST_URL` overrides the address (default `http://127.0.0.1:8000`). CI runs the same test in the `smoke` job.
 
+`tests/browser/st-iso.spec.ts` is the G1 check (iso game view) on a Galaxy S20 FE sized screen: it opens the view
+from the drawer's Play tile, samples the frame stats, walks by tap (to the exact spot), by keyboard and by joystick,
+climbs to the gallery, pauses, switches to the lighter mode, remaps a key, leaves and reopens. The cloud browser
+renders WebGL in software, so its frame rate says nothing about a phone; the test checks the CPU work per frame
+(under 4 ms) instead, and the real 60 fps check happens on the phone. Unit tests for the projection, place format,
+collision, pathfinding and the place session are in `tests/game/`.
+
 ## Phone check (each phase exit)
 
 On TauriTavern on the Samsung Galaxy S20 FE, see the checklist in the phase's pull request.

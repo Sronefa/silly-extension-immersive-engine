@@ -1,0 +1,637 @@
+import { Application, Container, Graphics, RenderTexture, Sprite, UPDATE_PRIORITY } from 'pixi.js';
+import type { Frame } from './atlas';
+import { Atlas } from './atlas';
+import { inside, levelOf, surfaceAt, tileOf } from './grid';
+import type { Vec2 } from './iso';
+import { LEVEL_M, LEVEL_PX, PX_PER_M, TILE_H, TILE_W, toScreen, toWorld } from './iso';
+import type { LightDef, Pack, PlaceDef } from './pack';
+import { CHIBI_FRAMES, paintChibi, paintShadow } from './paint/chibi';
+import { PROPS, WALL_PROPS, paintFire, paintLightBlob, paintMarker } from './paint/props';
+import type { Edges } from './paint/tiles';
+import { FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
+import { S, hashString } from './paint/util';
+import type { Actor, MoveInput, PlaceSession } from './session';
+
+export type Quality = 'full' | 'light';
+
+export interface FrameStats {
+  /** Frames drawn in the last second. */
+  fps: number;
+  /** Average CPU time per frame (update and draw calls), in ms, over the last second. */
+  workMs: number;
+  /** Worst frame time in the last second, in ms. */
+  worstMs: number;
+  sprites: number;
+  atlasPages: number;
+}
+
+const FIRE_FRAMES = 6;
+const WALL_KEY = -1_000_000;
+
+interface Light {
+  def: LightDef;
+  at: Vec2;
+  sprite: Sprite;
+  glow: Sprite | null;
+  phase: number;
+  baseScale: number;
+}
+
+interface ActorView {
+  actor: Actor;
+  root: Container;
+  body: Sprite;
+  shadow: Sprite;
+  phase: number;
+}
+
+interface Fader {
+  sprite: Sprite;
+  key: number;
+  bounds: { x0: number; y0: number; x1: number; y1: number };
+}
+
+function key(r: number, c: number, bias: number, depth: number): number {
+  return (r + c) * 1000 + bias + Math.round((depth - (r + c)) * 100);
+}
+
+function frameSprite(f: Frame): Sprite {
+  const s = new Sprite(f.texture);
+  s.anchor.set((f.ox * S) / f.texture.width, (f.oy * S) / f.texture.height);
+  s.scale.set(1 / S);
+  return s;
+}
+
+function noise(t: number, phase: number): number {
+  return (Math.sin(t * 7.1 + phase) + Math.sin(t * 12.3 + phase * 2.1) * 0.6 + Math.sin(t * 2.7 + phase * 0.7) * 0.4) / 2;
+}
+
+function multiplyHex(a: string, b: string): number {
+  const x = hexNum(a);
+  const y = hexNum(b);
+  const ch = (s: number) => Math.round((((x >> s) & 255) * ((y >> s) & 255)) / 255) << s;
+  return ch(16) | ch(8) | ch(0);
+}
+
+function hexNum(hex: string): number {
+  return parseInt(hex.slice(1), 16);
+}
+
+/**
+ * The PixiJS view of one place. Everything is painted once into a texture atlas, then drawn as sprites:
+ * flat floors in one layer, and walls, raised floors, props and people in one depth-sorted layer. A light
+ * map (ambient darkness plus each lamp, candle and the hearth) is multiplied over the scene.
+ */
+export class IsoRenderer {
+  readonly app = new Application();
+  readonly world = new Container();
+  private readonly ground = new Container();
+  private readonly sorted = new Container();
+  private readonly glows = new Container();
+  private readonly lightLayer = new Container();
+  private lightTexture: RenderTexture | null = null;
+  private lightSprite: Sprite | null = null;
+  private readonly atlas = new Atlas();
+  private readonly actors: ActorView[] = [];
+  private readonly lights: Light[] = [];
+  private readonly faders: Fader[] = [];
+  private fire: { sprite: Sprite; frames: Frame[] } | null = null;
+  private embers: { s: Sprite; life: number; vx: number; vy: number }[] = [];
+  private emberOrigin: Vec2 | null = null;
+  private marker: Sprite | null = null;
+  private bounds = { x: 0, y: 0, w: 1, h: 1 };
+  private cam = { x: 0, y: 0 };
+  private time = 0;
+  private quality: Quality = 'full';
+  private lightsDirty = true;
+  private statsAcc = { frames: 0, work: 0, worst: 0, since: 0 };
+  private frameStart = 0;
+  readonly stats: FrameStats = { fps: 0, workMs: 0, worstMs: 0, sprites: 0, atlasPages: 0 };
+  zoom = 1;
+  /** Called once a second with fresh stats (for the fps meter and the automatic quality switch). */
+  onStats: ((s: FrameStats) => void) | null = null;
+
+  constructor(
+    readonly session: PlaceSession,
+    readonly pack: Pack,
+    private readonly input: () => MoveInput,
+  ) {}
+
+  get place(): PlaceDef {
+    return this.session.place;
+  }
+
+  async init(host: HTMLElement, quality: Quality): Promise<void> {
+    this.quality = quality;
+    await this.app.init({
+      resizeTo: host,
+      resolution: this.resolutionFor(quality),
+      autoDensity: true,
+      antialias: false,
+      // The light map darkens everything inside the place; darken the backdrop the same way so no seam shows.
+      background: multiplyHex(this.place.vibe.background, this.place.vibe.ambient),
+      preference: 'webgl',
+      powerPreference: 'high-performance',
+      hello: false,
+    });
+    this.app.canvas.classList.add('iee-game__canvas');
+    host.appendChild(this.app.canvas);
+    this.paint();
+    this.build();
+    this.app.stage.addChild(this.world);
+    // Backdrop under the place in the plain background color: the light map darkens it to the clear color.
+    const b = this.bounds;
+    const backdrop = new Graphics().rect(b.x, b.y, b.w, b.h).fill(hexNum(this.place.vibe.background));
+    this.world.addChild(backdrop, this.ground, this.sorted);
+    if (this.lightSprite) this.world.addChild(this.lightSprite);
+    this.world.addChild(this.glows);
+    this.zoom = this.defaultZoom();
+    const p = this.session.player;
+    const s = toScreen(p.x, p.y, p.z);
+    this.cam = { x: s.x, y: s.y - 30 };
+    this.applyQuality();
+    this.app.ticker.add(() => (this.frameStart = performance.now()), null, UPDATE_PRIORITY.INTERACTION);
+    this.app.ticker.add((t) => this.tick(t.deltaMS / 1000), null, UPDATE_PRIORITY.HIGH);
+    this.app.ticker.add(() => this.measure(), null, UPDATE_PRIORITY.UTILITY);
+  }
+
+  private resolutionFor(q: Quality): number {
+    const dpr = globalThis.devicePixelRatio || 1;
+    return q === 'full' ? Math.min(dpr, 2) : 1;
+  }
+
+  defaultZoom(): number {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    return Math.max(0.55, Math.min(1.6, Math.min(w / 520, h / 640)));
+  }
+
+  setQuality(q: Quality): void {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.applyQuality();
+  }
+
+  getQuality(): Quality {
+    return this.quality;
+  }
+
+  private applyQuality(): void {
+    const light = this.quality === 'light';
+    this.app.ticker.maxFPS = light ? 30 : 60;
+    const r = this.resolutionFor(this.quality);
+    if (this.app.renderer.resolution !== r) this.app.renderer.resize(this.app.screen.width, this.app.screen.height, r);
+    this.glows.visible = !light;
+    if (light) for (const e of this.embers) e.s.visible = false;
+    this.lightsDirty = true;
+  }
+
+  /* ---------- painting ---------- */
+
+  private floorKey(r: number, c: number): string | null {
+    const g = this.session.grid;
+    const id = g.floor[r * g.cols + c];
+    if (!id) return null;
+    const def = this.pack.tiles[id]!;
+    const level = g.level[r * g.cols + c]!;
+    const stair = g.stair[r * g.cols + c];
+    if (stair) return `stairs:${id}:${level}:${stair}`;
+    const same = (rr: number, cc: number) => inside(g, rr, cc) && g.floor[rr * g.cols + cc] === id;
+    const voidAt = (rr: number, cc: number) => !inside(g, rr, cc) || g.floor[rr * g.cols + cc] === null;
+    const edges: Edges = { n: !same(r - 1, c), s: !same(r + 1, c), w: !same(r, c - 1), e: !same(r, c + 1) };
+    const mask = `${+edges.n}${+edges.s}${+edges.w}${+edges.e}`;
+    const variant = hashString(`${r},${c}`) % 4;
+    const eL = voidAt(r + 1, c);
+    const eR = voidAt(r, c + 1);
+    const k = `tile:${id}:${variant}:${mask}:${level}:${+eL}${+eR}`;
+    if (!this.atlas.has(k)) {
+      const art = def.art;
+      const side = def.sideArt;
+      const floor = 'paint' in art ? FLOORS[art.paint] : undefined;
+      this.atlas.add(k, () =>
+        paintBlock({
+          floor: floor ?? FLOORS.planks!,
+          floorParams: 'paint' in art ? art.params : {},
+          side: side && 'paint' in side ? SIDES[side.paint] : undefined,
+          sideParams: side && 'paint' in side ? side.params : {},
+          level,
+          edges,
+          edgeLeft: eL,
+          edgeRight: eR,
+          seed: hashString(k),
+        }),
+      );
+    }
+    return k;
+  }
+
+  private paint(): void {
+    const g = this.session.grid;
+    const a = this.atlas;
+    for (let r = 0; r < g.rows; r++) {
+      for (let c = 0; c < g.cols; c++) {
+        const k = this.floorKey(r, c);
+        if (k?.startsWith('stairs:')) {
+          const id = g.floor[r * g.cols + c]!;
+          const def = this.pack.tiles[id]!;
+          const level = g.level[r * g.cols + c]!;
+          const dir = g.stair[r * g.cols + c]!;
+          a.add(k, () => paintStairs('paint' in def.art ? def.art.params : {}, level, dir, hashString(k)));
+        }
+      }
+    }
+    const walls = this.place.walls;
+    walls.top.forEach((id, c) => this.addWall(id, 'top', c));
+    walls.left.forEach((id, r) => this.addWall(id, 'left', r));
+    for (const p of this.place.props) {
+      const def = this.pack.props[p.id]!;
+      const art = def.art;
+      if (!('paint' in art)) continue;
+      const params = { ...art.params, ...p.params };
+      const k = this.propKey(p.id, params, p.at);
+      if (def.onWall && WALL_PROPS[art.paint]) {
+        const painter = WALL_PROPS[art.paint]!;
+        a.add(k, () => paintWall(null, {}, 3.4, p.wall ?? 'top', hashString(k), painter, params));
+      } else if (PROPS[art.paint]) {
+        const painter = PROPS[art.paint]!;
+        a.add(k, () => painter(params, hashString(k)));
+      }
+    }
+    for (const actor of this.session.everyone) {
+      for (const back of [false, true]) for (let f = 0; f < CHIBI_FRAMES; f++) a.add(`chibi:${actor.id}:${+back}:${f}`, () => paintChibi(actor.look, f, back));
+    }
+    a.add('shadow', paintShadow);
+    a.add('blob', paintLightBlob);
+    a.add('marker', paintMarker);
+    for (let f = 0; f < FIRE_FRAMES; f++) a.add(`fire:${f}`, () => paintFire(f, FIRE_FRAMES));
+    a.build();
+    this.stats.atlasPages = a.pageCount;
+  }
+
+  private propKey(id: string, params: Record<string, unknown>, at: [number, number]): string {
+    // Barrels and crates vary a little per spot; everything else shares one painting per parameter set.
+    const vary = id === 'barrel' || id === 'crate' ? `:${(at[0] * 31 + at[1]) % 3}` : '';
+    return `prop:${id}:${JSON.stringify(params)}${vary}`;
+  }
+
+  private addWall(id: string, side: 'top' | 'left', index: number): void {
+    if (id === '-') return;
+    const def = this.pack.tiles[id]!;
+    const art = def.art;
+    const painter = 'paint' in art ? WALLS[art.paint] : undefined;
+    const k = `wall:${id}:${side}:${index % 3}`;
+    this.atlas.add(k, () => paintWall(painter ?? WALLS.wallTimber!, 'paint' in art ? art.params : {}, def.heightM ?? 3.4, side, hashString(k)));
+  }
+
+  /* ---------- building the scene ---------- */
+
+  private build(): void {
+    const g = this.session.grid;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const grow = (s: Sprite) => {
+      const b = s.getBounds();
+      minX = Math.min(minX, b.x);
+      minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.width);
+      maxY = Math.max(maxY, b.y + b.height);
+    };
+    for (let r = 0; r < g.rows; r++) {
+      for (let c = 0; c < g.cols; c++) {
+        const k = this.floorKey(r, c);
+        if (!k) continue;
+        const s = frameSprite(this.atlas.get(k));
+        const p = toScreen(c + 0.5, r + 0.5, 0);
+        s.position.set(p.x, p.y);
+        const level = g.level[r * g.cols + c]!;
+        if (level > 0 || g.stair[r * g.cols + c]) {
+          s.zIndex = key(r, c, 0, r + c + 1);
+          this.sorted.addChild(s);
+          // Tall ledges fade when they hide someone behind them; low steps do not.
+          if (level >= 3) this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
+        } else {
+          this.ground.addChild(s);
+        }
+      }
+    }
+    const walls = this.place.walls;
+    walls.top.forEach((id, c) => {
+      if (id === '-') return;
+      const s = frameSprite(this.atlas.get(`wall:${id}:top:${c % 3}`));
+      const p = toScreen(c, 0, 0);
+      s.position.set(p.x, p.y);
+      s.zIndex = WALL_KEY + c * 10;
+      this.sorted.addChild(s);
+    });
+    walls.left.forEach((id, r) => {
+      if (id === '-') return;
+      const s = frameSprite(this.atlas.get(`wall:${id}:left:${r % 3}`));
+      const p = toScreen(0, r, 0);
+      s.position.set(p.x, p.y);
+      s.zIndex = WALL_KEY + r * 10;
+      this.sorted.addChild(s);
+    });
+    for (const p of this.place.props) {
+      const def = this.pack.props[p.id]!;
+      const art = def.art;
+      if (!('paint' in art)) continue;
+      const params = { ...art.params, ...p.params };
+      const k = this.propKey(p.id, params, p.at);
+      const [r, c] = p.at;
+      const level = levelOf(g, r, c);
+      const flat = def.onWall && !!WALL_PROPS[art.paint];
+      const s = frameSprite(this.atlas.get(k));
+      let pos: Vec2;
+      let lightAt: Vec2 | null;
+      if (flat) {
+        pos = p.wall === 'left' ? toScreen(0, r, 0) : toScreen(c, 0, 0);
+        s.zIndex = WALL_KEY + (p.wall === 'left' ? r : c) * 10 + 5;
+        const mid = p.wall === 'left' ? { x: 0.35, y: r + 0.5 } : { x: c + 0.5, y: 0.35 };
+        lightAt = toScreen(mid.x, mid.y, (def.light?.heightM ?? def.heightM) / LEVEL_M);
+      } else {
+        const x = c + 0.5 + p.offset[0];
+        const y = r + 0.5 + p.offset[1];
+        pos = toScreen(x, y, level);
+        // Things along a tile's front edge sort in front of people standing on that tile.
+        const side = params.side;
+        const d = x + y + (side === '+y' || side === '+x' ? 0.45 : side === '-y' || side === '-x' ? -0.45 : 0);
+        s.zIndex = key(r, c, 300, d);
+        const f = this.atlas.get(k);
+        const anchor = f.anchors?.light;
+        lightAt = anchor ? { x: pos.x + anchor.x, y: pos.y + anchor.y } : toScreen(x, y, level + (def.light?.heightM ?? def.heightM) / LEVEL_M);
+        if (art.paint === 'hearth' && f.anchors?.fire) {
+          const frames = Array.from({ length: FIRE_FRAMES }, (_, i) => this.atlas.get(`fire:${i}`));
+          const fs = frameSprite(frames[0]!);
+          fs.position.set(pos.x + f.anchors.fire.x, pos.y + f.anchors.fire.y);
+          fs.zIndex = s.zIndex + 1;
+          this.sorted.addChild(fs);
+          this.fire = { sprite: fs, frames };
+          this.emberOrigin = { x: fs.x, y: fs.y - 10 };
+        }
+      }
+      if (p.flip) s.scale.x *= -1;
+      s.position.set(pos.x, pos.y);
+      this.sorted.addChild(s);
+      if (def.fade) this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
+      if (def.light && lightAt) this.addLight(def.light, lightAt);
+    }
+    for (const actor of this.session.everyone) {
+      const root = new Container();
+      const shadow = frameSprite(this.atlas.get('shadow'));
+      const body = frameSprite(this.atlas.get(`chibi:${actor.id}:0:0`));
+      root.addChild(shadow, body);
+      root.scale.set(actor.heightM / 1.7);
+      this.sorted.addChild(root);
+      this.actors.push({ actor, root, body, shadow, phase: Math.random() * 6 });
+    }
+    this.marker = frameSprite(this.atlas.get('marker'));
+    this.marker.visible = false;
+    this.sorted.addChild(this.marker);
+    this.sorted.sortableChildren = true;
+    for (const s of [...this.ground.children, ...this.sorted.children]) if (s instanceof Sprite) grow(s);
+    const pad = 40;
+    this.bounds = { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+    for (const f of this.faders) {
+      const b = f.sprite.getBounds();
+      f.bounds = { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
+    }
+    this.buildLightMap();
+    this.stats.sprites = this.ground.children.length + this.sorted.children.length + this.glows.children.length;
+  }
+
+  private addLight(def: LightDef, at: Vec2): void {
+    const blob = this.atlas.get('blob');
+    const sprite = frameSprite(blob);
+    sprite.anchor.set(0.5);
+    sprite.tint = hexNum(def.color);
+    sprite.blendMode = 'add';
+    const rx = (def.radius * TILE_W) / Math.SQRT2;
+    const baseScale = rx / 64 / S;
+    sprite.scale.set(baseScale, baseScale * 0.7);
+    sprite.position.set(at.x, at.y + 12);
+    sprite.alpha = Math.min(1, def.intensity);
+    this.lightLayer.addChild(sprite);
+    let glow: Sprite | null = null;
+    if (def.intensity > 0.5) {
+      glow = frameSprite(blob);
+      glow.anchor.set(0.5);
+      glow.tint = hexNum(def.color);
+      glow.blendMode = 'add';
+      const gs = (Math.min(def.radius, 3) * 9) / 64 / S;
+      glow.scale.set(gs);
+      glow.position.set(at.x, at.y);
+      glow.alpha = 0.35 * def.intensity;
+      this.glows.addChild(glow);
+    }
+    this.lights.push({ def, at, sprite, glow, phase: Math.random() * 10, baseScale });
+  }
+
+  private buildLightMap(): void {
+    const b = this.bounds;
+    const ambient = new Graphics().rect(b.x, b.y, b.w, b.h).fill(hexNum(this.place.vibe.ambient));
+    this.lightLayer.addChildAt(ambient, 0);
+    this.lightTexture = RenderTexture.create({ width: b.w, height: b.h, resolution: 0.5 });
+    this.lightSprite = new Sprite(this.lightTexture);
+    this.lightSprite.position.set(b.x, b.y);
+    this.lightSprite.blendMode = 'multiply';
+    this.lightLayer.position.set(-b.x, -b.y);
+  }
+
+  private renderLights(): void {
+    if (!this.lightTexture) return;
+    const animate = this.quality === 'full';
+    if (!animate && !this.lightsDirty) return;
+    for (const l of this.lights) {
+      const n = animate ? noise(this.time, l.phase) * l.def.flicker : 0;
+      const k = 1 + n * 0.12;
+      l.sprite.scale.set(l.baseScale * k, l.baseScale * 0.7 * k);
+      l.sprite.alpha = Math.min(1, l.def.intensity * (1 + n * 0.25));
+      if (l.glow) l.glow.alpha = 0.35 * l.def.intensity * (1 + n * 0.5);
+    }
+    this.app.renderer.render({ container: this.lightLayer, target: this.lightTexture, clear: true });
+    this.lightsDirty = false;
+  }
+
+  /* ---------- every frame ---------- */
+
+  private tick(dt: number): void {
+    this.time += dt;
+    this.session.update(dt, this.input());
+    const p = this.session.player;
+    for (const v of this.actors) this.syncActor(v, dt);
+    // Camera: follow the player softly; aim a little above the feet.
+    const ps = toScreen(p.x, p.y, p.z);
+    const k = 1 - Math.exp(-dt * 7);
+    this.cam.x += (ps.x - this.cam.x) * k;
+    this.cam.y += (ps.y - 30 - this.cam.y) * k;
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    this.world.scale.set(this.zoom);
+    this.world.position.set(Math.round(w / 2 - this.cam.x * this.zoom), Math.round(h * 0.52 - this.cam.y * this.zoom));
+    this.updateFade(ps);
+    this.updateMarker();
+    if (this.fire) {
+      const f = Math.floor(this.time * 12) % FIRE_FRAMES;
+      this.fire.sprite.texture = this.fire.frames[f]!.texture;
+    }
+    if (this.quality === 'full') this.updateEmbers(dt);
+    this.renderLights();
+  }
+
+  private syncActor(v: ActorView, _dt: number): void {
+    const a = v.actor;
+    const frame = a.moving ? 1 + (Math.floor(a.stride / 0.2) % 4) : 0;
+    v.body.texture = this.atlas.get(`chibi:${a.id}:${+a.back}:${frame}`).texture;
+    const flip = a.flip ? -1 : 1;
+    const breathe = a.moving ? 1 : 1 + Math.sin(this.time * 2.2 + v.phase) * 0.012;
+    v.body.scale.set(flip / S, breathe / S);
+    const s = toScreen(a.x, a.y, a.z);
+    v.root.position.set(s.x, s.y);
+    // Shadow stays on the ground under the feet.
+    const ground = surfaceAt(this.session.grid, a.x, a.y);
+    v.shadow.position.set(0, ((a.z - ground) * LEVEL_PX) / v.root.scale.y);
+    const [r, c] = tileOf(a.x, a.y);
+    v.root.zIndex = key(r, c, 300, a.x + a.y) + 1;
+  }
+
+  private updateFade(ps: Vec2): void {
+    const pk = this.actors[0]?.root.zIndex ?? 0;
+    const h = this.session.player.heightM * PX_PER_M;
+    const x0 = ps.x - 14;
+    const x1 = ps.x + 14;
+    const y0 = ps.y - h;
+    const y1 = ps.y;
+    const instant = this.quality === 'light';
+    for (const f of this.faders) {
+      const hides = f.key > pk && f.bounds.x0 < x1 && f.bounds.x1 > x0 && f.bounds.y0 < y1 && f.bounds.y1 > y0;
+      const target = hides ? 0.35 : 1;
+      f.sprite.alpha = instant ? target : f.sprite.alpha + (target - f.sprite.alpha) * 0.15;
+    }
+  }
+
+  private updateMarker(): void {
+    const m = this.marker;
+    const t = this.session.target;
+    if (!m) return;
+    m.visible = !!t;
+    if (!t) return;
+    const z = surfaceAt(this.session.grid, t.x, t.y);
+    const s = toScreen(t.x, t.y, z);
+    m.position.set(s.x, s.y);
+    const [r, c] = tileOf(t.x, t.y);
+    m.zIndex = key(r, c, 100, t.x + t.y);
+    const pulse = 0.85 + Math.sin(this.time * 6) * 0.15;
+    m.scale.set(pulse / S);
+    m.alpha = 0.9;
+  }
+
+  private updateEmbers(dt: number): void {
+    const o = this.emberOrigin;
+    if (!o) return;
+    if (this.embers.length < 14 && Math.random() < dt * 8) {
+      const s = frameSprite(this.atlas.get('blob'));
+      s.anchor.set(0.5);
+      s.tint = 0xffa040;
+      s.blendMode = 'add';
+      s.scale.set(0.035);
+      this.glows.addChild(s);
+      this.embers.push({ s, life: 0, vx: (Math.random() - 0.5) * 10, vy: -18 - Math.random() * 18 });
+      s.position.set(o.x + (Math.random() - 0.5) * 14, o.y);
+    }
+    for (let i = this.embers.length - 1; i >= 0; i--) {
+      const e = this.embers[i]!;
+      e.life += dt;
+      e.s.visible = true;
+      e.s.x += (e.vx + Math.sin(this.time * 3 + i) * 6) * dt;
+      e.s.y += e.vy * dt;
+      e.s.alpha = Math.max(0, 1 - e.life / 1.6);
+      if (e.life > 1.6) {
+        e.s.destroy();
+        this.embers.splice(i, 1);
+      }
+    }
+  }
+
+  private measure(): void {
+    const now = performance.now();
+    const work = now - this.frameStart;
+    const a = this.statsAcc;
+    a.frames++;
+    a.work += work;
+    a.worst = Math.max(a.worst, this.app.ticker.deltaMS);
+    if (!a.since) a.since = now;
+    if (now - a.since >= 1000) {
+      this.stats.fps = Math.round((a.frames * 1000) / (now - a.since));
+      this.stats.workMs = Math.round((a.work / a.frames) * 100) / 100;
+      this.stats.worstMs = Math.round(a.worst);
+      a.frames = 0;
+      a.work = 0;
+      a.worst = 0;
+      a.since = now;
+      this.onStats?.(this.stats);
+    }
+  }
+
+  /* ---------- input helpers ---------- */
+
+  /** Screen (CSS pixels in the canvas) to world pixels. */
+  screenToWorld(px: number, py: number): Vec2 {
+    return { x: (px - this.world.x) / this.zoom, y: (py - this.world.y) / this.zoom };
+  }
+
+  /** World pixels to screen (CSS pixels in the canvas). */
+  worldToScreen(wx: number, wy: number): Vec2 {
+    return { x: wx * this.zoom + this.world.x, y: wy * this.zoom + this.world.y };
+  }
+
+  /**
+   * The ground point under a tap, taking relief into account: the front-most tile whose top surface
+   * covers the tap wins, and the point is exact (not the tile center).
+   */
+  pick(px: number, py: number): Vec2 | null {
+    const w = this.screenToWorld(px, py);
+    const g = this.session.grid;
+    const order: [number, number][] = [];
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) if (g.floor[r * g.cols + c]) order.push([r, c]);
+    order.sort((a, b) => b[0] + b[1] - (a[0] + a[1]) || levelOf(g, b[0], b[1]) - levelOf(g, a[0], a[1]));
+    for (const [r, c] of order) {
+      let z = levelOf(g, r, c);
+      let p = toWorld(w.x, w.y, z);
+      if (g.stair[r * g.cols + c]) {
+        for (let i = 0; i < 3; i++) {
+          z = surfaceAt(g, Math.min(c + 0.999, Math.max(c, p.x)), Math.min(r + 0.999, Math.max(r, p.y)));
+          p = toWorld(w.x, w.y, z);
+        }
+      }
+      const [pr, pc] = tileOf(p.x, p.y);
+      if (pr === r && pc === c) return p;
+    }
+    return null;
+  }
+
+  /** Screen position (CSS pixels) of a ground point, for tests and tap helpers. */
+  screenOf(x: number, y: number): Vec2 {
+    const z = surfaceAt(this.session.grid, x, y);
+    const s = toScreen(x, y, z);
+    return this.worldToScreen(s.x, s.y);
+  }
+
+  setZoom(z: number): void {
+    this.zoom = Math.max(0.45, Math.min(2.6, z));
+  }
+
+  resize(): void {
+    this.app.resize();
+  }
+
+  destroy(): void {
+    this.app.ticker.stop();
+    this.lightTexture?.destroy(true);
+    this.app.destroy({ removeView: true }, { children: true });
+    this.atlas.destroy();
+  }
+}
+
+export const ISO_TILE = { w: TILE_W, h: TILE_H };
