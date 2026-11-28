@@ -6,6 +6,8 @@ import { EditPanel } from './sheets/EditPanel';
 import { FixPanel } from './sheets/FixPanel';
 import { BackstageSheet, CalendarSheet, FieldsSheet } from './sheets/OtherSheets';
 import { InventorySheet } from './sheets/InventorySheet';
+import { PeopleCard, PeopleSheet } from './sheets/PeopleSheet';
+import { ChatViewController } from './chatview/controller';
 import { SelfSheet } from './sheets/SelfSheet';
 import { StateSheet } from './sheets/StateSheet';
 import { openSheet } from './state';
@@ -19,6 +21,8 @@ function Sheets({ app }: { app: EngineApp }) {
       return <SelfSheet app={app} />;
     case 'inventory':
       return <InventorySheet app={app} />;
+    case 'people':
+      return <PeopleSheet app={app} />;
     case 'edit':
       return <EditPanel app={app} />;
     case 'fix':
@@ -40,6 +44,7 @@ function Root({ app }: { app: EngineApp }) {
       <Hud app={app} />
       {app.status.value !== 'no-chat' && <Drawer />}
       <Sheets app={app} />
+      {app.status.value === 'ready' && <PeopleCard app={app} />}
     </>
   );
 }
@@ -48,5 +53,9 @@ function Root({ app }: { app: EngineApp }) {
 export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   root.classList.add('iee-root');
   render(<Root app={app} />, root);
-  return () => render(null, root);
+  const stopChatView = new ChatViewController(app).start();
+  return () => {
+    stopChatView();
+    render(null, root);
+  };
 }

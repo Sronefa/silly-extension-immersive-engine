@@ -4,3 +4,6 @@ export function turn(n: number): { where: string; present: string[]; minutes: nu
 export const JOURNEY_TURNS: number;
 export function journey(n: number): Record<string, unknown> & { minutes: number; activity: string };
 export function journeyMinutes(n: number): number;
+
+export const PEOPLE_ROAD: number;
+export const PEOPLE_TURNS: number;

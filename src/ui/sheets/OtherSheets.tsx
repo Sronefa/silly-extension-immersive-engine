@@ -17,6 +17,7 @@ import {
 } from '../../systems/time';
 import { capitalize } from '../../systems/tracker';
 import { Sheet } from '../Drawer';
+import { BackstageMinds } from './BackstageMinds';
 import { describePatch } from './FixPanel';
 
 function hours(h: number | null): string {
@@ -236,6 +237,7 @@ export function BackstageSheet({ app }: { app: EngineApp }) {
           ))}
         </ul>
       </details>
+      <BackstageMinds app={app} />
       <details class="iee-card">
         <summary>Engine notes ({app.notes.value.length})</summary>
         <ul class="iee-log">

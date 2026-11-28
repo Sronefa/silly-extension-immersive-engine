@@ -42,7 +42,48 @@ export function journeyMinutes(n) {
   return journey(n).minutes;
 }
 
+// Phase 3: day 1 at an inn with Mira (she sees a ring, not the dagger hidden while she was away, and is
+// promised news of her brother), nine days on the road, back on day 10.
+const inn = { name: 'The Rusty Anchor', kind: 'tavern', within: 'Saltmere', nameKnown: true, knownAs: '', description: 'A smoky harbor tavern.' };
+const mira = { name: 'Mira', knownAs: '', nameKnown: true, description: 'a red-haired barmaid', secret: 'reports strangers to the harbor watch' };
+const PEOPLE_INTRO = [
+  {
+    reply: '[Mira|friendly] "A room? A silver piece a night." Mira takes your silver ring instead and hands you a key.',
+    delta: {
+      activity: 'talk', minutes: 5, location: inn, present: [mira], tension: 'calm',
+      people: [{ name: 'Mira', emotion: 'friendly', traits: ['sharp'], memories: [{ text: 'Ari paid for a room with a silver ring', about: 'player', importance: 6, emotion: 'curious' }], feelings: [{ toward: 'player', trust: 1, affection: 1, why: 'paid well' }] }],
+    },
+  },
+  {
+    reply: 'Mira goes to the kitchen. Alone, you slide your dagger under the mattress.',
+    delta: { activity: 'action', minutes: 3, present: [], people: [{ name: 'Mira', memories: [{ text: 'Ari hid a dagger under the mattress', about: 'player', importance: 7 }] }] },
+  },
+  {
+    reply: 'Mira comes back and you tell her you will look for her brother.\n[Mira|hopeful] "You would do that for me?" *She grips your hand.*',
+    delta: {
+      activity: 'talk', minutes: 10, present: [mira],
+      people: [{ name: 'Mira', emotion: 'hopeful', matters: true, memories: [{ text: 'Ari promised to bring news of her brother from the north', about: 'player', importance: 8, core: true }] }],
+      pledges: [{ kind: 'promise', from: 'player', to: 'Mira', text: 'bring news of her brother from the north', dueInDays: 14 }],
+    },
+  },
+];
+/** Road turns in the Phase 3 script (9 days of 6 turns). */
+export const PEOPLE_ROAD = 9 * DAY.length;
+export const PEOPLE_TURNS = PEOPLE_INTRO.length + PEOPLE_ROAD + 1;
+function peopleTurn(n) {
+  if (n < PEOPLE_INTRO.length) return PEOPLE_INTRO[n];
+  const r = n - PEOPLE_INTRO.length;
+  if (r < PEOPLE_ROAD) return { reply: `Day ${Math.floor(r / DAY.length) + 1} on the road north.`, delta: { ...DAY[r % DAY.length], ...(r === 0 ? { present: [], location: road } : {}) } };
+  // Back on day 10. The line is untagged on purpose: the extraction names the speaker for the chat view.
+  return {
+    reply: 'Mira drops a tankard when she sees you. "You came back," she whispers.',
+    delta: { activity: 'travel', minutes: 120, location: inn, present: [mira], people: [{ name: 'Mira', emotion: 'stunned' }], speakers: [{ name: 'Mira', emotion: 'stunned', opening: 'You came back' }] },
+  };
+}
+
 function delta(key) {
+  const pk = /^p(\d+)$/.exec(key);
+  if (pk) return peopleTurn(Number(pk[1])).delta;
   const j = /^j(\d+)$/.exec(key);
   if (j) return journey(Number(j[1]));
   if (/^j\d+-alt$/.test(key)) return { activity: 'action', minutes: 2, tension: 'tense' };
@@ -63,7 +104,7 @@ function delta(key) {
   };
 }
 
-const log = { main: [], extraction: 0, fix: 0 };
+const log = { main: [], extraction: 0, fix: 0, tick: 0, lore: 0 };
 const swipes = new Map();
 
 function text(content) {
@@ -79,6 +120,19 @@ function reply(body) {
     log.fix++;
     return JSON.stringify({ minutes: -30, present: [], explanation: 'Everyone had left, and it was half an hour earlier.' });
   }
+  if (all.includes('[Immersive Engine · world tick]')) {
+    log.tick++;
+    const away = /## Mira \[[^\]]*AWAY/.test(all);
+    return JSON.stringify({ people: [{ name: 'Mira', did: away ? [{ text: 'Asked every traveller about the north road', visible: true }] : [], nowAt: 'The Rusty Anchor', mood: 'worried', opinions: [{ about: 'player', text: 'Ari keeps promises, I hope.', replaces: null }], gists: [] }] });
+  }
+  if (all.includes('[Immersive Engine · lorebook agent]')) {
+    log.lore++;
+    const hasMira = /npc#0: Mira/.test(all);
+    return JSON.stringify({
+      actions: hasMira ? [{ op: 'update', ref: 'npc#0', sections: [{ name: 'Appearance', text: 'Red hair, ink-stained fingers.' }, { name: 'Identity', text: 'Mira is secretly a princess.' }] }] : [],
+      done: true,
+    });
+  }
   if (all.includes('[Immersive Engine · state extraction]')) {
     log.extraction++;
     const keys = [...all.matchAll(/⟦d:([^⟧]+)⟧/g)].map((m) => m[1]);
@@ -86,6 +140,11 @@ function reply(body) {
     return JSON.stringify(delta(keys.at(-1) ?? 'greet'));
   }
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+  const pn = /people (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (pn !== undefined) {
+    log.main.push({ turn: null, people: Number(pn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null, lore: messages.map((m) => text(m.content)).find((t) => t.includes('[Lorebook:')) ?? null });
+    return `${peopleTurn(Number(pn)).reply} ⟦d:p${pn}⟧`;
+  }
   const jn = /journey (\d+)/.exec(text(lastUser?.content))?.[1];
   if (jn !== undefined) {
     const seen = swipes.get(`j${jn}`) ?? 0;
@@ -119,6 +178,8 @@ const server = createServer((req, res) => {
       log.main = [];
       log.extraction = 0;
       log.fix = 0;
+      log.tick = 0;
+      log.lore = 0;
       swipes.clear();
       return send(200, { ok: true });
     }

@@ -24,6 +24,7 @@
     "lockpicking": { "name": "Lockpicking", "attr": "dexterity", "aliases": ["pick lock", "picking locks"] },
     "haggling": { "name": "Haggling", "attr": "wits", "aliases": ["haggle", "bargain", "trade"] },
     "persuasion": { "name": "Persuasion", "attr": "charisma", "aliases": ["persuade", "convince", "diplomacy"] },
+    "insight": { "name": "Insight", "attr": "wits", "aliases": ["read people", "empathy", "sense motive", "intuition"] },
     "deception": { "name": "Deception", "attr": "wits", "aliases": ["lie", "lying", "bluff"] },
     "intimidation": { "name": "Intimidation", "attr": "presence", "aliases": ["intimidate", "threaten"] },
     "performance": { "name": "Performance", "attr": "charisma", "aliases": ["sing", "singing", "music", "dance", "dancing"] },

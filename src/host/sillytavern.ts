@@ -1,6 +1,6 @@
 import type { CompletionRequest, ConnectionProfile, ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
-import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, HostKind } from './types';
+import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, HostKind, LoreBook, LoreEntry, LorePort } from './types';
 
 export const MODULE = 'immersive_engine';
 export const INTERCEPTOR_NAME = 'immersiveEngineInterceptor';
@@ -20,6 +20,10 @@ interface StContext {
   getCurrentChatId?: () => string | undefined;
   chatId?: string;
   saveMetadata?: () => Promise<void>;
+  loadWorldInfo?: (name: string) => Promise<{ entries?: Record<string, Record<string, unknown>> } | null | undefined>;
+  saveWorldInfo?: (name: string, data: unknown, immediately?: boolean) => Promise<void>;
+  updateWorldInfoList?: () => Promise<void>;
+  registerSlashCommand?: (command: string, callback: (args: unknown, value: string) => unknown, aliases: string[], helpString: string) => void;
   extensionSettings: Record<string, unknown> & { connectionManager?: { profiles?: ConnectionProfile[] } };
   saveSettingsDebounced: () => void;
   eventSource: StEventSource;
@@ -56,13 +60,26 @@ declare global {
 const POSITION = { 'in-prompt': 0, 'in-chat': 1, 'before-prompt': 2 } as const;
 const ROLE = { system: 0, user: 1, assistant: 2 } as const;
 
-const EVENT_MAP: Record<HostEvent, string> = {
-  'chat-changed': 'CHAT_CHANGED',
-  'message-received': 'MESSAGE_RECEIVED',
-  'message-swiped': 'MESSAGE_SWIPED',
-  'message-edited': 'MESSAGE_EDITED',
-  'message-deleted': 'MESSAGE_DELETED',
-  'generation-ended': 'GENERATION_ENDED',
+const EVENT_MAP: Record<HostEvent, string[]> = {
+  'chat-changed': ['CHAT_CHANGED'],
+  'message-received': ['MESSAGE_RECEIVED'],
+  'message-swiped': ['MESSAGE_SWIPED'],
+  'message-edited': ['MESSAGE_EDITED'],
+  'message-deleted': ['MESSAGE_DELETED'],
+  'generation-ended': ['GENERATION_ENDED', 'GENERATION_STOPPED'],
+  'generation-started': ['GENERATION_STARTED'],
+  'message-rendered': ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED'],
+  'more-messages-loaded': ['MORE_MESSAGES_LOADED'],
+};
+
+/** Every field SillyTavern's World Info editor expects on an entry (its newWorldInfoEntryTemplate defaults). */
+const WI_ENTRY_DEFAULTS: Record<string, unknown> = {
+  key: [], keysecondary: [], comment: '', content: '', constant: false, vectorized: false, selective: true, selectiveLogic: 0,
+  addMemo: true, order: 100, position: 0, disable: false, ignoreBudget: false, excludeRecursion: false, preventRecursion: false,
+  matchPersonaDescription: false, matchCharacterDescription: false, matchCharacterPersonality: false, matchCharacterDepthPrompt: false,
+  matchScenario: false, matchCreatorNotes: false, delayUntilRecursion: 0, probability: 100, useProbability: true, depth: 4,
+  outletName: '', group: '', groupOverride: false, groupWeight: 100, scanDepth: null, caseSensitive: null, matchWholeWords: null,
+  useGroupScoring: null, automationId: '', role: 0, sticky: null, cooldown: null, delay: null, triggers: [],
 };
 
 export function isSillyTavernAvailable(): boolean {
@@ -79,6 +96,9 @@ export class SillyTavernHost implements HostAdapter {
   readonly header: HeaderPort;
   readonly bulk: BulkPort;
   readonly model: ModelPort;
+  readonly lore: LorePort;
+  /** Raw World Info entries last loaded, so fields the engine does not use survive a save. */
+  private readonly rawBooks = new Map<string, Record<string, Record<string, unknown>>>();
 
   constructor(private readonly st: StGlobal = globalThis.SillyTavern as StGlobal) {
     if (!st) throw new Error('SillyTavern global not found');
@@ -96,6 +116,56 @@ export class SillyTavernHost implements HostAdapter {
       listProfiles: () => this.ctx().extensionSettings.connectionManager?.profiles?.map((p) => ({ id: p.id, name: p.name, api: p.api, model: p.model })) ?? [],
       complete: (req) => this.complete(req),
     };
+    this.lore = { load: (name) => this.loadBook(name), save: (book) => this.saveBook(book) };
+  }
+
+  private async loadBook(name: string): Promise<LoreBook | null> {
+    const ctx = this.ctx();
+    if (!ctx.loadWorldInfo) return null;
+    let data;
+    try {
+      data = await ctx.loadWorldInfo(name);
+    } catch {
+      return null;
+    }
+    if (!data || typeof data !== 'object' || !data.entries) return null;
+    const raw = structuredClone(data.entries);
+    this.rawBooks.set(name, raw);
+    const entries: LoreEntry[] = Object.values(raw).map((e) => ({
+      uid: Number(e.uid),
+      key: Array.isArray(e.key) ? e.key.map(String) : [],
+      comment: String(e.comment ?? ''),
+      content: String(e.content ?? ''),
+      disable: e.disable === true,
+    }));
+    return { name, entries };
+  }
+
+  private async saveBook(book: LoreBook): Promise<void> {
+    const ctx = this.ctx();
+    if (!ctx.saveWorldInfo) throw new Error('This SillyTavern version cannot save lorebooks');
+    const raw = this.rawBooks.get(book.name) ?? {};
+    const entries: Record<string, Record<string, unknown>> = {};
+    book.entries.forEach((e, i) => {
+      entries[String(e.uid)] = { ...WI_ENTRY_DEFAULTS, ...raw[String(e.uid)], uid: e.uid, key: e.key, comment: e.comment, content: e.content, disable: e.disable, displayIndex: i };
+    });
+    const isNew = !this.rawBooks.has(book.name);
+    await ctx.saveWorldInfo(book.name, { entries }, true);
+    this.rawBooks.set(book.name, structuredClone(entries));
+    if (isNew) await ctx.updateWorldInfoList?.();
+  }
+
+  messageElement(id: number): HTMLElement | null {
+    return document.querySelector<HTMLElement>(`#chat .mes[mesid="${id}"]`);
+  }
+
+  registerCommand(name: string, help: string, run: (args: string) => Promise<string> | string): void {
+    const ctx = this.ctx();
+    try {
+      ctx.registerSlashCommand?.(name, async (_args, value) => run(String(value ?? '')), [], help);
+    } catch (error) {
+      console.warn('[Immersive Engine] could not register /' + name, error);
+    }
   }
 
   /** Always fetch a fresh context: SillyTavern swaps chatMetadata objects on every chat load. */
@@ -139,10 +209,11 @@ export class SillyTavernHost implements HostAdapter {
   on(event: HostEvent, handler: (...args: unknown[]) => void): () => void {
     const ctx = this.ctx();
     const types = ctx.eventTypes ?? ctx.event_types ?? {};
-    const name = types[EVENT_MAP[event]];
-    if (!name) return () => {};
-    ctx.eventSource.on(name, handler);
-    return () => ctx.eventSource.removeListener(name, handler);
+    const names = EVENT_MAP[event].map((e) => types[e]).filter((n): n is string => !!n);
+    for (const name of names) ctx.eventSource.on(name, handler);
+    return () => {
+      for (const name of names) ctx.eventSource.removeListener(name, handler);
+    };
   }
 
   ready(): Promise<void> {
