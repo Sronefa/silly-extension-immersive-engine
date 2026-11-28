@@ -1,3 +1,4 @@
+import { effect } from '@preact/signals';
 import type { EngineApp } from '../app';
 import type * as Game from '../game';
 
@@ -17,5 +18,17 @@ export async function openGame(app: EngineApp): Promise<void> {
     throw error;
   }
   const name = app.world.value?.player.name || app.host.getNames().user || 'You';
-  close = mod.mountGame({ playerName: name, onClose: () => (close = null) });
+  const world = app.world.value;
+  close = mod.mountGame({
+    playerName: name,
+    player: world ? mod.playerSpec(world) : null,
+    // The chibi follows the tracker: clothes, held items, wounds, wet and mud, mood and size.
+    watchPlayer: (onChange) =>
+      effect(() => {
+        void app.logVersion.value;
+        const w = app.world.value;
+        if (w) onChange(mod.playerSpec(w));
+      }),
+    onClose: () => (close = null),
+  });
 }

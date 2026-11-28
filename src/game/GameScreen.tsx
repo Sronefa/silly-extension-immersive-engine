@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import packJson from '../../packs/fantasy/iso/pack.json';
 import tavernJson from '../../packs/fantasy/iso/places/tavern.json';
+import type { ChibiSpec, Pose } from './chibi/spec';
 import type { GameAction, GamePrefs } from './input';
 import { ACTIONS, DEFAULT_KEYS, actionFor, keyDirection, keyLabel, loadPrefs, rebind, savePrefs } from './input';
 import { parsePack, parsePlace } from './pack';
@@ -13,6 +14,10 @@ import { PlaceSession } from './session';
 
 export interface GameOptions {
   playerName: string;
+  /** The player's chibi from the tracker, when a character exists. */
+  player?: ChibiSpec | null;
+  /** Called with a new spec whenever the tracker changes the player; returns a function that stops it. */
+  watchPlayer?: (onChange: (spec: ChibiSpec) => void) => () => void;
   onClose?: () => void;
 }
 
@@ -36,6 +41,9 @@ const toast = signal<string | null>(null);
 const status = signal<'loading' | 'ready' | 'error'>('loading');
 const error = signal<string | null>(null);
 const touchUi = signal(false);
+const pose = signal<Pose>('stand');
+const POSE_NEXT: Record<Pose, Pose> = { stand: 'sit', sit: 'kneel', kneel: 'lie', lie: 'stand' };
+const POSE_LABEL: Record<Pose, string> = { stand: 'Standing', sit: 'Sitting', kneel: 'Kneeling', lie: 'Lying down' };
 const knob = signal({ x: 0, y: 0 });
 let layoutMap: Map<string, string> | undefined;
 
@@ -154,6 +162,17 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
           },
           'quality',
         )}
+        {tile(
+          'Pose',
+          POSE_LABEL[pose.value && (handle.current?.session.player.pose ?? 'stand')],
+          () => {
+            // Walking stands the player up, so read the pose from the session rather than the last tap.
+            const next = POSE_NEXT[handle.current?.session.player.pose ?? 'stand'];
+            handle.current?.session.setPose(next);
+            pose.value = next;
+          },
+          'pose',
+        )}
         {tile('FPS meter', prefs.value.fps ? 'On' : 'Off', () => setPrefs({ fps: !prefs.value.fps }), 'fps')}
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
@@ -178,7 +197,8 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     const held = new Set<string>();
     const pack = parsePack(packJson);
     const place = parsePlace(tavernJson, pack);
-    const session = new PlaceSession(place, pack, { name: opts.playerName });
+    const session = new PlaceSession(place, pack, { name: opts.playerName, spec: opts.player ?? undefined });
+    const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
     const input = (): MoveInput => {
       const k = keyDirection(prefs.value.keys, held);
       if (k.dx || k.dy) return k;
@@ -306,6 +326,7 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
 
     return () => {
       disposed = true;
+      unwatch?.();
       window.removeEventListener('keydown', kd, true);
       window.removeEventListener('keyup', ku, true);
       window.removeEventListener('blur', blur);

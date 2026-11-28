@@ -5,12 +5,14 @@ import { inside, levelOf, surfaceAt, tileOf } from './grid';
 import type { Vec2 } from './iso';
 import { LEVEL_M, LEVEL_PX, PX_PER_M, TILE_H, TILE_W, toScreen, toWorld } from './iso';
 import type { LightDef, Pack, PlaceDef } from './pack';
-import { CHIBI_FRAMES, paintChibi, paintShadow } from './paint/chibi';
+import { FRAME, frameIndex, paintShadow } from './chibi/paint';
+import { ChibiSheet } from './chibi/sheet';
 import { PROPS, WALL_PROPS, paintFire, paintLightBlob, paintMarker } from './paint/props';
 import type { Edges } from './paint/tiles';
 import { FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
 import { S, hashString } from './paint/util';
 import type { Actor, MoveInput, PlaceSession } from './session';
+import { sizeZoom } from './session';
 
 export type Quality = 'full' | 'light';
 
@@ -43,7 +45,11 @@ interface ActorView {
   body: Sprite;
   shadow: Sprite;
   phase: number;
+  sheet: ChibiSheet;
+  /** The spec last painted (by reference, so the check each frame is cheap). */
+  painted: Actor['spec'];
 }
+
 
 interface Fader {
   sprite: Sprite;
@@ -101,6 +107,13 @@ export class IsoRenderer {
   private marker: Sprite | null = null;
   private bounds = { x: 0, y: 0, w: 1, h: 1 };
   private cam = { x: 0, y: 0 };
+  /** Zoom from the player's body size, multiplied with the player's own zoom. */
+  private sizeK = 1;
+
+  /** World pixels to screen pixels right now. */
+  get scale(): number {
+    return this.zoom * this.sizeK;
+  }
   private time = 0;
   private quality: Quality = 'full';
   private lightsDirty = true;
@@ -148,7 +161,8 @@ export class IsoRenderer {
     this.zoom = this.defaultZoom();
     const p = this.session.player;
     const s = toScreen(p.x, p.y, p.z);
-    this.cam = { x: s.x, y: s.y - 30 };
+    this.cam = { x: s.x, y: s.y - 30 * (p.heightM / 1.7) };
+    this.sizeK = sizeZoom(p.heightM);
     this.applyQuality();
     this.app.ticker.add(() => (this.frameStart = performance.now()), null, UPDATE_PRIORITY.INTERACTION);
     this.app.ticker.add((t) => this.tick(t.deltaMS / 1000), null, UPDATE_PRIORITY.HIGH);
@@ -256,9 +270,6 @@ export class IsoRenderer {
         const painter = PROPS[art.paint]!;
         a.add(k, () => painter(params, hashString(k)));
       }
-    }
-    for (const actor of this.session.everyone) {
-      for (const back of [false, true]) for (let f = 0; f < CHIBI_FRAMES; f++) a.add(`chibi:${actor.id}:${+back}:${f}`, () => paintChibi(actor.look, f, back));
     }
     a.add('shadow', paintShadow);
     a.add('blob', paintLightBlob);
@@ -380,11 +391,12 @@ export class IsoRenderer {
     for (const actor of this.session.everyone) {
       const root = new Container();
       const shadow = frameSprite(this.atlas.get('shadow'));
-      const body = frameSprite(this.atlas.get(`chibi:${actor.id}:0:0`));
+      const sheet = new ChibiSheet(actor.spec);
+      const body = frameSprite({ texture: sheet.frames[0]!, ox: FRAME.ox, oy: FRAME.oy });
       root.addChild(shadow, body);
       root.scale.set(actor.heightM / 1.7);
       this.sorted.addChild(root);
-      this.actors.push({ actor, root, body, shadow, phase: Math.random() * 6 });
+      this.actors.push({ actor, root, body, shadow, phase: Math.random() * 6, sheet, painted: actor.spec });
     }
     this.marker = frameSprite(this.atlas.get('marker'));
     this.marker.visible = false;
@@ -464,12 +476,16 @@ export class IsoRenderer {
     // Camera: follow the player softly; aim a little above the feet.
     const ps = toScreen(p.x, p.y, p.z);
     const k = 1 - Math.exp(-dt * 7);
+    const lift = 30 * (p.heightM / 1.7);
     this.cam.x += (ps.x - this.cam.x) * k;
-    this.cam.y += (ps.y - 30 - this.cam.y) * k;
+    this.cam.y += (ps.y - lift - this.cam.y) * k;
+    // The camera comes closer for a small body and backs off for a big one (eased, so a change of size reads).
+    this.sizeK += (sizeZoom(p.heightM) - this.sizeK) * (1 - Math.exp(-dt * 3));
     const w = this.app.screen.width;
     const h = this.app.screen.height;
-    this.world.scale.set(this.zoom);
-    this.world.position.set(Math.round(w / 2 - this.cam.x * this.zoom), Math.round(h * 0.52 - this.cam.y * this.zoom));
+    const z = this.scale;
+    this.world.scale.set(z);
+    this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z));
     this.updateFade(ps);
     this.updateMarker();
     if (this.fire) {
@@ -482,8 +498,14 @@ export class IsoRenderer {
 
   private syncActor(v: ActorView, _dt: number): void {
     const a = v.actor;
-    const frame = a.moving ? 1 + (Math.floor(a.stride / 0.2) % 4) : 0;
-    v.body.texture = this.atlas.get(`chibi:${a.id}:${+a.back}:${frame}`).texture;
+    if (v.painted !== a.spec) {
+      v.painted = a.spec;
+      v.sheet.paint(a.spec);
+      v.root.scale.set(a.heightM / 1.7);
+    }
+    // One walk frame per fifth of a stride, scaled to leg length.
+    const step = a.moving ? 1 + (Math.floor(a.stride / (0.2 * (a.heightM / 1.7))) % 4) : 0;
+    v.body.texture = v.sheet.frames[frameIndex(a.pose, step, a.back)]!;
     const flip = a.flip ? -1 : 1;
     const breathe = a.moving ? 1 : 1 + Math.sin(this.time * 2.2 + v.phase) * 0.012;
     v.body.scale.set(flip / S, breathe / S);
@@ -578,12 +600,12 @@ export class IsoRenderer {
 
   /** Screen (CSS pixels in the canvas) to world pixels. */
   screenToWorld(px: number, py: number): Vec2 {
-    return { x: (px - this.world.x) / this.zoom, y: (py - this.world.y) / this.zoom };
+    return { x: (px - this.world.x) / this.scale, y: (py - this.world.y) / this.scale };
   }
 
   /** World pixels to screen (CSS pixels in the canvas). */
   worldToScreen(wx: number, wy: number): Vec2 {
-    return { x: wx * this.zoom + this.world.x, y: wy * this.zoom + this.world.y };
+    return { x: wx * this.scale + this.world.x, y: wy * this.scale + this.world.y };
   }
 
   /**
@@ -630,6 +652,7 @@ export class IsoRenderer {
     this.app.ticker.stop();
     this.lightTexture?.destroy(true);
     this.app.destroy({ removeView: true }, { children: true });
+    for (const v of this.actors) v.sheet.destroy();
     this.atlas.destroy();
   }
 }

@@ -3,18 +3,37 @@ import { compileGrid, levelOf, surfaceAt, tileOf } from './grid';
 import type { Vec2 } from './iso';
 import { facingOf, screenDirToWorld } from './iso';
 import { canStand, findPath, moveWithCollision, nearestWalkable } from './nav';
-import type { ActorDef, Look, Pack, PlaceDef } from './pack';
+import { ITEM_TEMPLATES } from '../systems/inventory/packs';
+import type { ChibiSpec, Pose } from './chibi/spec';
+import { actorLookSchema, specFromActorLook } from './chibi/spec';
+import type { ActorDef, Pack, PlaceDef } from './pack';
 
 /** Speeds in meters per second. */
 export const SPEED = { walk: 1.4, stroll: 2.4, jog: 3.2 } as const;
 /** Half size of a person's footprint, in meters, at 1.7 m tall. */
 export const BODY_RADIUS = 0.2;
 
+/**
+ * Pace for a body size: a 10 cm person covers ground far slower than a 1.7 m one, a 5 m giant faster
+ * (roughly with the square root of leg length, like walking speed in nature).
+ */
+export function paceFor(heightM: number): number {
+  return Math.max(0.2, Math.min(2, Math.sqrt(heightM / 1.7)));
+}
+
+/** Camera zoom for the player's size: closer for a tiny person, farther out for a giant. */
+export function sizeZoom(heightM: number): number {
+  return Math.max(0.35, Math.min(6, (1.7 / heightM) ** 0.75));
+}
+
 export interface Actor {
   id: string;
   name: string;
-  look: Look;
+  /** What the chibi looks like (painted again when it changes). */
+  spec: ChibiSpec;
   heightM: number;
+  /** stand, sit, kneel or lie. Moving stands them up. */
+  pose: Pose;
   x: number;
   y: number;
   /** Height in levels (eases toward the ground under the feet, so stairs and steps look smooth). */
@@ -47,14 +66,17 @@ function radiusOf(a: Pick<Actor, 'heightM'>): number {
   return Math.max(0.03, BODY_RADIUS * Math.min(2.5, a.heightM / 1.7));
 }
 
-function makeActor(def: ActorDef, grid: Grid): Actor {
+type MakeDef = Omit<ActorDef, 'look'> & { spec: ChibiSpec };
+
+function makeActor(def: MakeDef, grid: Grid): Actor {
   const [x, y] = def.at;
   const [r, c] = tileOf(x, y);
   return {
     id: def.id,
     name: def.name,
-    look: def.look,
+    spec: def.spec,
     heightM: def.heightM,
+    pose: def.pose,
     x,
     y,
     z: levelOf(grid, r, c),
@@ -72,18 +94,12 @@ function makeActor(def: ActorDef, grid: Grid): Actor {
   };
 }
 
-const PLAYER_LOOK: Look = {
-  skin: '#f1c7a1',
-  hair: '#2e2a3a',
-  eyes: '#6a4aa8',
-  top: '#3c6a5a',
-  bottom: '#3a3446',
-  boots: '#2a2028',
-  hairStyle: 'short',
-  beard: false,
-  apron: false,
-  cloak: '#2f4f4a',
-};
+/** The player's look until the tracker gives one (no character made yet). */
+export const PLAYER_SPEC: ChibiSpec = specFromActorLook(
+  actorLookSchema.parse({ hair: 'black', eyes: 'violet', hairLength: 20, wears: ['linen-shirt:sea green', 'breeches', 'leather-boots', 'wool-cloak:teal'] }),
+  1.7,
+  ITEM_TEMPLATES,
+);
 
 /**
  * The live state of one place: the grid, the player and the people in it, moving in real time. Pure logic,
@@ -100,14 +116,27 @@ export class PlaceSession {
   constructor(
     readonly place: PlaceDef,
     readonly pack: Pack,
-    player: { name: string; look?: Look; heightM?: number } = { name: 'You' },
+    player: { name: string; spec?: ChibiSpec; heightM?: number } = { name: 'You' },
   ) {
     this.grid = compileGrid(place, pack);
+    const heightM = player.heightM ?? player.spec?.heightM ?? 1.7;
     this.player = makeActor(
-      { id: 'player', name: player.name, look: player.look ?? PLAYER_LOOK, at: place.spawn, heightM: player.heightM ?? 1.7, behavior: 'stand', route: [], wait: 0 },
+      { id: 'player', name: player.name, spec: player.spec ?? PLAYER_SPEC, at: place.spawn, heightM, pose: 'stand', behavior: 'stand', route: [], wait: 0 },
       this.grid,
     );
-    this.actors = place.actors.map((a) => makeActor(a, this.grid));
+    this.actors = place.actors.map((a) => makeActor({ ...a, spec: specFromActorLook(a.look, a.heightM, ITEM_TEMPLATES) }, this.grid));
+  }
+
+  /** The tracker changed the player (clothes, wounds, mood, size): the renderer paints it again. */
+  setPlayer(spec: ChibiSpec): void {
+    this.player.spec = spec;
+    this.player.heightM = spec.heightM;
+  }
+
+  /** Sit, kneel, lie down or stand up where the player is. */
+  setPose(pose: Pose): void {
+    this.player.pose = pose;
+    if (pose !== 'stand') this.stop();
   }
 
   get everyone(): Actor[] {
@@ -141,11 +170,12 @@ export class PlaceSession {
     if (push > 0.05) {
       // Manual control cancels a tap path.
       this.stop();
-      const speed = input.slow ? SPEED.walk : SPEED.walk + (SPEED.jog - SPEED.walk) * Math.min(1, Math.max(0, (push - 0.2) / 0.6));
+      const base = input.slow ? SPEED.walk : SPEED.walk + (SPEED.jog - SPEED.walk) * Math.min(1, Math.max(0, (push - 0.2) / 0.6));
+      const speed = base * paceFor(p.heightM);
       const dir = screenDirToWorld(input.dx / push, input.dy / push);
       this.step(p, dir.x * speed * dt, dir.y * speed * dt, dt);
     } else if (p.path) {
-      this.followPath(p, SPEED.stroll, dt);
+      this.followPath(p, SPEED.stroll * paceFor(p.heightM), dt);
       if (!p.path) this.target = null;
     } else {
       p.moving = false;
@@ -156,7 +186,7 @@ export class PlaceSession {
 
   private think(a: Actor, dt: number): void {
     if (a.behavior === 'routine' && a.route.length) {
-      if (a.path) return this.followPath(a, SPEED.walk, dt);
+      if (a.path) return this.followPath(a, SPEED.walk * paceFor(a.heightM), dt);
       a.moving = false;
       a.waitLeft -= dt;
       if (a.waitLeft > 0) return;
@@ -179,7 +209,7 @@ export class PlaceSession {
       }
       if (a.path) {
         if (dist < 1.2) a.path = null;
-        else return this.followPath(a, dist > 4 ? SPEED.jog : SPEED.stroll, dt);
+        else return this.followPath(a, (dist > 4 ? SPEED.jog : SPEED.stroll) * paceFor(a.heightM), dt);
       }
       a.moving = false;
       this.lookAt(a, p);
@@ -234,6 +264,7 @@ export class PlaceSession {
     a.y = next.y;
     a.stride += moved;
     a.moving = moved > 1e-4;
+    if (a.moving) a.pose = 'stand';
   }
 
   private settle(a: Actor, dt: number): void {

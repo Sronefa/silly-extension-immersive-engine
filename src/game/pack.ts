@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { POSES, actorLookSchema } from './chibi/spec';
 
 /**
  * Iso asset packs: open, mod-friendly data. A pack lists tiles (floors, walls) and props, each with
@@ -83,25 +84,13 @@ export type Pack = z.infer<typeof packSchema>;
 
 const cell = z.tuple([z.number(), z.number()]);
 
-export const lookSchema = z.object({
-  skin: color,
-  hair: color,
-  eyes: color,
-  top: color,
-  bottom: color,
-  boots: color,
-  /** Hair shape: short, long, bun, bald, hood. */
-  hairStyle: z.enum(['short', 'long', 'bun', 'bald', 'hood']).default('short'),
-  beard: z.boolean().default(false),
-  apron: z.boolean().default(false),
-  cloak: color.optional(),
-});
-export type Look = z.infer<typeof lookSchema>;
-
 export const actorSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  look: lookSchema,
+  /** How they look, in the character creator's words (see chibi/spec.ts). */
+  look: actorLookSchema.prefault({}),
+  /** stand, sit, kneel or lie. */
+  pose: z.enum(POSES).default('stand'),
   /** Ground position [x, y] in meters. */
   at: cell,
   heightM: z.number().min(0.05).max(10).default(1.7),

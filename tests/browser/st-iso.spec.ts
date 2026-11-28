@@ -17,7 +17,12 @@ interface Pos {
 type GameWin = Window & {
   ImmersiveEngine: {
     game?: {
-      session: { player: Pos & { path: unknown }; paused: boolean; walkTo(x: number, y: number): boolean };
+      session: {
+        player: Pos & { path: unknown; pose: string; heightM: number; spec: { garments: { shape: string; color: string }[]; held: { right: string | null } } };
+        actors: { id: string; pose: string; heightM: number }[];
+        paused: boolean;
+        walkTo(x: number, y: number): boolean;
+      };
       renderer: {
         stats: { fps: number; workMs: number; worstMs: number; sprites: number; atlasPages: number };
         screenOf(x: number, y: number): { x: number; y: number };
@@ -28,6 +33,35 @@ type GameWin = Window & {
   };
   SillyTavern: { getContext(): { selectCharacterById(id: number): Promise<void> } };
 };
+
+type AppWin = Window & { ImmersiveEngine: { app: { act(patches: unknown[]): string | null } } };
+
+const item = (id: string, template: string, name: string, loc: unknown, extra: Record<string, unknown>) => ({
+  id,
+  name,
+  template,
+  weightKg: 1,
+  size: [1, 1],
+  qty: 1,
+  uses: null,
+  tags: [],
+  twoHanded: false,
+  loc,
+  garment: null,
+  container: null,
+  restraint: null,
+  food: null,
+  state: { wet: 0, bloody: false, torn: false, broken: false },
+  description: '',
+  ...extra,
+});
+const CLOAK = item('iso-test-cloak', 'wool-cloak', 'crimson wool cloak', { at: 'worn' }, { kind: 'garment', garment: { slots: ['shoulders', 'torso'], layer: 'over', warmth: 0.7, fitCm: 170, locked: false } });
+const TORCH = item('iso-test-torch', 'torch', 'torch', { at: 'hand', hand: 'right' }, { kind: 'tool', uses: 1 });
+const playerLook = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as unknown as GameWin).ImmersiveEngine.game!.session.player.spec;
+    return { cloak: s.garments.find((g) => g.shape === 'cloak')?.color ?? null, right: s.held.right };
+  });
 
 const S20FE = {
   viewport: { width: 412, height: 915 },
@@ -79,6 +113,17 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   // CPU work per frame (simulation, sorting and draw calls) must leave most of the 16.7 ms to the GPU.
   expect(full.workMs).toBeLessThan(4);
   await page.screenshot({ path: 'test-results/iso-tavern-phone.png' });
+
+  // Layered chibis: people from the place file keep their poses and sizes, and the player's chibi follows
+  // the tracker. Putting on a cloak and taking a torch in hand repaints the map sprite.
+  const people = await page.evaluate(() => (window as unknown as GameWin).ImmersiveEngine.game!.session.actors.map((a) => ({ id: a.id, pose: a.pose, h: a.heightM })));
+  expect(people).toContainEqual({ id: 'tam', pose: 'sit', h: 1.7 });
+  expect(people.find((p) => p.id === 'pip')!.h).toBeLessThan(0.2);
+  const failed = await page.evaluate(([c, t]) => (window as unknown as AppWin).ImmersiveEngine.app.act([{ type: 'item.add', payload: c }, { type: 'item.add', payload: t }]), [CLOAK, TORCH]);
+  expect(failed).toBeNull();
+  await expect.poll(() => playerLook(page), { timeout: 5000 }).toEqual({ cloak: '#9a1a2a', right: 'torch' });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/iso-chibi-dressed-phone.png' });
 
   // Tap the floor: the player walks to the exact spot (not the tile center).
   const start = await pos(page);
@@ -148,6 +193,13 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   expect(lightStats.fps).toBeLessThanOrEqual(31);
   await page.screenshot({ path: 'test-results/iso-lighter-phone.png' });
 
+  // Pose from the menu: the player sits down.
+  await page.getByTestId('iee-game-menu-btn').click();
+  await page.getByTestId('iee-game-pose').click();
+  await expect(page.getByTestId('iee-game-pose')).toContainText('Sitting');
+  expect(await page.evaluate(() => (window as unknown as GameWin).ImmersiveEngine.game!.session.player.pose)).toBe('sit');
+  await page.mouse.click(30, 600);
+
   // Keys can be remapped, and the choice is kept for next time.
   await page.getByTestId('iee-game-menu-btn').click();
   await page.getByTestId('iee-game-controls').click();
@@ -157,6 +209,10 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('iee.game.prefs') ?? '{}'));
   expect(stored.keys.up[0]).toBe('KeyI');
   expect(stored.quality).toBe('light');
+
+  // Take the test items off again so the chat is as it was.
+  await page.evaluate(() => (window as unknown as AppWin).ImmersiveEngine.app.act([{ type: 'item.remove', payload: { id: 'iso-test-cloak' } }, { type: 'item.remove', payload: { id: 'iso-test-torch' } }]));
+  await expect.poll(() => playerLook(page), { timeout: 5000 }).toEqual({ cloak: null, right: null });
 
   // Leaving gives SillyTavern back and frees the GPU context.
   await page.getByTestId('iee-game-leave').click();

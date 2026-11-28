@@ -102,13 +102,23 @@
   "maxStep": 1,
   "vibe": { "ambient": "#7e7294", "background": "#120e16" },
   "actors": [
-    { "id": "mira", "name": "Mira", "behavior": "routine", "at": [3.5, 2.6], "route": [[3.5, 2.6], [6.2, 2.7], [5.0, 1.6]], "wait": 3,
-      "look": { "skin": "#f2c9a0", "hair": "#e8c46a", "eyes": "#3d7a4a", "top": "#7c3b3b", "bottom": "#5a4632", "boots": "#3a2a1e", "hairStyle": "bun", "apron": true } },
+    { "id": "mira", "name": "Mira", "behavior": "routine", "at": [3.5, 2.6], "route": [[3.5, 2.6], [6.2, 2.7], [5.0, 1.6]], "wait": 3, "heightM": 1.62,
+      "look": { "sex": "female", "tone": 18, "hair": "blonde", "hairLength": 55, "hairStyle": "bun", "eyes": "green", "bust": 60, "hips": 60,
+        "wears": ["chemise", "dress:crimson", "apron", "shoes"], "mood": "cheerful" } },
     { "id": "grald", "name": "Grald", "behavior": "stand", "at": [2.6, 8.6], "heightM": 1.8,
-      "look": { "skin": "#d9a27a", "hair": "#7a4a2a", "eyes": "#3a2a1a", "top": "#3d5a3a", "bottom": "#4a3a2a", "boots": "#2a1e16", "hairStyle": "short", "beard": true } },
+      "look": { "sex": "male", "tone": 45, "hair": "auburn", "hairLength": 15, "eyes": "brown", "features": ["full beard"], "muscle": 70, "fat": 55, "shoulders": 70,
+        "wears": ["linen-shirt", "wool-tunic:leafy green", "breeches", "leather-boots", "leather-belt"], "holds": ["ale"], "mood": "jolly" } },
     { "id": "brenna", "name": "Brenna", "behavior": "follow", "at": [6.6, 12.6], "heightM": 1.75,
-      "look": { "skin": "#f0c8a4", "hair": "#b5432a", "eyes": "#4a6a8a", "top": "#6a4a32", "bottom": "#3a3a3a", "boots": "#2a1e16", "hairStyle": "long" } },
+      "look": { "sex": "female", "tone": 22, "hair": "copper", "hairLength": 80, "hairStyle": "braid", "eyes": "blue", "features": ["freckles"], "muscle": 65,
+        "wears": ["linen-shirt", "gambeson", "breeches", "leather-boots", "leather-belt", "scabbard"], "holds": ["spear"] } },
     { "id": "stranger", "name": "Hooded stranger", "behavior": "stand", "at": [12.3, 1.3],
-      "look": { "skin": "#c99a7a", "hair": "#222222", "eyes": "#8a3a3a", "top": "#2c2c34", "bottom": "#24242a", "boots": "#18181c", "hairStyle": "hood", "cloak": "#2c2c34" } }
+      "look": { "sex": "other", "tone": 55, "hair": "black", "eyes": "crimson", "ears": "pointed",
+        "wears": ["linen-shirt:black", "breeches:black", "leather-boots", "wool-cloak:navy", "hood:navy"], "mood": "wary" } },
+    { "id": "tam", "name": "Tam", "behavior": "stand", "pose": "sit", "at": [5.6, 5.55], "heightM": 1.7,
+      "look": { "sex": "male", "tone": 30, "hair": "grey", "hairLength": 10, "eyes": "hazel", "features": ["stubble"], "fat": 60,
+        "wears": ["linen-shirt", "coat:olive", "breeches", "shoes"], "holds": ["ale"], "mood": "tired" } },
+    { "id": "pip", "name": "Pip", "behavior": "routine", "at": [7.4, 6.6], "route": [[7.4, 6.6], [6.0, 7.6], [8.2, 7.8]], "wait": 2, "heightM": 0.16,
+      "look": { "sex": "female", "tone": 10, "hair": "pink", "hairLength": 50, "eyes": "violet", "ears": "pointed", "wings": "insect",
+        "wears": ["dress:sea green"], "mood": "happy" } }
   ]
 }
