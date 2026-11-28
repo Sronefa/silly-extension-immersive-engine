@@ -50,8 +50,10 @@ function Sheets({ app }: { app: EngineApp }) {
 function Root({ app }: { app: EngineApp }) {
   return (
     <>
-      <Hud app={app} />
-      <TalkStrip app={app} />
+      <div class="iee-top">
+        <Hud app={app} />
+        <TalkStrip app={app} />
+      </div>
       {app.status.value !== 'no-chat' && <Drawer />}
       <Sheets app={app} />
       {app.status.value === 'ready' && <PeopleCard app={app} />}

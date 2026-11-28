@@ -81,7 +81,28 @@ function peopleTurn(n) {
   };
 }
 
+// Phase 5: the market. Tam sells a lantern; the player haggles, then climbs a wall. The decider tags each line.
+const market = { name: 'Harbor Market', kind: 'market', within: 'Saltmere', nameKnown: true, knownAs: '', description: 'Stalls along the quay.' };
+const tam = { name: 'Tam', knownAs: '', nameKnown: true, description: 'a stout lantern seller', secret: '' };
+const MARKET = [
+  { reply: 'Tam polishes a brass lantern at his stall.', delta: { activity: 'talk', minutes: 5, location: market, present: [tam], tension: 'calm' }, decision: { kind: 'none' } },
+  {
+    reply: '[Tam|proud] "Twenty silver, and worth every coin."',
+    delta: { activity: 'talk', minutes: 2, present: [tam] },
+    decision: {
+      kind: 'social', what: 'haggle for the lantern',
+      social: { npc: 'Tam', game: 'haggle', goal: 'a cheaper lantern', approach: 'reason', fit: 0.3, wording: 0.2, offer: null, asked: 20, item: 'brass lantern', currency: 'silver' },
+      profile: { wants: ['steady customers'], fears: ['the guild fee'], values: ['honest dealing'], soft: [{ text: 'his daughter', approach: 'flattery' }], walls: [], greed: 0.5, courage: 0.5, compassion: 0.6, wariness: 0.4, patience: 6 },
+    },
+  },
+  { reply: 'Tam scratches his beard and thinks it over.', delta: { activity: 'talk', minutes: 2, present: [tam] }, decision: { kind: 'social', what: 'offer 14', social: { npc: 'Tam', game: 'haggle', approach: 'reason', fit: 0.5, wording: 0.5, offer: 14 } } },
+  { reply: 'You go at the warehouse wall.', delta: { activity: 'action', minutes: 3, present: [] }, decision: { kind: 'check', what: 'climb the warehouse wall', skill: 'climbing', attribute: 'strength', difficulty: 'hard', modifiers: [{ why: 'wet stones', value: -0.5 }], hands: true } },
+];
+export const MARKET_TURNS = MARKET.length;
+
 function delta(key) {
+  const mk = /^m(\d+)$/.exec(key);
+  if (mk) return MARKET[Number(mk[1])]?.delta ?? {};
   const pk = /^p(\d+)$/.exec(key);
   if (pk) return peopleTurn(Number(pk[1])).delta;
   const j = /^j(\d+)$/.exec(key);
@@ -105,7 +126,7 @@ function delta(key) {
   };
 }
 
-const log = { main: [], extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [] };
+const log = { main: [], decider: 0, extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [] };
 
 // Phase 4: the creator's calls (AI suggests, the cast, NPC visual profiles, the opening scene).
 const CAST_NAMES = ['Dorran Vex', 'Brenna Hale', 'Kesh', 'Ivo Marr', 'Tamsin Reed', 'Oro'];
@@ -183,6 +204,11 @@ function reply(body) {
       done: true,
     });
   }
+  if (all.includes('[Immersive Engine · decider]')) {
+    log.decider++;
+    const mn = /market (\d+)/.exec(all.split('writes:').at(-1) ?? '')?.[1];
+    return JSON.stringify(mn !== undefined ? (MARKET[Number(mn)]?.decision ?? { kind: 'none' }) : { kind: 'none' });
+  }
   if (all.includes('[Immersive Engine · state extraction]')) {
     log.extraction++;
     const keys = [...all.matchAll(/⟦d:([^⟧]+)⟧/g)].map((m) => m[1]);
@@ -190,6 +216,13 @@ function reply(body) {
     return JSON.stringify(delta(keys.at(-1) ?? 'greet'));
   }
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+  const mn = /market (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (mn !== undefined) {
+    const hit = messages.map((m) => text(m.content)).find((t) => /(^|\n)ENGINE/.test(t));
+    const outcome = hit ? hit.slice(hit.search(/(^|\n)ENGINE/)).trim().split('\n')[0] : null;
+    log.main.push({ turn: null, market: Number(mn), outcome });
+    return `${MARKET[Number(mn)]?.reply ?? 'The market bustles.'} ⟦d:m${mn}⟧`;
+  }
   const pn = /people (\d+)/.exec(text(lastUser?.content))?.[1];
   if (pn !== undefined) {
     log.main.push({ turn: null, people: Number(pn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null, lore: messages.map((m) => text(m.content)).find((t) => t.includes('[Lorebook:')) ?? null });
@@ -227,6 +260,7 @@ const server = createServer((req, res) => {
     if (req.method === 'POST' && req.url === '/stub/reset') {
       log.main = [];
       log.extraction = 0;
+      log.decider = 0;
       log.fix = 0;
       log.tick = 0;
       log.lore = 0;

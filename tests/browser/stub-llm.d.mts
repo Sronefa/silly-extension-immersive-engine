@@ -7,3 +7,5 @@ export function journeyMinutes(n: number): number;
 
 export const PEOPLE_ROAD: number;
 export const PEOPLE_TURNS: number;
+
+export const MARKET_TURNS: number;
