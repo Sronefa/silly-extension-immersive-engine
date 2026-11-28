@@ -5,7 +5,7 @@ const registry = createCoreRegistry();
 
 describe('applyPatches', () => {
   it('applies a batch without touching the input world', () => {
-    const world = createWorld('w1');
+    const world = createWorld('w1', 0);
     const result = applyPatches(world, [
       { type: 'clock.advance', payload: { seconds: 60 } },
       { type: 'flag.set', payload: { key: 'met.innkeeper', value: true } },
@@ -18,7 +18,7 @@ describe('applyPatches', () => {
   });
 
   it('is all-or-nothing when one patch is refused', () => {
-    const world = createWorld('w1');
+    const world = createWorld('w1', 0);
     const result = applyPatches(world, [
       { type: 'clock.advance', payload: { seconds: 60 } },
       { type: 'clock.advance', payload: { seconds: MAX_CLOCK_ADVANCE_SECONDS + 1 } },
@@ -32,7 +32,7 @@ describe('applyPatches', () => {
   });
 
   it('rejects unknown types and invalid payloads', () => {
-    const world = createWorld('w1');
+    const world = createWorld('w1', 0);
     expect(applyPatches(world, [{ type: 'nope', payload: {} }], registry).ok).toBe(false);
     expect(applyPatches(world, [{ type: 'clock.advance', payload: { seconds: -5 } }], registry).ok).toBe(false);
     expect(applyPatches(world, [{ type: 'clock.advance', payload: { seconds: 1.5 } }], registry).ok).toBe(false);

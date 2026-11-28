@@ -31,7 +31,7 @@ jobs:
           fi
 
   smoke:
-    name: Smoke test in a real SillyTavern (phone viewport)
+    name: SillyTavern tests (phone viewport, stub model)
     runs-on: ubuntu-latest
     needs: check
     steps:
@@ -49,6 +49,16 @@ jobs:
         run: |
           mkdir -p st/data/default-user/extensions
           cp -r extension st/data/default-user/extensions/silly-extension-immersive-engine
+      - name: Start the stub model and point SillyTavern at it
+        run: |
+          nohup node extension/tests/browser/stub-llm.mjs > stub.log 2>&1 &
+          # First start creates data/default-user/settings.json; then switch it to the stub and restart.
+          cd st
+          nohup node server.js --port 8000 --browserLaunchEnabled=false > ../st-first.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/ > /dev/null && break; sleep 1; done
+          pkill -f "node server.js" || true
+          sleep 2
+          node ../extension/scripts/st-use-stub.mjs .
       - name: Start SillyTavern
         run: |
           cd st
@@ -68,4 +78,5 @@ jobs:
           path: |
             extension/test-results
             st.log
+            stub.log
           if-no-files-found: ignore

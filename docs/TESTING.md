@@ -5,7 +5,10 @@
 `npm test` runs Vitest in Node. The engine core, AI gateway and app wiring run against `FakeHost`
 (in-memory chats, storage and a scripted model), so no SillyTavern or model is needed.
 
-## Smoke test in a real SillyTavern
+Phase 1 adds `tests/host/sync.test.ts`, including the headless exit test: a 100-message chat where time, place and
+who is present stay consistent and every swipe, edit and delete restores the exact earlier state.
+
+## Tests in a real SillyTavern
 
 `tests/browser/st-smoke.spec.ts` drives a real SillyTavern on a phone-sized Chromium:
 
@@ -15,11 +18,20 @@
 4. switches back and checks the first world and clock are intact,
 5. reloads the page and checks the world loads from storage.
 
+`tests/browser/st-tracker.spec.ts` is the Phase 1 exit check: it plays a 100-message chat (50 turns) against a stub
+model, checks time, place and who is present after every reply, swipes and deletes, uses the drawer, the State sheet,
+the edit panel and the AI fix, and reloads. The stub (`tests/browser/stub-llm.mjs`) is an OpenAI-compatible server that
+SillyTavern uses as its Custom chat completion source; `scripts/st-use-stub.mjs` points a SillyTavern install at it.
+`IEE_TURNS` sets the number of turns (default 50).
+
 Run it locally:
 
 ```sh
 git clone --depth 1 -b release https://github.com/SillyTavern/SillyTavern.git st
-cd st && npm ci && node server.js --port 8000 &
+cd st && npm ci && node server.js --port 8000   # once, to create its settings; stop it again
+node ../scripts/st-use-stub.mjs .                # use the stub model
+node server.js --port 8000 &
+node ../tests/browser/stub-llm.mjs &
 # either install through SillyTavern's Git installer:
 IEE_GIT_URL=https://github.com/Sronefa/silly-extension-immersive-engine IEE_GIT_BRANCH=<branch> npm run test:browser
 # or copy this folder to st/data/default-user/extensions/ and run:

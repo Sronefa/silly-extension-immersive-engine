@@ -1,0 +1,22 @@
+{
+  "_about": "Clamp table for time estimates, in minutes. The extraction call guesses how long a reply took; the engine clamps the guess to [min, max] for the activity and uses typical when there is no guess.",
+  "talk": { "label": "talking", "min": 0.25, "max": 120, "typical": 2 },
+  "action": { "label": "a quick action", "min": 0.1, "max": 20, "typical": 1 },
+  "fight": { "label": "fighting", "min": 0.1, "max": 20, "typical": 1 },
+  "meal": { "label": "eating a meal", "min": 20, "max": 45, "typical": 30 },
+  "drink": { "label": "drinking", "min": 1, "max": 240, "typical": 15 },
+  "walk": { "label": "walking somewhere close", "min": 1, "max": 120, "typical": 10 },
+  "travel": { "label": "travelling", "min": 10, "max": 720, "typical": 60 },
+  "search": { "label": "searching or exploring", "min": 1, "max": 180, "typical": 15 },
+  "work": { "label": "working", "min": 10, "max": 600, "typical": 120 },
+  "craft": { "label": "crafting or repairing", "min": 5, "max": 600, "typical": 60 },
+  "read": { "label": "reading or studying", "min": 5, "max": 480, "typical": 60 },
+  "trade": { "label": "shopping or haggling", "min": 2, "max": 120, "typical": 15 },
+  "wash": { "label": "washing or dressing", "min": 3, "max": 90, "typical": 15 },
+  "rest": { "label": "resting", "min": 5, "max": 240, "typical": 30 },
+  "sleep": { "label": "sleeping", "min": 30, "max": 720, "typical": 420 },
+  "wait": { "label": "waiting", "min": 1, "max": 480, "typical": 30 },
+  "intimacy": { "label": "intimacy", "min": 5, "max": 180, "typical": 30 },
+  "ritual": { "label": "prayer or ritual", "min": 5, "max": 240, "typical": 30 },
+  "other": { "label": "something else", "min": 0.25, "max": 240, "typical": 5 }
+}

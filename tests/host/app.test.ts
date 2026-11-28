@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EngineApp } from '../../src/app';
+import { DEFAULT_START_SECONDS as S } from '../../src/core';
 import { FakeHost } from '../../src/host/fake';
 
 async function started(host: FakeHost) {
@@ -31,7 +32,7 @@ describe('EngineApp on a fake host', () => {
 
     host.openChat('b'); // switch before the debounced save fires
     await app.idle();
-    expect(app.world.value!.clock.seconds).toBe(0);
+    expect(app.world.value!.clock.seconds).toBe(S);
     expect(app.world.value!.id).not.toBe(worldA);
     app.dispatch([{ type: 'clock.advance', payload: { seconds: 7 } }], { source: 'engine' });
     await app.flush();
@@ -39,7 +40,7 @@ describe('EngineApp on a fake host', () => {
     host.openChat('a');
     await app.idle();
     expect(app.world.value!.id).toBe(worldA);
-    expect(app.world.value!.clock.seconds).toBe(100);
+    expect(app.world.value!.clock.seconds).toBe(S + 100);
     // The header of chat b was never overwritten with chat a's world.
     expect((host.chats.get('b')!.immersive_engine as { worldId: string }).worldId).not.toBe(worldA);
   });
@@ -58,7 +59,7 @@ describe('EngineApp on a fake host', () => {
     reloaded.openChat('a');
     const app2 = await started(reloaded);
     expect(app2.lastLoad.value).toBe('loaded');
-    expect(app2.world.value).toMatchObject({ id, clock: { seconds: 3600 } });
+    expect(app2.world.value).toMatchObject({ id, clock: { seconds: S + 3600 } });
   });
 
   it('registers the generate interceptor', async () => {

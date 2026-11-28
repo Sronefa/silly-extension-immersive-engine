@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bulkKey, WorldStore } from '../../src/core';
+import { bulkKey, DEFAULT_START_SECONDS as S, WorldStore } from '../../src/core';
 import { FakeHost } from '../../src/host/fake';
 
 function setup() {
@@ -18,7 +18,7 @@ describe('WorldStore', () => {
     first.timeline.dispatch([{ type: 'clock.advance', payload: { seconds: 90 } }], { source: 'engine' });
     await store.save('chat-a', first.timeline);
 
-    expect(host.chats.get('chat-a')?.immersive_engine).toMatchObject({ worldId: 'world-1', chatId: 'chat-a', lastSeq: 1, clock: 90, schemaVersion: 1 });
+    expect(host.chats.get('chat-a')?.immersive_engine).toMatchObject({ worldId: 'world-1', chatId: 'chat-a', lastSeq: 1, clock: S + 90, schemaVersion: 2 });
     expect(host.storage.has(bulkKey('chat-a'))).toBe(true);
 
     const again = await store.load('chat-a');
@@ -55,7 +55,7 @@ describe('WorldStore', () => {
     delete host.chats.get('c')!.immersive_engine;
     const b = await store.load('c');
     expect(b.outcome).toBe('restored');
-    expect(b.timeline.world.clock.seconds).toBe(5);
+    expect(b.timeline.world.clock.seconds).toBe(S + 5);
   });
 
   it('recovers with a warning from missing or corrupted bulk', async () => {
@@ -71,6 +71,23 @@ describe('WorldStore', () => {
 
     host.storage.set(bulkKey('c'), { garbage: true });
     expect((await store.load('c')).warning).toMatch(/corrupted/);
+  });
+
+  it('migrates a Phase 0 (schema 1) world: the placeholder clock becomes the default start date', async () => {
+    const { host, store } = setup();
+    host.openChat('old');
+    host.storage.set(bulkKey('old'), {
+      bulkVersion: 1,
+      worldId: 'w0',
+      checkpoints: [{ seq: 0, world: { schemaVersion: 1, id: 'w0', clock: { seconds: 0 }, flags: {} } }],
+      log: [{ seq: 1, messageId: null, source: 'engine', clock: 3600, at: 0, patch: { type: 'clock.advance', payload: { seconds: 3600 } } }],
+    });
+    // The Phase 0 world was saved before the log entry was folded in; the migration starts from the checkpoint.
+    const r = await store.load('old');
+    expect(r.outcome).toBe('migrated');
+    expect(r.timeline.world.schemaVersion).toBe(2);
+    expect(r.timeline.world.clock.seconds).toBe(S - 8 * 3600);
+    expect(r.timeline.world.tracker.trackingFrom).toBeNull();
   });
 
   it('can save only the bulk', async () => {

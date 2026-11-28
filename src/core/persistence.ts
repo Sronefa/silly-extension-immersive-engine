@@ -20,12 +20,16 @@ export const HeaderSchema = z.object({
 });
 export type Header = z.infer<typeof HeaderSchema>;
 
-const BULK_VERSION = 1;
+const BULK_VERSION = 2;
 const BulkSchema = z.object({
-  bulkVersion: z.literal(BULK_VERSION),
+  // v2 adds `sync` (the extraction cache and per-message corrections); v1 data simply has none yet.
+  bulkVersion: z.union([z.literal(1), z.literal(BULK_VERSION)]),
   worldId: z.string(),
   checkpoints: z.array(z.object({ seq: z.number().int().nonnegative(), world: z.unknown() })),
   log: z.array(z.any()),
+  sync: z.unknown().optional(),
+  /** v2: the current world, so a schema migration can start from the latest state instead of the last checkpoint. */
+  head: z.unknown().optional(),
 });
 
 export function bulkKey(chatId: string): string {
@@ -44,6 +48,8 @@ export interface LoadResult {
   outcome: LoadOutcome;
   /** Human-readable reason when the outcome is `recovered`. */
   warning?: string;
+  /** Sidecar data saved next to the timeline (chat sync cache); undefined for a fresh world. */
+  sync?: unknown;
 }
 
 export interface WorldStoreOptions {
@@ -110,20 +116,21 @@ export class WorldStore {
     const data: TimelineData = { checkpoints, log: bulk.data.log };
     if (migrated) {
       // Old log entries may not replay under new rules, so collapse to the latest migrated checkpoint.
-      const latest = checkpoints[checkpoints.length - 1];
+      const lastSeq = Math.max(0, ...bulk.data.log.map((e: { seq?: number }) => Number(e?.seq) || 0), ...checkpoints.map((c) => c.seq));
+      const latest = bulk.data.head !== undefined ? { seq: lastSeq, world: migrateWorld(bulk.data.head).world } : checkpoints[checkpoints.length - 1];
       if (!latest) throw new Error('No checkpoints after migration');
       data.checkpoints = [latest];
       data.log = [];
       outcome = 'migrated';
     }
-    return { timeline: new Timeline(this.registry, data, this.options.timeline), outcome };
+    return { timeline: new Timeline(this.registry, data, this.options.timeline), outcome, sync: bulk.data.sync };
   }
 
   /**
    * Save bulk and header. Pass `header: false` when the chat is no longer the open one: the header port
    * always writes to the open chat, but the bulk is keyed by id and is still safe to write.
    */
-  async save(chatId: string, timeline: Timeline, options: { header?: boolean } = {}): Promise<void> {
+  async save(chatId: string, timeline: Timeline, options: { header?: boolean; sync?: unknown } = {}): Promise<void> {
     const data = timeline.toData();
     const world = timeline.world;
     // Bulk first: a header that points at missing bulk is recoverable, the reverse loses the world.
@@ -132,6 +139,8 @@ export class WorldStore {
       worldId: world.id,
       checkpoints: data.checkpoints,
       log: data.log,
+      head: world,
+      ...(options.sync === undefined ? {} : { sync: options.sync }),
     });
     if (options.header === false) return;
     const header: Header = {

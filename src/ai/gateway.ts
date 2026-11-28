@@ -224,10 +224,27 @@ export class AiGateway {
   }
 }
 
+/**
+ * JSON schema for structured output. Uses the input side of the schema (so lenient defaults and transforms
+ * still describe what the model should send), then makes every object strict (all keys required, no extra
+ * keys), which OpenAI-style strict mode demands.
+ */
 export function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
-  const json = z.toJSONSchema(schema, { unrepresentable: 'any' }) as Record<string, unknown>;
+  const json = z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }) as Record<string, unknown>;
   delete json.$schema;
-  return json;
+  return strictify(json) as Record<string, unknown>;
+}
+
+function strictify(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(strictify);
+  if (typeof node !== 'object' || node === null) return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node)) if (k !== 'default') out[k] = strictify(v);
+  if (out.type === 'object' && typeof out.properties === 'object' && out.properties !== null) {
+    out.required = Object.keys(out.properties);
+    out.additionalProperties = false;
+  }
+  return out;
 }
 
 function safeName(type: string): string {

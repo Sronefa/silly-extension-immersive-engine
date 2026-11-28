@@ -18,6 +18,16 @@ export interface ExtensionPromptOptions {
 /** Interceptor signature SillyTavern calls before every generation (manifest `generate_interceptor`). */
 export type GenerateInterceptor = (chat: unknown[], contextSize: number, abort: (immediately?: boolean) => void, type: string) => void | Promise<void>;
 
+/** One chat message, as the engine needs it. `id` is the message's index in the chat. */
+export interface ChatMessage {
+  id: number;
+  isUser: boolean;
+  /** System or hidden messages the tracker skips. */
+  isSystem: boolean;
+  name: string;
+  text: string;
+}
+
 export type HostEvent = 'chat-changed' | 'message-received' | 'message-swiped' | 'message-edited' | 'message-deleted' | 'generation-ended';
 
 /**
@@ -28,6 +38,10 @@ export interface HostAdapter {
   readonly kind: HostKind;
   /** Current chat id, or null when no chat is open (welcome screen). */
   getChatId(): string | null;
+  /** The open chat's messages (empty with no chat). */
+  getChat(): ChatMessage[];
+  /** Persona (player) name and the character's name in the open chat. */
+  getNames(): { user: string; character: string };
   /** Per-chat header in chat metadata. Always targets the chat that is open right now. */
   readonly header: HeaderPort;
   readonly bulk: BulkPort;

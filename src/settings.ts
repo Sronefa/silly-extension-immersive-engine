@@ -14,6 +14,20 @@ export const SettingsSchema = z.object({
     })
     .prefault({}),
   backstage: z.boolean().default(false),
+  tracker: z
+    .object({
+      /** Run the hidden extraction call after every reply. */
+      extraction: z.boolean().default(true),
+      /** Inject the state in words into every generation. */
+      inject: z.boolean().default(true),
+      /** How many recent messages the extraction call reads. */
+      contextMessages: z.number().int().min(1).max(20).default(4),
+      /** Per-field visibility overrides (field id -> shown | hidden | off). */
+      visibility: z.record(z.string(), z.enum(['shown', 'hidden', 'off'])).default({}),
+      /** Where the state goes in the prompt: chat depth from the end. */
+      depth: z.number().int().min(0).max(20).default(1),
+    })
+    .prefault({}),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;

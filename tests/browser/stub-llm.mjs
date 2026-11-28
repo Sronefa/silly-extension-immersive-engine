@@ -1,0 +1,113 @@
+// A tiny OpenAI-compatible model for browser tests: SillyTavern talks to it as a "Custom" chat completion
+// source. Story replies are scripted per player turn ("turn N"), and the extension's hidden extraction and
+// fix calls get the JSON delta scripted for the reply they read (marked ⟦d:key⟧ in the reply text).
+// Run: node tests/browser/stub-llm.mjs   (port 5005, or STUB_PORT)
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
+
+const port = Number(process.env.STUB_PORT ?? 5005);
+const PLACES = ['Gate', 'Market', 'Temple', 'Harbor', 'Inn'];
+const PEOPLE = ['Bram', 'Mara', 'Iven', 'Sola', 'Tamsin', 'Oro'];
+
+const place = (name, within = 'Saltmere') => ({ name, kind: 'building', within, nameKnown: true, knownAs: '', description: '' });
+const person = (name, nameKnown = true, knownAs = '') => ({ name, knownAs, nameKnown, description: `${name} looks busy`, secret: name === 'Mara' ? 'works for the smugglers' : '' });
+
+/** Turn N of the scripted story: where the player is and who is there afterwards. */
+export function turn(n) {
+  const where = PLACES[Math.floor(n / 7) % PLACES.length];
+  const present = PEOPLE.filter((_, j) => (n + j) % 3 === 0).slice(0, 1 + (n % 3));
+  return { where, present, minutes: 1 + ((n * 7) % 13) };
+}
+
+function delta(key) {
+  if (key === 'greet') return { activity: 'talk', minutes: 2, location: place('The Rusty Anchor'), present: [person('Seraphina')], mood: 'calm', tension: 'calm' };
+  const alt = /^t(\d+)-alt$/.exec(key);
+  if (alt) return { activity: 'walk', minutes: 40, location: place('Alley'), present: [person('Thief', false, 'a ragged thief')], tension: 'dangerous', mood: 'menacing' };
+  const m = /^t(\d+)$/.exec(key);
+  if (!m) return {};
+  const t = turn(Number(m[1]));
+  return {
+    activity: 'talk',
+    minutes: t.minutes,
+    location: place(t.where),
+    present: t.present.map((p) => (p === 'Mara' ? person('Mara', Number(m[1]) > 20, 'the hooded woman') : person(p))),
+    mood: 'busy',
+    tension: Number(m[1]) % 10 === 9 ? 'tense' : 'calm',
+    playerActivity: `talking in the ${t.where.toLowerCase()}`,
+  };
+}
+
+const log = { main: [], extraction: 0, fix: 0, read: [] };
+const swipes = new Map();
+
+function text(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((c) => c.text ?? '').join('');
+  return '';
+}
+
+function reply(body) {
+  const messages = body.messages ?? [];
+  const all = messages.map((m) => text(m.content)).join('\n');
+  if (all.includes('[Immersive Engine · state fix]')) {
+    log.fix++;
+    return JSON.stringify({ minutes: -30, present: [], explanation: 'Everyone had left, and it was half an hour earlier.' });
+  }
+  if (all.includes('[Immersive Engine · state extraction]')) {
+    log.extraction++;
+    const keys = [...all.matchAll(/⟦d:([^⟧]+)⟧/g)].map((m) => m[1]);
+    log.read.push(keys.at(-1) ?? 'greet');
+    // The reply being tracked is the last message of the transcript; a greeting without a key counts as "greet".
+    return JSON.stringify(delta(keys.at(-1) ?? 'greet'));
+  }
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+  const n = /turn (\d+)/.exec(text(lastUser?.content))?.[1];
+  const state = messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null;
+  log.main.push({ turn: n === undefined ? null : Number(n), state });
+  if (n === undefined) return 'The narrator waits. ⟦d:greet⟧';
+  const seen = swipes.get(n) ?? 0;
+  swipes.set(n, seen + 1);
+  const t = turn(Number(n));
+  return seen === 0
+    ? `Reply ${n}: you are at the ${t.where} with ${t.present.join(' and ')}. ⟦d:t${n}⟧`
+    : `Swipe ${n}.${seen}: a thief drags you into an alley! ⟦d:t${n}-alt⟧`;
+}
+
+const server = createServer((req, res) => {
+  let raw = '';
+  req.on('data', (c) => (raw += c));
+  req.on('end', () => {
+    const send = (code, obj) => {
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(obj));
+    };
+    if (req.method === 'GET' && req.url?.endsWith('/models')) return send(200, { object: 'list', data: [{ id: 'stub', object: 'model' }] });
+    if (req.method === 'GET' && req.url === '/stub/log') return send(200, log);
+    if (req.method === 'POST' && req.url === '/stub/reset') {
+      log.main = [];
+      log.extraction = 0;
+      log.fix = 0;
+      log.read = [];
+      swipes.clear();
+      return send(200, { ok: true });
+    }
+    if (req.method === 'POST' && req.url?.endsWith('/chat/completions')) {
+      const body = JSON.parse(raw || '{}');
+      const content = reply(body);
+      return send(200, {
+        id: `stub-${Date.now()}`,
+        object: 'chat.completion',
+        created: Math.floor(Date.now() / 1000),
+        model: 'stub',
+        choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      });
+    }
+    send(404, { error: `no route ${req.method} ${req.url}` });
+  });
+});
+
+// Only listen when run directly; the browser spec imports `turn` from here.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  server.listen(port, '127.0.0.1', () => console.log(`stub model on http://127.0.0.1:${port}/v1`));
+}
