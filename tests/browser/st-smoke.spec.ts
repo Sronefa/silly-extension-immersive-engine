@@ -24,7 +24,12 @@ async function details(page: Page) {
   return {
     worldId: (await page.getByTestId('iee-world-id').textContent())?.trim(),
     outcome: (await page.getByTestId('iee-load-outcome').textContent())?.trim(),
-    clock: await page.evaluate(() => (window as unknown as { ImmersiveEngine: { app: { world: { value: { clock: { seconds: number } } | null } } } }).ImmersiveEngine.app.world.value?.clock.seconds),
+    // After the engine is idle, so a reply still being read (a new chat's greeting) is counted.
+    clock: await page.evaluate(async () => {
+      const app = (window as unknown as { ImmersiveEngine: { app: { idle(): Promise<void>; world: { value: { clock: { seconds: number } } | null } } } }).ImmersiveEngine.app;
+      await app.idle();
+      return app.world.value?.clock.seconds;
+    }),
   };
 }
 

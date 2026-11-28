@@ -142,8 +142,9 @@ export function witnessesOf(world: Readonly<World>, input: CrimeInput, key: stri
   return world.scene.present
     .filter((id) => world.npcs[id]?.status === 'alive')
     .map((npcId) => {
-      if (!input.hidden && npcId !== input.victim.npcId) return { npcId, saw: dark > 0.3 || stableRoll(world.id, 'see', key, npcId) < dark * 2 };
-      const p = (input.hidden ? 0.55 - sneak * 0.07 : 0.95) * dark;
+      // Done openly: everyone with light enough to see saw it, the victim most of all.
+      if (!input.hidden) return { npcId, saw: dark > 0.3 || stableRoll(world.id, 'see', key, npcId) < dark * (npcId === input.victim.npcId ? 2.4 : 2) };
+      const p = (0.55 - sneak * 0.07) * dark;
       return { npcId, saw: stableRoll(world.id, 'see', key, npcId) < p };
     })
     .filter((w) => w.saw);
