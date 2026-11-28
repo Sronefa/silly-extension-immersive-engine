@@ -1,0 +1,99 @@
+{
+  "_about": "Weapons, armor, fighting styles and stances of the fantasy preset. Damage is cut/pierce/blunt per hit from an average human (Strength 10) on a keen weapon; reach in meters; balance 0 (head-heavy) .. 1 (quick in the hand); seconds is the base time of one swing or shot. Ranged weapons give draw weight (kg, against Strength), effective range (m), reload seconds and the ammo tag they shoot. Armor materials resist each damage type (0..1) and cover a share of each part they sit on.",
+  "families": {
+    "dagger": { "name": "daggers and knives", "skill": "blades", "length": "short", "defense": ["parry", "dodge"] },
+    "sword": { "name": "short and arming swords", "skill": "blades", "length": "medium", "defense": ["parry", "bind"] },
+    "longsword": { "name": "longswords", "skill": "blades", "length": "long", "defense": ["parry", "bind"] },
+    "sabre": { "name": "sabres", "skill": "blades", "length": "medium", "defense": ["parry"] },
+    "greatsword": { "name": "greatswords", "skill": "blades", "length": "very long", "defense": ["parry", "bind"] },
+    "axe": { "name": "axes", "skill": "axes", "length": "medium", "defense": ["parry", "dodge"] },
+    "mace": { "name": "maces, hammers and flails", "skill": "axes", "length": "medium", "defense": ["dodge"] },
+    "spear": { "name": "spears and polearms", "skill": "polearms", "length": "very long", "defense": ["parry", "dodge"] },
+    "staff": { "name": "staves", "skill": "polearms", "length": "long", "defense": ["parry", "bind"] },
+    "shield": { "name": "shields", "skill": "shields", "length": "short", "defense": ["block"] },
+    "unarmed": { "name": "unarmed and grappling", "skill": "unarmed", "length": "hand", "defense": ["dodge"] },
+    "improvised": { "name": "improvised weapons", "skill": "unarmed", "length": "short", "defense": ["dodge"] },
+    "bow": { "name": "bows", "skill": "archery", "length": "ranged", "defense": ["dodge"] },
+    "crossbow": { "name": "crossbows", "skill": "crossbows", "length": "ranged", "defense": ["dodge"] },
+    "sling": { "name": "slings", "skill": "throwing", "length": "ranged", "defense": ["dodge"] },
+    "thrown": { "name": "thrown weapons", "skill": "throwing", "length": "ranged", "defense": ["dodge"] },
+    "firearm": { "name": "early firearms", "skill": "firearms", "length": "ranged", "defense": ["dodge"] }
+  },
+  "carryOver": {
+    "blades": { "axes": 0.3, "polearms": 0.2, "unarmed": 0.1 },
+    "axes": { "blades": 0.3, "polearms": 0.25, "unarmed": 0.1 },
+    "polearms": { "blades": 0.2, "axes": 0.25 },
+    "shields": { "unarmed": 0.1 },
+    "unarmed": { "blades": 0.1, "axes": 0.1 },
+    "archery": { "crossbows": 0.4, "throwing": 0.2 },
+    "crossbows": { "archery": 0.4, "firearms": 0.5 },
+    "throwing": { "archery": 0.2 },
+    "firearms": { "crossbows": 0.5 }
+  },
+  "weapons": {
+    "unarmed": { "name": "bare hands", "family": "unarmed", "cut": 0, "pierce": 0, "blunt": 9, "reach": 0.7, "balance": 1, "seconds": 0.8, "grip": "one", "props": ["grapple"] },
+    "knife": { "family": "dagger", "cut": 12, "pierce": 16, "blunt": 0, "reach": 0.8, "balance": 0.95, "seconds": 0.8, "grip": "one", "props": ["concealable"] },
+    "dagger": { "family": "dagger", "cut": 12, "pierce": 22, "blunt": 0, "reach": 0.85, "balance": 0.95, "seconds": 0.8, "grip": "one", "props": ["concealable", "armor-piercing"] },
+    "sword": { "family": "sword", "cut": 30, "pierce": 22, "blunt": 2, "reach": 1.1, "balance": 0.75, "seconds": 1.1, "grip": "one", "props": ["bind"] },
+    "longsword": { "family": "longsword", "cut": 34, "pierce": 26, "blunt": 3, "reach": 1.3, "balance": 0.7, "seconds": 1.2, "grip": "versatile", "props": ["bind", "half-sword"] },
+    "sabre": { "family": "sabre", "cut": 33, "pierce": 14, "blunt": 2, "reach": 1.1, "balance": 0.75, "seconds": 1.0, "grip": "one", "props": [] },
+    "greatsword": { "family": "greatsword", "cut": 44, "pierce": 28, "blunt": 6, "reach": 1.6, "balance": 0.55, "seconds": 1.6, "grip": "two", "props": ["bind", "half-sword", "fear"] },
+    "axe": { "family": "axe", "cut": 30, "pierce": 0, "blunt": 8, "reach": 0.9, "balance": 0.45, "seconds": 1.2, "grip": "one", "props": ["hook", "stuck"] },
+    "battle-axe": { "family": "axe", "cut": 42, "pierce": 0, "blunt": 12, "reach": 1.4, "balance": 0.35, "seconds": 1.7, "grip": "two", "props": ["hook", "stuck", "fear"] },
+    "mace": { "family": "mace", "cut": 0, "pierce": 0, "blunt": 34, "reach": 0.9, "balance": 0.4, "seconds": 1.3, "grip": "one", "props": [] },
+    "warhammer": { "family": "mace", "cut": 0, "pierce": 24, "blunt": 30, "reach": 1.0, "balance": 0.4, "seconds": 1.3, "grip": "one", "props": ["armor-piercing", "hook"] },
+    "flail": { "family": "mace", "cut": 0, "pierce": 0, "blunt": 38, "reach": 1.1, "balance": 0.3, "seconds": 1.5, "grip": "one", "props": ["wraps", "loud"] },
+    "club": { "family": "improvised", "cut": 0, "pierce": 0, "blunt": 20, "reach": 0.8, "balance": 0.5, "seconds": 1.2, "grip": "one", "props": [] },
+    "spear": { "family": "spear", "cut": 6, "pierce": 32, "blunt": 2, "reach": 2.4, "balance": 0.6, "seconds": 1.1, "grip": "versatile", "props": ["brace"] },
+    "halberd": { "family": "spear", "cut": 38, "pierce": 30, "blunt": 8, "reach": 2.2, "balance": 0.35, "seconds": 1.7, "grip": "two", "props": ["hook", "armor-piercing", "brace"] },
+    "staff": { "family": "staff", "cut": 0, "pierce": 0, "blunt": 22, "reach": 1.8, "balance": 0.75, "seconds": 1.0, "grip": "two", "props": ["trip"] },
+    "shield": { "family": "shield", "cut": 0, "pierce": 0, "blunt": 14, "reach": 0.7, "balance": 0.5, "seconds": 1.2, "grip": "one", "props": ["cover", "shove"], "cover": 0.5 },
+    "bow": { "family": "bow", "cut": 0, "pierce": 34, "blunt": 0, "reach": 0.7, "balance": 0.5, "seconds": 2.6, "grip": "two", "props": [], "ranged": { "drawKg": 30, "rangeM": 60, "reload": 0, "ammo": "arrow" } },
+    "longbow": { "family": "bow", "cut": 0, "pierce": 42, "blunt": 0, "reach": 0.7, "balance": 0.5, "seconds": 3.0, "grip": "two", "props": [], "ranged": { "drawKg": 45, "rangeM": 90, "reload": 0, "ammo": "arrow" } },
+    "crossbow": { "family": "crossbow", "cut": 0, "pierce": 48, "blunt": 0, "reach": 0.7, "balance": 0.4, "seconds": 1.2, "grip": "two", "props": ["loud"], "ranged": { "drawKg": 0, "rangeM": 70, "reload": 6, "ammo": "bolt" } },
+    "sling": { "family": "sling", "cut": 0, "pierce": 0, "blunt": 24, "reach": 0.7, "balance": 0.6, "seconds": 2.2, "grip": "one", "props": ["concealable"], "ranged": { "drawKg": 0, "rangeM": 40, "reload": 0, "ammo": "stone" } },
+    "javelin": { "family": "thrown", "cut": 4, "pierce": 30, "blunt": 0, "reach": 1.8, "balance": 0.6, "seconds": 1.6, "grip": "one", "props": ["thrown"], "ranged": { "drawKg": 0, "rangeM": 25, "reload": 0, "ammo": "self" } },
+    "throwing-knife": { "family": "thrown", "cut": 6, "pierce": 14, "blunt": 0, "reach": 0.8, "balance": 0.9, "seconds": 1.0, "grip": "one", "props": ["thrown", "concealable"], "ranged": { "drawKg": 0, "rangeM": 10, "reload": 0, "ammo": "self" } },
+    "arquebus": { "family": "firearm", "cut": 0, "pierce": 60, "blunt": 10, "reach": 0.7, "balance": 0.3, "seconds": 1.5, "grip": "two", "props": ["loud", "fear", "misfire", "armor-piercing"], "ranged": { "drawKg": 0, "rangeM": 50, "reload": 30, "ammo": "shot" } }
+  },
+  "ammo": {
+    "arrows": { "tag": "arrow", "cut": 1, "pierce": 1, "blunt": 1, "recover": 0.5, "props": [] },
+    "bodkin-arrows": { "tag": "arrow", "cut": 0.6, "pierce": 1.05, "blunt": 1, "recover": 0.5, "props": ["armor-piercing"] },
+    "broadhead-arrows": { "tag": "arrow", "cut": 1.6, "pierce": 1.05, "blunt": 1, "recover": 0.4, "props": ["bleeding"] },
+    "blunt-arrows": { "tag": "arrow", "cut": 0, "pierce": 0, "blunt": 1, "recover": 0.8, "props": ["blunt-head"] },
+    "bolts": { "tag": "bolt", "cut": 1, "pierce": 1, "blunt": 1, "recover": 0.5, "props": [] },
+    "sling-stones": { "tag": "stone", "cut": 1, "pierce": 1, "blunt": 1, "recover": 0.3, "props": [] },
+    "lead-shot": { "tag": "shot", "cut": 1, "pierce": 1, "blunt": 1, "recover": 0, "props": [] }
+  },
+  "materials": {
+    "cloth": { "name": "cloth", "cut": 0.08, "pierce": 0.04, "blunt": 0.05, "coverage": 0.9, "wear": 0.04 },
+    "padded": { "name": "padded cloth", "cut": 0.35, "pierce": 0.25, "blunt": 0.35, "coverage": 0.9, "wear": 0.02 },
+    "leather": { "name": "leather", "cut": 0.35, "pierce": 0.2, "blunt": 0.15, "coverage": 0.85, "wear": 0.02 },
+    "hardened-leather": { "name": "hardened leather", "cut": 0.5, "pierce": 0.32, "blunt": 0.2, "coverage": 0.85, "wear": 0.015 },
+    "mail": { "name": "mail", "cut": 0.85, "pierce": 0.45, "blunt": 0.2, "coverage": 0.9, "wear": 0.01 },
+    "scale": { "name": "scale", "cut": 0.75, "pierce": 0.55, "blunt": 0.28, "coverage": 0.85, "wear": 0.01 },
+    "plate": { "name": "plate", "cut": 0.95, "pierce": 0.85, "blunt": 0.55, "coverage": 0.85, "wear": 0.005 }
+  },
+  "armor": {
+    "gambeson": { "material": "padded" },
+    "leather-armor": { "material": "hardened-leather" },
+    "mail-shirt": { "material": "mail" },
+    "helmet": { "material": "plate" }
+  },
+  "stances": {
+    "guard": { "name": "guard", "attack": 0, "defense": 0.4, "seconds": 1, "exposes": {} },
+    "high": { "name": "high guard", "attack": 0.4, "defense": 0, "seconds": 0.95, "exposes": { "thorax": 1.3, "stomach": 1.3, "leftLeg": 1.2, "rightLeg": 1.2, "head": 0.6 } },
+    "low": { "name": "low guard", "attack": 0.1, "defense": 0.3, "seconds": 1, "exposes": { "head": 1.6, "leftArm": 1.1, "rightArm": 1.1, "leftLeg": 0.6, "rightLeg": 0.6 } },
+    "aggressive": { "name": "aggressive", "attack": 0.8, "defense": -0.6, "seconds": 0.9, "exposes": { "thorax": 1.2, "head": 1.2 } },
+    "defensive": { "name": "defensive", "attack": -0.6, "defense": 1.0, "seconds": 1.15, "exposes": { "thorax": 0.8 } }
+  },
+  "styles": {
+    "dueling": { "name": "dueling", "families": ["sword", "longsword", "sabre", "dagger"], "attack": 0.3, "defense": 0.4, "feint": 0.6, "group": -0.2, "about": "one opponent at a time: feints, binds and precise cuts" },
+    "shield-wall": { "name": "shield wall", "families": ["shield", "spear", "sword", "axe"], "attack": 0, "defense": 0.7, "feint": 0, "group": 0.6, "about": "shoulder to shoulder: block, hold the line, strike past the rim" },
+    "brawling": { "name": "brawling", "families": ["unarmed", "improvised"], "attack": 0.5, "defense": 0.1, "feint": 0.2, "group": 0.1, "about": "fists, elbows, grabs and headbutts" },
+    "dirty": { "name": "dirty fighting", "families": ["dagger", "unarmed", "improvised", "sword"], "attack": 0.4, "defense": 0, "feint": 0.8, "group": 0.1, "about": "sand in the eyes, a knee low, a stab in the back" },
+    "mounted": { "name": "mounted fighting", "families": ["spear", "sabre", "sword", "bow"], "attack": 0.3, "defense": 0.1, "feint": 0, "group": 0.2, "about": "from horseback: charge, cut and wheel away" },
+    "skirmishing": { "name": "skirmishing", "families": ["bow", "sling", "thrown", "spear", "dagger"], "attack": 0.2, "defense": 0.3, "feint": 0.1, "group": 0.2, "about": "keep your distance, strike and fall back" },
+    "dual-wielding": { "name": "dual wielding", "families": ["sword", "dagger", "axe", "sabre"], "attack": 0.6, "defense": 0.2, "feint": 0.3, "group": 0, "about": "a blade in each hand: one binds, the other strikes" }
+  }
+}

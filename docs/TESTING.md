@@ -25,6 +25,13 @@ character prompt, the v4 to v5 migration), `tests/host/phase4.test.ts` (the exit
 with a locked portrait, a filled tracker, a lorebook entry and an opening scene, swipe and reload; the studio's NPC
 visual profile; AI suggests) and `tests/ui/creator.test.tsx` (every creator step renders, paint, lock and begin).
 
+Phase 5 adds `tests/systems/combat.test.ts` (duel rates, armor, hammer against plate, wounds landing in the body,
+replay, morale breaking into flight or surrender, bows by draw weight, crossbow loading, toned-down technique cards),
+`tests/systems/mechanics.test.ts` (graded checks, bound hands, the decider's tags, lockpicking with picks against a
+hairpin and remembered locks, haggling, fit and wording, the lie ledger, weapon rust, oil and the whetstone, the v5 to
+v6 migration) and `tests/host/phase5.test.ts` (the engine resolves a haggle and a climb before the narrator writes,
+the outcome lands with the reply, a swipe reuses the same outcome without a new call, the decider switch).
+
 ## Tests in a real SillyTavern
 
 `tests/browser/st-smoke.spec.ts` drives a real SillyTavern on a phone-sized Chromium:
@@ -90,3 +97,9 @@ words, the player chibi from a world (clothes, held items, wounds, wet), sizes a
 ## Phone check (each phase exit)
 
 On TauriTavern on the Samsung Galaxy S20 FE, see the checklist in the phase's pull request.
+
+`tests/browser/st-mechanics.spec.ts` is the Phase 5 check: at a market the player haggles with Tam and climbs a wall.
+The stub answers the decider call (`[Immersive Engine · decider]`) per `market N` line and records the `ENGINE ...`
+outcome the narrator was told. It checks the haggle opens with Tam's profile and the asking price, the talk strip
+(words only, price, approach chips, walk away), that a swipe reuses the outcome without a new decider call, and that
+the climb shows in Backstage under Rolls and outcomes with its factors.

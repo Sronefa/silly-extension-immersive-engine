@@ -4,6 +4,7 @@ import type { EngineApp } from '../app';
 import { CreatorSheet } from './creator/CreatorSheet';
 import { loadCreator } from './creator/store';
 import { Drawer } from './Drawer';
+import { TalkStrip } from './talk/TalkStrip';
 import { openGame } from './game';
 import { Hud } from './Hud';
 import { EditPanel } from './sheets/EditPanel';
@@ -50,7 +51,10 @@ function Sheets({ app }: { app: EngineApp }) {
 function Root({ app }: { app: EngineApp }) {
   return (
     <>
-      <Hud app={app} />
+      <div class="iee-top">
+        <Hud app={app} />
+        <TalkStrip app={app} />
+      </div>
       {app.status.value !== 'no-chat' && <Drawer onPlay={() => void openGame(app).catch((e) => console.error('[Immersive Engine] game view failed to load', e))} />}
       <Sheets app={app} />
       {app.status.value === 'ready' && <PeopleCard app={app} />}

@@ -13,10 +13,12 @@ export * from './rules';
 export * from './patches';
 export * from './make';
 export * from './actions';
+export * from './gear';
+import { gearWords } from './gear';
 export { findItem } from './delta';
 
 function itemWords(i: Item): string {
-  const marks = [i.state.wet > 40 && 'wet', i.state.bloody && 'bloodied', i.state.torn && 'torn', i.state.broken && 'broken'].filter(Boolean);
+  const marks = [i.state.wet > 40 && 'wet', i.state.bloody && 'bloodied', i.state.torn && 'torn', i.state.broken && 'broken', ...(i.gear ? gearWords(i.gear) : [])].filter(Boolean);
   const qty = i.qty > 1 ? `${i.qty} ` : '';
   return `${qty}${i.name}${marks.length > 0 ? ` (${marks.join(', ')})` : ''}`;
 }

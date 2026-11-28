@@ -1,5 +1,7 @@
 import { defaultBody } from '../systems/body/schema';
 import { defaultCharacter } from '../systems/creator/schema';
+import { freshGear, gearFamily } from '../systems/combat/packs';
+import { defaultMechanics } from '../systems/mechanics/schema';
 import { defaultPeople } from '../systems/people/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
@@ -39,6 +41,16 @@ export const migrations: Record<number, Migration> = {
   },
   // 4 -> 5 (Phase 4): the created character arrives; worlds made before the creator have none.
   4: (w) => ({ ...w, schemaVersion: 5, character: defaultCharacter() }),
+  // 5 -> 6 (W1 mechanics): weapons and armor get a condition (keen, clean, sound), and the mechanics state arrives empty.
+  5: (w) => {
+    const items = (w.items ?? {}) as Record<string, Record<string, unknown>>;
+    const next: Record<string, unknown> = {};
+    for (const [id, item] of Object.entries(items)) {
+      const family = gearFamily(String(item.template ?? ''), String(item.kind ?? ''), (item.tags as string[] | undefined) ?? []);
+      next[id] = { ...item, gear: family ? freshGear(family) : null };
+    }
+    return { ...w, schemaVersion: 6, items: next, mechanics: defaultMechanics() };
+  },
 };
 
 export class MigrationError extends Error {

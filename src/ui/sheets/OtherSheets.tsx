@@ -186,6 +186,18 @@ export function FieldsSheet({ app }: { app: EngineApp }) {
           />{' '}
           Tell the narrator the state
         </label>
+        <label class="iee-check">
+          <input
+            type="checkbox"
+            checked={app.settings.value.mechanics.decider}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              app.updateSettings((s) => ({ ...s, mechanics: { ...s.mechanics, decider: on } }));
+            }}
+            data-testid="iee-set-decider"
+          />{' '}
+          Let the rules decide attempts, talks and fights (one small hidden call per message)
+        </label>
       </section>
     </Sheet>
   );
@@ -238,6 +250,18 @@ export function BackstageSheet({ app }: { app: EngineApp }) {
         </ul>
       </details>
       <BackstageMinds app={app} />
+      <details class="iee-card">
+        <summary>Rolls and outcomes ({world?.mechanics.outcomes.length ?? 0})</summary>
+        <ul class="iee-log" data-testid="iee-outcomes">
+          {[...(world?.mechanics.outcomes ?? [])].reverse().map((o, i) => (
+            <li key={i}>
+              <strong>{o.grade}</strong> · {o.kind} · {o.what}
+              {o.chance !== null ? ` · ${Math.round(o.chance * 100)}%` : ''}
+              {o.factors.length > 0 && <div class="iee-muted">{o.factors.join('; ')}</div>}
+            </li>
+          ))}
+        </ul>
+      </details>
       <details class="iee-card">
         <summary>Engine notes ({app.notes.value.length})</summary>
         <ul class="iee-log">
