@@ -6,3 +6,5 @@ export { mountGame } from './GameScreen';
 export type { GameHandle, GameOptions } from './GameScreen';
 export { playerSpec } from './chibi/fromWorld';
 export type { ChibiSpec } from './chibi/spec';
+export type { GameBridge } from './GameScreen';
+export type { PlaceLayout } from './session';

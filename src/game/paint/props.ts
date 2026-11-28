@@ -387,6 +387,26 @@ const door: WallPainter = (ctx, p, _r, h) => {
   ctx.fill();
   ctx.save();
   ctx.clip();
+  if (p.open === true) {
+    // Open: the night street through the doorway, and the leaf swung in against the hinge side.
+    const g = ctx.createLinearGradient(0, top, 0, h);
+    g.addColorStop(0, '#1b2440');
+    g.addColorStop(0.7, '#2c3550');
+    g.addColorStop(1, '#3a3a40');
+    ctx.fillStyle = g;
+    ctx.fillRect(10, top - 10, 44, h - top + 10);
+    ctx.fillStyle = rgba('#d8e0ff', 0.5);
+    ctx.beginPath();
+    ctx.arc(40, top + 14, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = shade(wood, -0.2);
+    ctx.fillRect(10, top - 10, 9, h - top + 10);
+    ctx.fillStyle = iron;
+    ctx.fillRect(10, top + 18, 9, 3);
+    ctx.fillRect(10, h - 22, 9, 3);
+    ctx.restore();
+    return;
+  }
   for (let u = 12; u < 54; u += 7) {
     ctx.fillStyle = shade(wood, (u % 14) / 140 - 0.03);
     ctx.fillRect(u, top - 10, 6.4, h - top + 10);

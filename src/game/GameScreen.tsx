@@ -9,7 +9,7 @@ import { ACTIONS, DEFAULT_KEYS, actionFor, keyDirection, keyLabel, loadPrefs, re
 import { parsePack, parsePlace } from './pack';
 import type { FrameStats, Quality } from './renderer';
 import { IsoRenderer } from './renderer';
-import type { MoveInput } from './session';
+import type { FloorItem, GameEvent, MoveInput, PlaceLayout, Target, Verb } from './session';
 import { PlaceSession } from './session';
 
 export interface GameOptions {
@@ -18,7 +18,30 @@ export interface GameOptions {
   player?: ChibiSpec | null;
   /** Called with a new spec whenever the tracker changes the player; returns a function that stops it. */
   watchPlayer?: (onChange: (spec: ChibiSpec) => void) => () => void;
+  /** The tracker side of the game: items, falls, the story. Without it the map works on its own. */
+  bridge?: GameBridge;
   onClose?: () => void;
+}
+
+/** What the game needs from the tracker and the chat. */
+export interface GameBridge {
+  /** Items lying where the player is now, and what the player holds. */
+  floorItems(): Omit<FloorItem, 'x' | 'y'>[];
+  heldItems(): { id: string; name: string }[];
+  /** Pick an item up (to a free hand or the pack) or put a held one down here. Returns why it failed, or null. */
+  pickUp(id: string): string | null;
+  putDown(id: string): string | null;
+  /** A fall that hurt: add the wound to the body. */
+  hurt(wound: { type: string; part: string; severity: number; cause: string }): void;
+  /** Send a line to the story as the player (describe, talk). */
+  say(text: string): Promise<void>;
+  /** Where things were left in this place last time (per world). */
+  loadLayout(): Promise<Partial<PlaceLayout> | null>;
+  saveLayout(layout: PlaceLayout): void;
+  /** Jump and push strength from attributes and skills (1 is average). */
+  strength(): { athletic: number; strength: number };
+  /** Called when the tracker changes; returns a function that stops it. */
+  watch(onChange: () => void): () => void;
 }
 
 /** What tests and the console can reach while the game is open. */
@@ -45,6 +68,8 @@ const pose = signal<Pose>('stand');
 const POSE_NEXT: Record<Pose, Pose> = { stand: 'sit', sit: 'kneel', kneel: 'lie', lie: 'stand' };
 const POSE_LABEL: Record<Pose, string> = { stand: 'Standing', sit: 'Sitting', kneel: 'Kneeling', lie: 'Lying down' };
 const knob = signal({ x: 0, y: 0 });
+const ring = signal<{ target: Target; name: string; verbs: Verb[]; x: number; y: number; at: number } | null>(null);
+const describe = signal<{ text: string; placeholder: string } | null>(null);
 let layoutMap: Map<string, string> | undefined;
 
 function setPrefs(change: Partial<GamePrefs>) {
@@ -199,6 +224,32 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     const place = parsePlace(tavernJson, pack);
     const session = new PlaceSession(place, pack, { name: opts.playerName, spec: opts.player ?? undefined });
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
+    const bridge = opts.bridge;
+    let layoutSpots: Record<string, [number, number]> = {};
+    const syncWorld = () => {
+      if (!bridge) return;
+      session.setFloorItems(bridge.floorItems(), layoutSpots);
+      const st = bridge.strength();
+      session.athletic = st.athletic;
+      session.strength = st.strength;
+    };
+    let saveTimer: ReturnType<typeof setTimeout> | null = null;
+    const saveLayout = () => {
+      if (!bridge) return;
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => bridge.saveLayout(session.layout()), 400);
+    };
+    session.onEvent = (e: GameEvent) => onGameEvent(e, session, bridge, saveLayout);
+    const unwatchWorld = bridge?.watch(syncWorld);
+    void bridge
+      ?.loadLayout()
+      .then((l) => {
+        if (disposed || !l) return;
+        session.applyLayout(l);
+        layoutSpots = l.items ?? {};
+      })
+      .catch(() => undefined)
+      .finally(syncWorld);
     const input = (): MoveInput => {
       const k = keyDirection(prefs.value.keys, held);
       if (k.dx || k.dy) return k;
@@ -240,7 +291,15 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
         return;
       }
       if (!down || e.repeat) return;
-      if (action === 'pause') togglePause(handle.current);
+      if (action === 'jump') session.jump();
+      else if (action === 'crouch') session.toggleCrouch();
+      else if (action === 'interact') {
+        const t = session.nearestTarget();
+        if (t) {
+          const at = renderer.screenOfTarget(t);
+          openRing(session, t, at.x, at.y, bridge);
+        } else showToast('Nothing within reach.');
+      } else if (action === 'pause') togglePause(handle.current);
       else if (action === 'zoomIn') renderer.setZoom(renderer.zoom * 1.15);
       else if (action === 'zoomOut') renderer.setZoom(renderer.zoom / 1.15);
       else if (action === 'menu') menuOpen.value = !menuOpen.value;
@@ -253,7 +312,8 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     window.addEventListener('blur', blur);
 
     // Taps walk, two fingers pinch to zoom, the wheel zooms.
-    const pointers = new Map<number, { x: number; y: number; t: number; sx: number; sy: number }>();
+    const pointers = new Map<number, { x: number; y: number; t: number; sx: number; sy: number; long: boolean }>();
+    let longTimer: ReturnType<typeof setTimeout> | null = null;
     let pinch: { d: number; zoom: number } | null = null;
     const el = host.current!;
     const local = (e: PointerEvent) => {
@@ -263,7 +323,18 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'touch') touchUi.value = true;
       const p = local(e);
-      pointers.set(e.pointerId, { ...p, sx: p.x, sy: p.y, t: performance.now() });
+      const rec = { ...p, sx: p.x, sy: p.y, t: performance.now(), long: false };
+      pointers.set(e.pointerId, rec);
+      // Long press: describe what you do to it, in your own words.
+      if (longTimer) clearTimeout(longTimer);
+      longTimer = setTimeout(() => {
+        if (pointers.size !== 1 || Math.hypot(rec.x - rec.sx, rec.y - rec.sy) > 12) return;
+        rec.long = true;
+        const t = renderer.hitTest(rec.sx, rec.sy);
+        const name = t && t.kind !== 'floor' ? (t.kind === 'self' ? 'yourself' : `the ${session.nameOf(t)}`) : 'here';
+        ring.value = null;
+        describe.value = { text: '', placeholder: `What do you do with ${name}?` };
+      }, 550);
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinch = { d: Math.hypot(a!.x - b!.x, a!.y - b!.y), zoom: renderer.zoom };
@@ -286,10 +357,20 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
         if (pointers.size < 2) pinch = null;
         return;
       }
+      if (longTimer) clearTimeout(longTimer);
+      longTimer = null;
+      if (p.long) return;
       const moved = Math.hypot(p.x - p.sx, p.y - p.sy);
       if (moved < 12 && performance.now() - p.t < 400 && !session.paused) {
-        const at = renderer.pick(p.x, p.y);
-        if (at) session.walkTo(at.x, at.y);
+        // Tap: the floor walks there; a thing, a person or yourself opens the verb ring.
+        if (ring.value) {
+          ring.value = null;
+          return;
+        }
+        const t = renderer.hitTest(p.x, p.y);
+        if (!t) return;
+        if (t.kind === 'floor') session.walkTo(t.x, t.y);
+        else openRing(session, t, p.x, p.y, bridge);
       }
     };
     const wheel = (e: WheelEvent) => {
@@ -327,6 +408,14 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     return () => {
       disposed = true;
       unwatch?.();
+      unwatchWorld?.();
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        bridge?.saveLayout(session.layout());
+      }
+      if (longTimer) clearTimeout(longTimer);
+      ring.value = null;
+      describe.value = null;
       window.removeEventListener('keydown', kd, true);
       window.removeEventListener('keyup', ku, true);
       window.removeEventListener('blur', blur);
@@ -368,8 +457,152 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
       {paused.value && <div class="iee-game__paused">Paused</div>}
       {toast.value && <div class="iee-game__toast">{toast.value}</div>}
       {touchUi.value && <Joystick stick={stick} />}
+      {touchUi.value && (
+        <button type="button" class="iee-game__jump" onClick={() => handle.current?.session.jump()} aria-label="Jump" data-testid="iee-game-jump">
+          ⤒
+        </button>
+      )}
+      <Ring handle={handle} bridge={opts.bridge} />
+      <Describe bridge={opts.bridge} />
       <Menu handle={handle} />
       {keysOpen.value && <KeysPanel />}
+    </div>
+  );
+}
+
+function openRing(session: PlaceSession, t: Target, x: number, y: number, bridge?: GameBridge) {
+  const verbs = session.verbsFor(t, t.kind === 'self' ? (bridge?.heldItems() ?? []) : []);
+  if (!verbs.length) return;
+  const name = t.kind === 'self' ? session.player.name : t.kind === 'floor' ? 'Here' : session.nameOf(t);
+  ring.value = { target: t, name: name.charAt(0).toUpperCase() + name.slice(1), verbs, x, y, at: performance.now() };
+}
+
+function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | undefined, saveLayout: () => void) {
+  switch (e.type) {
+    case 'say':
+      return showToast(e.text);
+    case 'story':
+      describe.value = { text: e.text, placeholder: 'Say what you do' };
+      return;
+    case 'talk':
+      describe.value = { text: `I say to ${e.name}: "`, placeholder: `What do you say to ${e.name}?` };
+      return;
+    case 'layout':
+      return saveLayout();
+    case 'pickUp': {
+      if (!bridge) return showToast('Items need a tracked chat.');
+      const name = session.items.find((i) => i.id === e.id)?.name ?? 'it';
+      const why = bridge.pickUp(e.id);
+      showToast(why ?? `You pick up the ${name}.`);
+      return;
+    }
+    case 'putDown': {
+      if (!bridge) return;
+      const held = bridge.heldItems().find((h) => h.id === e.id);
+      const why = bridge.putDown(e.id);
+      if (why) return showToast(why);
+      session.placeItem({ id: e.id, name: held?.name ?? 'thing', kind: 'misc', template: '', x: e.x, y: e.y });
+      saveLayout();
+      return;
+    }
+    case 'fall': {
+      const m = e.meters.toFixed(1);
+      if (!e.harm) return showToast(`You drop ${m} m and land on your feet.`);
+      const word = e.harm.type === 'bruise' ? 'bruised' : e.harm.type === 'fracture' ? 'a broken bone in your' : 'a crushed';
+      showToast(`You fall ${m} m and land hard: ${word} ${e.harm.part}.`);
+      bridge?.hurt({ type: e.harm.type, part: e.harm.part, severity: e.harm.severity, cause: `fell ${m} m` });
+      return;
+    }
+  }
+}
+
+function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; bridge?: GameBridge }) {
+  const r = ring.value;
+  if (!r) return null;
+  void bridge;
+  const n = r.verbs.length;
+  const radius = 62 + Math.max(0, n - 5) * 9;
+  const vw = globalThis.innerWidth || 400;
+  const vh = globalThis.innerHeight || 800;
+  const cx = Math.min(Math.max(r.x, radius + 46), vw - radius - 46);
+  const cy = Math.min(Math.max(r.y, radius + 70), vh - radius - 40);
+  const pick = (v: Verb) => {
+    ring.value = null;
+    handle.current?.session.act(r.target, v.id);
+  };
+  return (
+    <div
+      class="iee-game__ringscrim"
+      onClick={() => {
+        // The click that follows the opening tap lands on this scrim: ignore it.
+        if (performance.now() - r.at > 350) ring.value = null;
+      }}
+      data-testid="iee-game-ring"
+    >
+      <div class="iee-game__ringname" style={{ left: `${cx}px`, top: `${cy}px` }}>
+        {r.name}
+      </div>
+      {r.verbs.map((v, i) => {
+        const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+        return (
+          <button
+            type="button"
+            key={v.id}
+            class="iee-game__verb"
+            style={{ left: `${cx + Math.cos(a) * radius}px`, top: `${cy + Math.sin(a) * radius}px` }}
+            onClick={(e) => {
+              e.stopPropagation();
+              pick(v);
+            }}
+            data-testid={`iee-verb-${v.id.replace(/[^a-z0-9]+/gi, '-')}`}
+          >
+            {v.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Describe({ bridge }: { bridge?: GameBridge }) {
+  const d = describe.value;
+  if (!d) return null;
+  const send = async () => {
+    const text = (describe.value?.text ?? '').trim();
+    describe.value = null;
+    if (!text) return;
+    if (!bridge) return showToast('The story needs a tracked chat.');
+    showToast('Sent to the story.');
+    await bridge.say(text).catch((err: unknown) => showToast(`Could not send: ${err instanceof Error ? err.message : String(err)}`));
+  };
+  return (
+    <div class="iee-game__scrim">
+      <form
+        class="iee-game__describe"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+        data-testid="iee-game-describe"
+      >
+        <textarea
+          value={d.text}
+          placeholder={d.placeholder}
+          rows={3}
+          ref={(el) => el?.focus()}
+          onInput={(e) => (describe.value = { ...d, text: (e.target as HTMLTextAreaElement).value })}
+          data-testid="iee-game-describe-text"
+        />
+        <div class="iee-game__row">
+          <button type="button" class="iee-game__tile" onClick={() => (describe.value = null)}>
+            Cancel
+          </button>
+          <button type="submit" class="iee-game__tile" data-testid="iee-game-describe-send">
+            Send
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

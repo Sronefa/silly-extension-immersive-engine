@@ -1,4 +1,5 @@
-import type { Pack, PlaceDef } from './pack';
+import { LEVEL_M } from './iso';
+import type { Pack, PlaceDef, PropDef } from './pack';
 
 /**
  * A place compiled for play: per-tile floor, height and walkability. Tiles are addressed [row, col];
@@ -16,6 +17,28 @@ export interface Grid {
   walk: boolean[];
   /** Stair direction per tile ('+x' means the tile's low end is toward +x), or null. */
   stair: (string | null)[];
+  /** Can people walk the floor itself (before furniture). */
+  floorWalk: boolean[];
+  /** The blocking floor prop on each tile (index into `props`), or -1. */
+  propAt: number[];
+  /** Every prop of the place, where it is now (furniture can be pushed, doors opened). */
+  props: PlacedProp[];
+}
+
+export interface PlacedProp {
+  index: number;
+  id: string;
+  def: PropDef;
+  r: number;
+  c: number;
+  /** Per-instance painter parameters (merged over the prop's own). */
+  params: Record<string, unknown>;
+  offset: [number, number];
+  flip: boolean;
+  /** The back wall it hangs on, or null for a prop standing on the floor. */
+  wall: 'top' | 'left' | null;
+  /** Doors and other things that open. */
+  open: boolean;
 }
 
 export function levelChar(ch: string): number {
@@ -27,7 +50,18 @@ export function compileGrid(place: PlaceDef, pack: Pack): Grid {
   const rows = place.floor.length;
   const cols = place.floor[0]!.length;
   const n = rows * cols;
-  const grid: Grid = { rows, cols, maxStep: place.maxStep, floor: new Array(n).fill(null), level: new Array(n).fill(0), walk: new Array(n).fill(false), stair: new Array(n).fill(null) };
+  const grid: Grid = {
+    rows,
+    cols,
+    maxStep: place.maxStep,
+    floor: new Array(n).fill(null),
+    level: new Array(n).fill(0),
+    walk: new Array(n).fill(false),
+    stair: new Array(n).fill(null),
+    floorWalk: new Array(n).fill(false),
+    propAt: new Array(n).fill(-1),
+    props: [],
+  };
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
@@ -35,15 +69,62 @@ export function compileGrid(place: PlaceDef, pack: Pack): Grid {
       const id = ch === '#' || ch === ' ' ? null : (place.legend[ch] ?? null);
       grid.floor[i] = id;
       grid.level[i] = levelChar(place.heights[r]![c]!);
-      grid.walk[i] = id !== null && (pack.tiles[id]?.walk ?? false);
+      grid.floorWalk[i] = id !== null && (pack.tiles[id]?.walk ?? false);
     }
   }
   for (const s of place.stairs) grid.stair[s.at[0] * cols + s.at[1]] = s.down;
-  for (const p of place.props) {
-    const def = pack.props[p.id];
-    if (def?.block) grid.walk[p.at[0] * cols + p.at[1]] = false;
-  }
+  place.props.forEach((p, index) => {
+    const def = pack.props[p.id]!;
+    grid.props.push({
+      index,
+      id: p.id,
+      def,
+      r: p.at[0],
+      c: p.at[1],
+      params: p.params ?? {},
+      offset: p.offset ?? [0, 0],
+      flip: p.flip ?? false,
+      wall: def.onWall ? (p.wall ?? 'top') : null,
+      open: false,
+    });
+  });
+  for (const p of grid.props) if (blocks(p)) grid.propAt[p.r * cols + p.c] = p.index;
+  for (let i = 0; i < n; i++) grid.walk[i] = grid.floorWalk[i]! && grid.propAt[i] === -1;
   return grid;
+}
+
+/** A standing prop that takes up its floor tile. */
+export function blocks(p: PlacedProp): boolean {
+  return !p.wall && p.def.block;
+}
+
+/** The blocking prop on a tile, if any. */
+export function propOn(g: Grid, r: number, c: number): PlacedProp | null {
+  if (!inside(g, r, c)) return null;
+  const i = g.propAt[r * g.cols + c]!;
+  return i >= 0 ? (g.props[i] ?? null) : null;
+}
+
+/** Move a floor prop to another tile (pushed furniture). The caller checks that the tile is free. */
+export function moveProp(g: Grid, p: PlacedProp, r: number, c: number): void {
+  const from = p.r * g.cols + p.c;
+  if (g.propAt[from] === p.index) {
+    g.propAt[from] = -1;
+    g.walk[from] = g.floorWalk[from]!;
+  }
+  p.r = r;
+  p.c = c;
+  p.offset = [0, 0];
+  const to = r * g.cols + c;
+  if (blocks(p)) {
+    g.propAt[to] = p.index;
+    g.walk[to] = false;
+  }
+}
+
+/** Height of a prop's top in levels above its floor (what you stand on after climbing it). */
+export function topLevels(p: PlacedProp): number {
+  return p.def.heightM / LEVEL_M;
 }
 
 export function inside(g: Grid, r: number, c: number): boolean {

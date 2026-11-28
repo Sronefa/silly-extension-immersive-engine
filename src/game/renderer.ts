@@ -1,7 +1,11 @@
-import { Application, Container, Graphics, RenderTexture, Sprite, UPDATE_PRIORITY } from 'pixi.js';
+import { Application, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import type { Frame } from './atlas';
 import { Atlas } from './atlas';
+import type { PlacedProp } from './grid';
 import { inside, levelOf, surfaceAt, tileOf } from './grid';
+import { supportAt } from './physics';
+import { floorShape, paintFloorItem } from './paint/items';
+import { CHIBI, colorFromWords, garmentLook } from './chibi/spec';
 import type { Vec2 } from './iso';
 import { LEVEL_M, LEVEL_PX, PX_PER_M, TILE_H, TILE_W, toScreen, toWorld } from './iso';
 import type { LightDef, Pack, PlaceDef } from './pack';
@@ -11,7 +15,7 @@ import { PROPS, WALL_PROPS, paintFire, paintLightBlob, paintMarker } from './pai
 import type { Edges } from './paint/tiles';
 import { FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
 import { S, hashString } from './paint/util';
-import type { Actor, MoveInput, PlaceSession } from './session';
+import type { Actor, MoveInput, PlaceSession, Target } from './session';
 import { sizeZoom } from './session';
 
 export type Quality = 'full' | 'light';
@@ -50,6 +54,17 @@ interface ActorView {
   painted: Actor['spec'];
 }
 
+
+interface PropView {
+  prop: PlacedProp;
+  sprite: Sprite;
+  /** Painted flat on a back wall. */
+  flat: boolean;
+  light: Light | null;
+  keys: { closed: string; open: string };
+  open: boolean;
+  slide: { from: Vec2; to: Vec2; t: number } | null;
+}
 
 interface Fader {
   sprite: Sprite;
@@ -99,6 +114,11 @@ export class IsoRenderer {
   private lightSprite: Sprite | null = null;
   private readonly atlas = new Atlas();
   private readonly actors: ActorView[] = [];
+  private readonly props: PropView[] = [];
+  private itemViews: { id: string; sprite: Sprite }[] = [];
+  private readonly itemTextures = new Map<string, Frame>();
+  private itemsVersion = -1;
+  private propsVersion = -1;
   private readonly lights: Light[] = [];
   private readonly faders: Fader[] = [];
   private fire: { sprite: Sprite; frames: Frame[] } | null = null;
@@ -266,6 +286,11 @@ export class IsoRenderer {
       if (def.onWall && WALL_PROPS[art.paint]) {
         const painter = WALL_PROPS[art.paint]!;
         a.add(k, () => paintWall(null, {}, 3.4, p.wall ?? 'top', hashString(k), painter, params));
+        // Things that open (doors) get their open painting too.
+        if (def.verbs.includes('open')) {
+          const ko = this.propKey(p.id, { ...params, open: true }, p.at);
+          a.add(ko, () => paintWall(null, {}, 3.4, p.wall ?? 'top', hashString(k), painter, { ...params, open: true }));
+        }
       } else if (PROPS[art.paint]) {
         const painter = PROPS[art.paint]!;
         a.add(k, () => painter(params, hashString(k)));
@@ -277,6 +302,73 @@ export class IsoRenderer {
     for (let f = 0; f < FIRE_FRAMES; f++) a.add(`fire:${f}`, () => paintFire(f, FIRE_FRAMES));
     a.build();
     this.stats.atlasPages = a.pageCount;
+  }
+
+  /** Where a prop's sprite goes and its sort key, from where the prop is now (pushed furniture moves). */
+  private propPlacement(v: PropView): { pos: Vec2; lightAt: Vec2 | null } {
+    const pr = v.prop;
+    const def = pr.def;
+    const s = v.sprite;
+    const level = levelOf(this.session.grid, pr.r, pr.c);
+    let pos: Vec2;
+    let lightAt: Vec2 | null;
+    if (v.flat) {
+      pos = pr.wall === 'left' ? toScreen(0, pr.r, 0) : toScreen(pr.c, 0, 0);
+      s.zIndex = WALL_KEY + (pr.wall === 'left' ? pr.r : pr.c) * 10 + 5;
+      const mid = pr.wall === 'left' ? { x: 0.35, y: pr.r + 0.5 } : { x: pr.c + 0.5, y: 0.35 };
+      lightAt = toScreen(mid.x, mid.y, (def.light?.heightM ?? def.heightM) / LEVEL_M);
+    } else {
+      const x = pr.c + 0.5 + pr.offset[0];
+      const y = pr.r + 0.5 + pr.offset[1];
+      pos = toScreen(x, y, level);
+      // Things along a tile's front edge sort in front of people standing on that tile.
+      const side = pr.params.side ?? (def.art as { params?: Record<string, unknown> }).params?.side;
+      const d = x + y + (side === '+y' || side === '+x' ? 0.45 : side === '-y' || side === '-x' ? -0.45 : 0);
+      s.zIndex = key(pr.r, pr.c, 300, d);
+      const anchor = this.atlas.get(v.keys.closed).anchors?.light;
+      lightAt = anchor ? { x: pos.x + anchor.x, y: pos.y + anchor.y } : toScreen(x, y, level + (def.light?.heightM ?? def.heightM) / LEVEL_M);
+    }
+    s.position.set(pos.x, pos.y);
+    return { pos, lightAt };
+  }
+
+  private setPropTexture(v: PropView): void {
+    const k = v.open ? v.keys.open : v.keys.closed;
+    if (this.atlas.has(k)) v.sprite.texture = this.atlas.get(k).texture;
+  }
+
+  /** Pushed furniture slides to its new tile; doors swing open or shut. */
+  private syncProps(dt: number): void {
+    if (this.propsVersion !== this.session.propsVersion) {
+      this.propsVersion = this.session.propsVersion;
+      for (const v of this.props) {
+        if (v.open !== v.prop.open) {
+          v.open = v.prop.open;
+          this.setPropTexture(v);
+        }
+        const from = { x: v.sprite.x, y: v.sprite.y };
+        const { pos, lightAt } = this.propPlacement(v);
+        if (Math.hypot(pos.x - from.x, pos.y - from.y) > 0.5) {
+          v.slide = { from, to: pos, t: 0 };
+          v.sprite.position.set(from.x, from.y);
+        }
+        if (v.light && lightAt) this.moveLight(v.light, lightAt);
+      }
+    }
+    for (const v of this.props) {
+      if (!v.slide) continue;
+      v.slide.t = Math.min(1, v.slide.t + dt / 0.45);
+      const k = 1 - (1 - v.slide.t) ** 2;
+      v.sprite.position.set(v.slide.from.x + (v.slide.to.x - v.slide.from.x) * k, v.slide.from.y + (v.slide.to.y - v.slide.from.y) * k);
+      if (v.slide.t >= 1) v.slide = null;
+    }
+  }
+
+  private moveLight(l: Light, at: Vec2): void {
+    l.at = at;
+    l.sprite.position.set(at.x, at.y + 12);
+    l.glow?.position.set(at.x, at.y);
+    this.lightsDirty = true;
   }
 
   private propKey(id: string, params: Record<string, unknown>, at: [number, number]): string {
@@ -344,50 +436,35 @@ export class IsoRenderer {
       s.zIndex = WALL_KEY + r * 10;
       this.sorted.addChild(s);
     });
-    for (const p of this.place.props) {
-      const def = this.pack.props[p.id]!;
+    for (const pr of g.props) {
+      const def = pr.def;
       const art = def.art;
       if (!('paint' in art)) continue;
-      const params = { ...art.params, ...p.params };
-      const k = this.propKey(p.id, params, p.at);
-      const [r, c] = p.at;
-      const level = levelOf(g, r, c);
-      const flat = def.onWall && !!WALL_PROPS[art.paint];
-      const s = frameSprite(this.atlas.get(k));
-      let pos: Vec2;
-      let lightAt: Vec2 | null;
-      if (flat) {
-        pos = p.wall === 'left' ? toScreen(0, r, 0) : toScreen(c, 0, 0);
-        s.zIndex = WALL_KEY + (p.wall === 'left' ? r : c) * 10 + 5;
-        const mid = p.wall === 'left' ? { x: 0.35, y: r + 0.5 } : { x: c + 0.5, y: 0.35 };
-        lightAt = toScreen(mid.x, mid.y, (def.light?.heightM ?? def.heightM) / LEVEL_M);
-      } else {
-        const x = c + 0.5 + p.offset[0];
-        const y = r + 0.5 + p.offset[1];
-        pos = toScreen(x, y, level);
-        // Things along a tile's front edge sort in front of people standing on that tile.
-        const side = params.side;
-        const d = x + y + (side === '+y' || side === '+x' ? 0.45 : side === '-y' || side === '-x' ? -0.45 : 0);
-        s.zIndex = key(r, c, 300, d);
-        const f = this.atlas.get(k);
-        const anchor = f.anchors?.light;
-        lightAt = anchor ? { x: pos.x + anchor.x, y: pos.y + anchor.y } : toScreen(x, y, level + (def.light?.heightM ?? def.heightM) / LEVEL_M);
-        if (art.paint === 'hearth' && f.anchors?.fire) {
-          const frames = Array.from({ length: FIRE_FRAMES }, (_, i) => this.atlas.get(`fire:${i}`));
-          const fs = frameSprite(frames[0]!);
-          fs.position.set(pos.x + f.anchors.fire.x, pos.y + f.anchors.fire.y);
-          fs.zIndex = s.zIndex + 1;
-          this.sorted.addChild(fs);
-          this.fire = { sprite: fs, frames };
-          this.emberOrigin = { x: fs.x, y: fs.y - 10 };
-        }
+      const params = { ...art.params, ...pr.params };
+      const at = this.place.props[pr.index]!.at;
+      const k = this.propKey(pr.id, params, at);
+      const flat = !!pr.wall && !!WALL_PROPS[art.paint];
+      const f = this.atlas.get(k);
+      const s = frameSprite(f);
+      const view: PropView = { prop: pr, sprite: s, flat, light: null, keys: { closed: k, open: this.propKey(pr.id, { ...params, open: true }, at) }, open: pr.open, slide: null };
+      const { pos, lightAt } = this.propPlacement(view);
+      if (!flat && art.paint === 'hearth' && f.anchors?.fire) {
+        const frames = Array.from({ length: FIRE_FRAMES }, (_, i) => this.atlas.get(`fire:${i}`));
+        const fs = frameSprite(frames[0]!);
+        fs.position.set(pos.x + f.anchors.fire.x, pos.y + f.anchors.fire.y);
+        fs.zIndex = s.zIndex + 1;
+        this.sorted.addChild(fs);
+        this.fire = { sprite: fs, frames };
+        this.emberOrigin = { x: fs.x, y: fs.y - 10 };
       }
-      if (p.flip) s.scale.x *= -1;
-      s.position.set(pos.x, pos.y);
+      if (pr.flip) s.scale.x *= -1;
       this.sorted.addChild(s);
       if (def.fade) this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
-      if (def.light && lightAt) this.addLight(def.light, lightAt);
+      if (def.light && lightAt) view.light = this.addLight(def.light, lightAt);
+      if (view.open) this.setPropTexture(view);
+      this.props.push(view);
     }
+    this.propsVersion = this.session.propsVersion;
     for (const actor of this.session.everyone) {
       const root = new Container();
       const shadow = frameSprite(this.atlas.get('shadow'));
@@ -413,7 +490,7 @@ export class IsoRenderer {
     this.stats.sprites = this.ground.children.length + this.sorted.children.length + this.glows.children.length;
   }
 
-  private addLight(def: LightDef, at: Vec2): void {
+  private addLight(def: LightDef, at: Vec2): Light {
     const blob = this.atlas.get('blob');
     const sprite = frameSprite(blob);
     sprite.anchor.set(0.5);
@@ -437,7 +514,9 @@ export class IsoRenderer {
       glow.alpha = 0.35 * def.intensity;
       this.glows.addChild(glow);
     }
-    this.lights.push({ def, at, sprite, glow, phase: Math.random() * 10, baseScale });
+    const light = { def, at, sprite, glow, phase: Math.random() * 10, baseScale };
+    this.lights.push(light);
+    return light;
   }
 
   private buildLightMap(): void {
@@ -472,6 +551,8 @@ export class IsoRenderer {
     this.time += dt;
     this.session.update(dt, this.input());
     const p = this.session.player;
+    this.syncProps(dt);
+    this.syncItems();
     for (const v of this.actors) this.syncActor(v, dt);
     // Camera: follow the player softly; aim a little above the feet.
     const ps = toScreen(p.x, p.y, p.z);
@@ -511,11 +592,84 @@ export class IsoRenderer {
     v.body.scale.set(flip / S, breathe / S);
     const s = toScreen(a.x, a.y, a.z);
     v.root.position.set(s.x, s.y);
-    // Shadow stays on the ground under the feet.
-    const ground = surfaceAt(this.session.grid, a.x, a.y);
+    // Shadow stays on what is under the feet (the floor, or a table top).
+    const ground = a === this.session.player ? supportAt(this.session.grid, a, a.x, a.y, a.z + 0.2).h : surfaceAt(this.session.grid, a.x, a.y);
     v.shadow.position.set(0, ((a.z - ground) * LEVEL_PX) / v.root.scale.y);
+    v.shadow.visible = a.pose !== 'lie' || !!a.seat || a.z - ground < 0.1;
     const [r, c] = tileOf(a.x, a.y);
-    v.root.zIndex = key(r, c, 300, a.x + a.y) + 1;
+    // Under a table: drawn beneath it, so the table hides them.
+    v.root.zIndex = key(r, c, this.session.underProp(a) ? 299 : 300, a.x + a.y) + 1;
+    v.body.alpha = a.hidden ? 0.82 : 1;
+  }
+
+  /** Items lying on the floor, redrawn when the list changes. */
+  private syncItems(): void {
+    if (this.itemsVersion === this.session.itemsVersion) return;
+    this.itemsVersion = this.session.itemsVersion;
+    for (const v of this.itemViews) v.sprite.destroy();
+    this.itemViews = [];
+    for (const it of this.session.items) {
+      const shape = floorShape(it.template, it.kind, CHIBI.held);
+      const color = it.kind === 'garment' ? garmentLook(it.template, it.name, []).color : colorFromWords(it.name, '#8a6a48');
+      const k = `${shape}:${color}`;
+      let tex = this.itemTextures.get(k);
+      if (!tex) {
+        const painted = paintFloorItem(shape, color);
+        tex = { texture: Texture.from(painted.canvas), ox: painted.ox, oy: painted.oy };
+        this.itemTextures.set(k, tex);
+      }
+      const sprite = frameSprite(tex);
+      const z = surfaceAt(this.session.grid, it.x, it.y);
+      const pos = toScreen(it.x, it.y, z);
+      sprite.position.set(pos.x, pos.y);
+      const [r, c] = tileOf(it.x, it.y);
+      sprite.zIndex = key(r, c, 200, it.x + it.y);
+      this.sorted.addChild(sprite);
+      this.itemViews.push({ id: it.id, sprite });
+    }
+  }
+
+  /**
+   * What is under a tap, for the verb ring: a person (or yourself), an item on the floor, a prop, or the
+   * floor. People and things are tested front to back, the way they are drawn.
+   */
+  hitTest(px: number, py: number): Target | null {
+    const ground = this.pick(px, py);
+    const inBox = (sp: Sprite, shrink: number) => {
+      const b = sp.getBounds();
+      const dx = b.width * shrink;
+      return px >= b.x + dx && px <= b.x + b.width - dx && py >= b.y + b.height * 0.1 && py <= b.y + b.height;
+    };
+    // A prop is hit only where it is painted, not in the empty corners of its picture.
+    const solid = (sp: Sprite) => {
+      const l = sp.toLocal({ x: px, y: py });
+      const t = sp.texture;
+      return this.atlas.opaque(t, l.x + sp.anchor.x * t.frame.width, l.y + sp.anchor.y * t.frame.height);
+    };
+    const people = [...this.actors].sort((a, b) => b.root.zIndex - a.root.zIndex);
+    for (const v of people) {
+      if (!inBox(v.body, 0.3)) continue;
+      return v.actor === this.session.player ? { kind: 'self' } : { kind: 'actor', id: v.actor.id };
+    }
+    if (ground) {
+      let best: { id: string; d: number } | null = null;
+      for (const it of this.session.items) {
+        const d = Math.hypot(it.x - ground.x, it.y - ground.y);
+        if (d < 0.4 && (!best || d < best.d)) best = { id: it.id, d };
+      }
+      if (best) return { kind: 'item', id: best.id };
+    }
+    const props = [...this.props].sort((a, b) => b.sprite.zIndex - a.sprite.zIndex);
+    for (const v of props) {
+      const pr = v.prop;
+      if (v.flat) {
+        if (solid(v.sprite) && pr.def.verbs.length) return { kind: 'prop', index: pr.index };
+        continue;
+      }
+      const onTile = ground && Math.floor(ground.x) === pr.c && Math.floor(ground.y) === pr.r;
+      if (onTile || solid(v.sprite)) return { kind: 'prop', index: pr.index };
+    }
+    return ground ? { kind: 'floor', x: ground.x, y: ground.y } : null;
   }
 
   private updateFade(ps: Vec2): void {
@@ -633,6 +787,14 @@ export class IsoRenderer {
     return null;
   }
 
+  /** Screen position (CSS pixels) of a tap target (a little above the ground for people and props). */
+  screenOfTarget(t: Target): Vec2 {
+    const p = t.kind === 'self' ? this.session.player : t.kind === 'floor' ? t : this.session.pointOf(t);
+    if (!p) return { x: this.app.screen.width / 2, y: this.app.screen.height / 2 };
+    const s = this.screenOf(p.x, p.y);
+    return { x: s.x, y: s.y - (t.kind === 'item' || t.kind === 'floor' ? 0 : 30 * this.scale) };
+  }
+
   /** Screen position (CSS pixels) of a ground point, for tests and tap helpers. */
   screenOf(x: number, y: number): Vec2 {
     const z = surfaceAt(this.session.grid, x, y);
@@ -653,6 +815,7 @@ export class IsoRenderer {
     this.lightTexture?.destroy(true);
     this.app.destroy({ removeView: true }, { children: true });
     for (const v of this.actors) v.sheet.destroy();
+    for (const t of this.itemTextures.values()) t.texture.destroy(true);
     this.atlas.destroy();
   }
 }

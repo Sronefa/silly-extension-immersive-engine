@@ -53,6 +53,7 @@ const item = (id: string, template: string, name: string, loc: unknown, extra: R
   food: null,
   state: { wet: 0, bloody: false, torn: false, broken: false },
   description: '',
+  gear: null,
   ...extra,
 });
 const CLOAK = item('iso-test-cloak', 'wool-cloak', 'crimson wool cloak', { at: 'worn' }, { kind: 'garment', garment: { slots: ['shoulders', 'torso'], layer: 'over', warmth: 0.7, fitCm: 170, locked: false } });
@@ -127,7 +128,7 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
 
   // Tap the floor: the player walks to the exact spot (not the tile center).
   const start = await pos(page);
-  const target = { x: 8.2, y: 10.3, z: 0 }; // open floor between the tables
+  const target = { x: 8.4, y: 9.5, z: 0 }; // open floor between the tables, not hidden behind one (a tap there hits the table)
   expect(dist(start, target)).toBeGreaterThan(1.5);
   const tap = await page.evaluate(([x, y]) => (window as unknown as GameWin).ImmersiveEngine.game!.renderer.screenOf(x!, y!), [target.x, target.y]);
   await page.touchscreen.tap(tap.x, tap.y);
@@ -200,6 +201,65 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   expect(await page.evaluate(() => (window as unknown as GameWin).ImmersiveEngine.game!.session.player.pose)).toBe('sit');
   await page.mouse.click(30, 600);
 
+  // G3: tap a thing for its verb ring and sit on a chair, pick an item up off the floor, open the door, jump,
+  // and a hard fall wounds the body in the tracker. (Brenna, who follows you, waits by the door meanwhile.)
+  const G = 'globalThis.ImmersiveEngine.game';
+  const APP = 'globalThis.ImmersiveEngine.app';
+  await page.evaluate(`(() => { const b = ${G}.session.actors.find((a) => a.id === 'brenna'); b.behavior = 'stand'; b.path = null; b.x = 12.5; b.y = 12.5; ${G}.session.setPose('stand'); })()`);
+  await page.waitForTimeout(500);
+  const chair = (await page.evaluate(`${G}.session.grid.props.find((p) => p.id === 'chair' && p.r === 8 && p.c === 4).index`)) as number;
+  const chairAt = (await page.evaluate(`${G}.renderer.screenOfTarget({ kind: 'prop', index: ${chair} })`)) as { x: number; y: number };
+  await page.touchscreen.tap(chairAt.x, chairAt.y);
+  await expect(page.getByTestId('iee-game-ring')).toContainText('Chair');
+  await page.screenshot({ path: 'test-results/iso-ring-phone.png' });
+  await page.getByTestId('iee-verb-sit').click();
+  await expect.poll(() => page.evaluate(`${G}.session.player.pose`), { timeout: 15_000 }).toBe('sit');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/iso-sit-phone.png' });
+
+  // An item the tracker says lies here shows on the floor; "Pick up" walks there and takes it.
+  const placeId = await page.evaluate(`${APP}.world.value.player.placeId`);
+  const MUG = item('iso-test-mug', 'ale', 'mug of ale', { at: 'place', placeId }, { kind: 'drink' });
+  expect(await page.evaluate(([m]) => (window as unknown as AppWin).ImmersiveEngine.app.act([{ type: 'item.add', payload: m }]), [MUG])).toBeNull();
+  await expect.poll(() => page.evaluate(`${G}.session.items.some((i) => i.id === 'iso-test-mug')`), { timeout: 5000 }).toBe(true);
+  await page.evaluate(`${G}.session.act({ kind: 'item', id: 'iso-test-mug' }, 'pickup')`);
+  await expect.poll(() => page.evaluate(`${APP}.world.value.items['iso-test-mug'].loc.at`), { timeout: 15_000 }).not.toBe('place');
+  await expect.poll(() => page.evaluate(`${G}.session.items.some((i) => i.id === 'iso-test-mug')`)).toBe(false);
+
+  // The door opens, and stays open next time (saved per world).
+  const door = (await page.evaluate(`${G}.session.grid.props.find((p) => p.id === 'door').index`)) as number;
+  await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${door} }, 'door')`);
+  await expect.poll(() => page.evaluate(`${G}.session.grid.props[${door}].open`), { timeout: 20_000 }).toBe(true);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/iso-door-phone.png' });
+
+  // Space jumps (about half a meter).
+  let peak = 0;
+  await page.keyboard.press('Space');
+  for (let i = 0; i < 12; i++) {
+    peak = Math.max(peak, (await page.evaluate(`${G}.session.player.z - ${G}.session.player.ground`)) as number);
+    await page.waitForTimeout(25);
+  }
+  expect(peak).toBeGreaterThan(0.3);
+
+  // A 4 m fall: the tracker gets a wound with the cause.
+  const before = (await page.evaluate(`${APP}.world.value.body.wounds.length`)) as number;
+  await page.evaluate(`(() => { const p = ${G}.session.player; p.air = true; p.vz = 0; p.z = p.ground + 10; p.peak = p.z; })()`);
+  await expect.poll(() => page.evaluate(`${APP}.world.value.body.wounds.length`), { timeout: 5000 }).toBe(before + 1);
+  const wound = (await page.evaluate(`${APP}.world.value.body.wounds.at(-1)`)) as { id: string; cause: string };
+  expect(wound.cause).toMatch(/fell 4\.0 m/);
+  await expect(page.locator('.iee-game__toast')).toContainText('land hard');
+
+  // A long press asks what you do, in your own words.
+  const cdp2 = await page.context().newCDPSession(page);
+  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 640 }] });
+  await page.waitForTimeout(800);
+  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.getByTestId('iee-game-describe')).toBeVisible();
+  await page.getByTestId('iee-game-describe').getByText('Cancel').click();
+  await expect(page.getByTestId('iee-game-describe')).toHaveCount(0);
+  await page.evaluate(([w]) => (window as unknown as AppWin).ImmersiveEngine.app.act([{ type: 'body.wound.remove', payload: { id: w } }, { type: 'item.remove', payload: { id: 'iso-test-mug' } }]), [wound.id]);
+
   // Keys can be remapped, and the choice is kept for next time.
   await page.getByTestId('iee-game-menu-btn').click();
   await page.getByTestId('iee-game-controls').click();
@@ -225,6 +285,11 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   await page.getByTestId('iee-tile-play').click();
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
   expect(await page.evaluate(() => (window as unknown as GameWin).ImmersiveEngine.game!.renderer.getQuality())).toBe('light');
+  // The door is still open from last time; shut it again so the next run starts the same.
+  await expect.poll(() => page.evaluate(`${G}.session.grid.props[${door}].open`), { timeout: 5000 }).toBe(true);
+  await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${door} }, 'door')`);
+  await expect.poll(() => page.evaluate(`${G}.session.grid.props[${door}].open`), { timeout: 20_000 }).toBe(false);
+  await page.waitForTimeout(800);
   await page.evaluate(() => localStorage.removeItem('iee.game.prefs'));
   await page.getByTestId('iee-game-leave').click();
 

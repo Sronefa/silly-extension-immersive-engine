@@ -65,6 +65,12 @@ export const propSchema = z.object({
   block: z.boolean().default(true),
   heightM: z.number().min(0),
   weightKg: z.number().min(0).optional(),
+  /** Seat height in meters: people can sit on it. */
+  seatM: z.number().min(0).optional(),
+  /** Free height under it (a table): small people walk under it, others crawl under to hide. */
+  clearM: z.number().min(0).default(0),
+  /** Its top can be climbed onto and stood on. */
+  climb: z.boolean().default(false),
   /** Fade it when it hides the player (tall things in front). */
   fade: z.boolean().default(false),
   light: lightSchema.optional(),

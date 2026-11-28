@@ -96,7 +96,10 @@ an NPC from a saved visual profile (his face replaces the silhouette in the chat
 from the drawer's Play tile, samples the frame stats, walks by tap (to the exact spot), by keyboard and by joystick,
 climbs to the gallery, pauses, switches to the lighter mode, remaps a key, leaves and reopens. For G2 it checks the
 place people's poses and sizes, puts a crimson cloak and a torch on the player through the tracker and waits for
-the chibi to repaint, and sits the player down from the menu. The cloud browser
+the chibi to repaint, and sits the player down from the menu. For G3 it taps a chair for its verb ring and sits, picks up a mug lying
+on the floor, opens the door (still open after reopening the view), jumps, takes a 4 m fall that adds a wound, and
+long presses for the describe box. `tests/game/interact.test.ts` covers verbs, climbing, hiding, pushing,
+jumping and fall harm in Node. The cloud browser
 renders WebGL in software, so its frame rate says nothing about a phone; the test checks the CPU work per frame
 (under 4 ms) instead, and the real 60 fps check happens on the phone. Unit tests for the projection, place format,
 collision, pathfinding and the place session are in `tests/game/`; `tests/game/chibi.test.ts` covers the chibi

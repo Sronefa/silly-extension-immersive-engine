@@ -1,12 +1,13 @@
-import type { Grid } from './grid';
-import { compileGrid, levelOf, surfaceAt, tileOf } from './grid';
-import type { Vec2 } from './iso';
-import { facingOf, screenDirToWorld } from './iso';
-import { canStand, findPath, moveWithCollision, nearestWalkable } from './nav';
 import { ITEM_TEMPLATES } from '../systems/inventory/packs';
 import type { ChibiSpec, Pose } from './chibi/spec';
 import { actorLookSchema, specFromActorLook } from './chibi/spec';
+import type { Grid, PlacedProp } from './grid';
+import { blocks, compileGrid, inside, levelOf, moveProp, propOn, surfaceAt, tileOf, topLevels } from './grid';
+import type { Vec2 } from './iso';
+import { LEVEL_M, facingOf, screenDirToWorld } from './iso';
+import { canStand, findPath, moveWithCollision, nearestWalkable } from './nav';
 import type { ActorDef, Pack, PlaceDef } from './pack';
+import { GRAVITY, bodyHeight, canOccupy, climbReach, fallHarm, jumpHeight, moveBody, passesUnder, supportAt } from './physics';
 
 /** Speeds in meters per second. */
 export const SPEED = { walk: 1.4, stroll: 2.4, jog: 3.2 } as const;
@@ -52,6 +53,29 @@ export interface Actor {
   wait: number;
   /** Where the player was when a follower last planned its path. */
   planFrom: Vec2 | null;
+  /** What the feet rest on, in levels (floor, a table top, a seat). */
+  ground: number;
+  /** In the air (jumping or falling), with vertical speed in levels per second. */
+  air: boolean;
+  vz: number;
+  /** Highest point of the current jump or fall, in levels. */
+  peak: number;
+  /** Ground speed carried through a jump, in meters per second. */
+  vel: Vec2;
+  /** Crawling low (under tables, hiding). */
+  crouch: boolean;
+  /** Sitting or lying on a prop: which one and where to stand up again. */
+  seat: { prop: number; back: Vec2 } | null;
+  /** Under a table or behind cover where it is hard to see them. */
+  hidden: boolean;
+  /** A short scripted move (onto a seat, up onto a table, under it), eased along an arc. */
+  tween: { from: Vec3; to: Vec3; t: number; dur: number; arc: number } | null;
+}
+
+interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
 }
 
 export interface MoveInput {
@@ -60,6 +84,42 @@ export interface MoveInput {
   dy: number;
   /** Slow walk modifier (Shift on a keyboard). */
   slow?: boolean;
+}
+
+/** An item lying in the place (from the tracker: items at the player's location). */
+export interface FloorItem {
+  id: string;
+  name: string;
+  kind: string;
+  template: string;
+  x: number;
+  y: number;
+}
+
+/** What can be tapped. */
+export type Target = { kind: 'prop'; index: number } | { kind: 'actor'; id: string } | { kind: 'item'; id: string } | { kind: 'self' } | { kind: 'floor'; x: number; y: number };
+
+/** A verb on the ring: `id` is what the engine does, `label` what the button says. */
+export interface Verb {
+  id: string;
+  label: string;
+}
+
+/** Things the session tells the screen and the tracker about. */
+export type GameEvent =
+  | { type: 'say'; text: string }
+  | { type: 'story'; text: string }
+  | { type: 'talk'; id: string; name: string }
+  | { type: 'pickUp'; id: string }
+  | { type: 'putDown'; id: string; x: number; y: number }
+  | { type: 'fall'; meters: number; harm: { type: string; severity: number; part: string } | null }
+  | { type: 'layout' };
+
+/** Where things in a place are now, saved per world so pushed furniture and dropped items stay put. */
+export interface PlaceLayout {
+  props: Record<string, [number, number]>;
+  open: number[];
+  items: Record<string, [number, number]>;
 }
 
 function radiusOf(a: Pick<Actor, 'heightM'>): number {
@@ -71,6 +131,7 @@ type MakeDef = Omit<ActorDef, 'look'> & { spec: ChibiSpec };
 function makeActor(def: MakeDef, grid: Grid): Actor {
   const [x, y] = def.at;
   const [r, c] = tileOf(x, y);
+  const z = levelOf(grid, r, c);
   return {
     id: def.id,
     name: def.name,
@@ -79,7 +140,7 @@ function makeActor(def: MakeDef, grid: Grid): Actor {
     pose: def.pose,
     x,
     y,
-    z: levelOf(grid, r, c),
+    z,
     back: false,
     flip: false,
     moving: false,
@@ -91,6 +152,15 @@ function makeActor(def: MakeDef, grid: Grid): Actor {
     waitLeft: def.wait * Math.random(),
     wait: def.wait,
     planFrom: null,
+    ground: z,
+    air: false,
+    vz: 0,
+    peak: z,
+    vel: { x: 0, y: 0 },
+    crouch: false,
+    seat: null,
+    hidden: false,
+    tween: null,
   };
 }
 
@@ -100,6 +170,21 @@ export const PLAYER_SPEC: ChibiSpec = specFromActorLook(
   1.7,
   ITEM_TEMPLATES,
 );
+
+/** Engine verbs and the pack words that mean them ("sit at" a table is sitting on a chair next to it). */
+const VERB_WORDS: [RegExp, string][] = [
+  [/^sit$/, 'sit'],
+  [/^lie down$/, 'lie'],
+  [/^(push|roll)$/, 'push'],
+  [/^hide (under|behind)$/, 'hide'],
+  [/^climb( over| on| onto)?$/, 'climb'],
+  [/^(open|close)$/, 'door'],
+];
+
+/** How much a body of this size can shove, in kg (an average adult moves about 80 kg of furniture). */
+export function pushCapacity(heightM: number, strength = 1): number {
+  return 80 * (heightM / 1.7) ** 2 * Math.max(0.4, Math.min(1.8, strength));
+}
 
 /**
  * The live state of one place: the grid, the player and the people in it, moving in real time. Pure logic,
@@ -112,6 +197,18 @@ export class PlaceSession {
   paused = false;
   /** Where a tap asked the player to go, for the marker on the floor. */
   target: Vec2 | null = null;
+  /** Items lying here; the renderer redraws them when `itemsVersion` changes. */
+  items: FloorItem[] = [];
+  itemsVersion = 0;
+  /** Bumped when a prop moves or opens, so the renderer updates it. */
+  propsVersion = 0;
+  /** Jump and push strength from the tracker's attributes and skills (1 is average). */
+  athletic = 1;
+  strength = 1;
+  /** Called with everything that happens that the screen or the tracker should hear about. */
+  onEvent: (e: GameEvent) => void = () => {};
+  /** An action waiting for the player to get there. */
+  private pending: { target: Target; verb: string } | null = null;
 
   constructor(
     readonly place: PlaceDef,
@@ -135,24 +232,36 @@ export class PlaceSession {
 
   /** Sit, kneel, lie down or stand up where the player is. */
   setPose(pose: Pose): void {
-    this.player.pose = pose;
+    const p = this.player;
+    if (pose === 'stand' && p.seat) return this.standUp();
+    p.pose = pose;
     if (pose !== 'stand') this.stop();
+    if (pose === 'stand') p.crouch = false;
   }
 
   get everyone(): Actor[] {
     return [this.player, ...this.actors];
   }
 
+  /* ---------------- moving ---------------- */
+
   /** Walk the player to a ground point (from a tap). Returns false when there is no way there. */
   walkTo(x: number, y: number): boolean {
-    const r = radiusOf(this.player);
+    this.pending = null;
+    return this.goTo(x, y);
+  }
+
+  private goTo(x: number, y: number): boolean {
+    const p = this.player;
+    if (p.seat) this.standUp();
+    const r = radiusOf(p);
     let goal: Vec2 | null = { x, y };
     const [gr, gc] = tileOf(x, y);
     if (!canStand(this.grid, x, y, r, levelOf(this.grid, gr, gc))) goal = nearestWalkable(this.grid, x, y, r);
     if (!goal) return false;
-    const path = findPath(this.grid, this.player, goal, r);
+    const path = findPath(this.grid, p, goal, r);
     if (!path) return false;
-    this.player.path = path;
+    p.path = path;
     this.target = goal;
     return true;
   }
@@ -162,27 +271,490 @@ export class PlaceSession {
     this.target = null;
   }
 
+  /** Jump where the player stands (or onward, with the speed it has). Returns false when it can't. */
+  jump(): boolean {
+    const p = this.player;
+    if (p.air || p.tween || p.seat || p.pose === 'lie') return false;
+    p.crouch = false;
+    p.pose = 'stand';
+    p.air = true;
+    p.vz = Math.sqrt(2 * GRAVITY * jumpHeight(p, this.athletic));
+    p.peak = p.z;
+    return true;
+  }
+
+  /** Crawl low or stand back up (stays low while something is above). */
+  toggleCrouch(): void {
+    const p = this.player;
+    if (p.air || p.seat) return;
+    if (p.crouch) {
+      const s = supportAt(this.grid, { ...p, crouch: false }, p.x, p.y, p.ground + 0.2);
+      if (s.blocked || s.under) return this.onEvent({ type: 'say', text: 'No room to stand up here.' });
+      p.crouch = false;
+      p.pose = 'stand';
+      p.hidden = false;
+    } else {
+      p.crouch = true;
+      p.pose = 'kneel';
+    }
+  }
+
   update(dt: number, input: MoveInput): void {
     if (this.paused || dt <= 0) return;
     dt = Math.min(dt, 0.1);
     const p = this.player;
     const push = Math.min(1, Math.hypot(input.dx, input.dy));
-    if (push > 0.05) {
-      // Manual control cancels a tap path.
+    if (p.tween) {
+      this.runTween(p, dt);
+    } else if (p.air) {
+      if (push > 0.05) {
+        // A little steering in the air.
+        const dir = screenDirToWorld(input.dx / push, input.dy / push);
+        p.vel.x += (dir.x * SPEED.walk * paceFor(p.heightM) - p.vel.x) * Math.min(1, dt * 5);
+        p.vel.y += (dir.y * SPEED.walk * paceFor(p.heightM) - p.vel.y) * Math.min(1, dt * 5);
+      }
+      this.fly(p, dt);
+    } else if (push > 0.05) {
+      // Manual control cancels a tap path and gets up from a seat.
       this.stop();
-      const base = input.slow ? SPEED.walk : SPEED.walk + (SPEED.jog - SPEED.walk) * Math.min(1, Math.max(0, (push - 0.2) / 0.6));
-      const speed = base * paceFor(p.heightM);
-      const dir = screenDirToWorld(input.dx / push, input.dy / push);
-      this.step(p, dir.x * speed * dt, dir.y * speed * dt, dt);
+      this.pending = null;
+      if (p.seat) this.standUp();
+      else {
+        const base = input.slow ? SPEED.walk : SPEED.walk + (SPEED.jog - SPEED.walk) * Math.min(1, Math.max(0, (push - 0.2) / 0.6));
+        const speed = base * paceFor(p.heightM) * (p.crouch ? 0.35 : 1);
+        const dir = screenDirToWorld(input.dx / push, input.dy / push);
+        this.step(p, dir.x * speed * dt, dir.y * speed * dt, dt);
+      }
     } else if (p.path) {
-      this.followPath(p, SPEED.stroll * paceFor(p.heightM), dt);
-      if (!p.path) this.target = null;
+      this.followPath(p, SPEED.stroll * paceFor(p.heightM) * (p.crouch ? 0.35 : 1), dt);
+      if (!p.path) {
+        this.target = null;
+        this.arrive();
+      }
     } else {
       p.moving = false;
+      p.vel = { x: 0, y: 0 };
     }
     for (const a of this.actors) this.think(a, dt);
     for (const a of this.everyone) this.settle(a, dt);
   }
+
+  private fly(p: Actor, dt: number): void {
+    const next = moveBody(this.grid, p, p, p.vel.x * dt, p.vel.y * dt, radiusOf(p), p.z, true);
+    const moved = Math.hypot(next.x - p.x, next.y - p.y);
+    p.x = next.x;
+    p.y = next.y;
+    p.stride += moved;
+    p.z += p.vz * dt;
+    p.vz -= GRAVITY * dt;
+    p.peak = Math.max(p.peak, p.z);
+    const s = supportAt(this.grid, p, p.x, p.y, p.z + 0.2);
+    if (p.vz <= 0 && p.z <= s.h) {
+      p.z = s.h;
+      p.ground = s.h;
+      p.air = false;
+      p.vz = 0;
+      const meters = (p.peak - s.h) * LEVEL_M;
+      const harm = fallHarm(meters, p.heightM);
+      if (harm) {
+        const parts = harm.type === 'bruise' ? ['left knee', 'right knee', 'left hip', 'right ankle'] : ['left ankle', 'right ankle', 'left wrist', 'right shin'];
+        const part = parts[Math.floor((p.x * 7 + p.y * 13) % parts.length)] ?? parts[0]!;
+        this.onEvent({ type: 'fall', meters, harm: { ...harm, part } });
+      } else if (meters > 1.2) this.onEvent({ type: 'fall', meters, harm: null });
+    }
+  }
+
+  private runTween(a: Actor, dt: number): void {
+    const tw = a.tween!;
+    tw.t = Math.min(1, tw.t + dt / tw.dur);
+    const k = tw.t < 0.5 ? 2 * tw.t * tw.t : 1 - (-2 * tw.t + 2) ** 2 / 2;
+    a.x = tw.from.x + (tw.to.x - tw.from.x) * k;
+    a.y = tw.from.y + (tw.to.y - tw.from.y) * k;
+    a.z = tw.from.z + (tw.to.z - tw.from.z) * k + Math.sin(tw.t * Math.PI) * tw.arc;
+    a.moving = false;
+    if (tw.t >= 1) {
+      a.tween = null;
+      a.z = tw.to.z;
+      a.ground = tw.to.z;
+    }
+  }
+
+  private tweenTo(a: Actor, to: Vec3, dur: number, arc = 0): void {
+    a.path = null;
+    a.tween = { from: { x: a.x, y: a.y, z: a.z }, to, t: 0, dur, arc };
+  }
+
+  /* ---------------- acting ---------------- */
+
+  /** The name a target goes by. */
+  nameOf(t: Target): string {
+    if (t.kind === 'prop') return this.grid.props[t.index]?.def.name ?? 'thing';
+    if (t.kind === 'actor') return this.actors.find((a) => a.id === t.id)?.name ?? 'someone';
+    if (t.kind === 'item') return this.items.find((i) => i.id === t.id)?.name ?? 'thing';
+    if (t.kind === 'self') return this.player.name;
+    return 'the floor';
+  }
+
+  /** The verbs that fit a target, for the ring. Engine verbs act on the map; the rest go to the story. */
+  verbsFor(t: Target, held: { id: string; name: string }[] = []): Verb[] {
+    const p = this.player;
+    if (t.kind === 'self') {
+      const out: Verb[] = [];
+      if (p.pose !== 'stand' || p.seat) out.push({ id: 'stand', label: 'Stand up' });
+      if (p.pose !== 'sit') out.push({ id: 'pose:sit', label: 'Sit down' });
+      if (p.pose !== 'kneel') out.push({ id: 'pose:kneel', label: 'Kneel' });
+      if (p.pose !== 'lie') out.push({ id: 'pose:lie', label: 'Lie down' });
+      out.push({ id: 'crouch', label: p.crouch ? 'Get up' : 'Crawl' });
+      if (!p.seat && p.pose !== 'lie') out.push({ id: 'jump', label: 'Jump' });
+      for (const h of held) out.push({ id: `drop:${h.id}`, label: `Put down ${h.name}` });
+      return out;
+    }
+    if (t.kind === 'actor') return [
+      { id: 'talk', label: 'Talk' },
+      { id: 'look', label: 'Look' },
+      { id: 'goto', label: 'Go to' },
+    ];
+    if (t.kind === 'item') return [
+      { id: 'pickup', label: 'Pick up' },
+      { id: 'look', label: 'Look' },
+    ];
+    if (t.kind === 'floor') return [{ id: 'goto', label: 'Go here' }];
+    const prop = this.grid.props[t.index];
+    if (!prop) return [];
+    const out: Verb[] = [];
+    for (const word of prop.def.verbs) {
+      const id = VERB_WORDS.find(([re]) => re.test(word))?.[1];
+      if (id === 'door') out.push({ id, label: prop.open ? 'Close' : 'Open' });
+      else if (id === 'hide' && !(prop.def.clearM > 0) && !/behind/.test(word)) continue;
+      else if (id) out.push({ id: id === 'hide' && /behind/.test(word) ? 'hideBehind' : id, label: cap(word) });
+      else out.push({ id: `story:${word}`, label: cap(word) });
+    }
+    if (prop.def.seatM && !out.some((v) => v.id === 'sit')) out.unshift({ id: 'sit', label: 'Sit' });
+    if (prop.def.climb && !out.some((v) => v.id === 'climb')) out.push({ id: 'climb', label: 'Climb on' });
+    out.push({ id: 'look', label: 'Look' });
+    return out;
+  }
+
+  /** Do a verb on a target: walk there first when it is out of reach. */
+  act(t: Target, verb: string): void {
+    const p = this.player;
+    if (t.kind === 'self') return this.actSelf(verb);
+    if (verb === 'look') return this.onEvent({ type: 'say', text: this.describe(t) });
+    if (verb.startsWith('story:')) return this.onEvent({ type: 'story', text: `${p.name} will ${verb.slice(6)} the ${this.nameOf(t)}.` });
+    if (verb === 'talk' && t.kind === 'actor') return this.onEvent({ type: 'talk', id: t.id, name: this.nameOf(t) });
+    if (t.kind === 'floor') {
+      this.walkTo(t.x, t.y);
+      return;
+    }
+    const at = this.pointOf(t);
+    if (!at) return;
+    if (verb === 'goto') {
+      this.walkTo(at.x, at.y);
+      return;
+    }
+    if (Math.hypot(at.x - p.x, at.y - p.y) <= this.reach(t) && !p.air) return this.perform(t, verb);
+    const spot = this.approach(t);
+    if (!spot || !this.goTo(spot.x, spot.y)) return this.onEvent({ type: 'say', text: `You can't get to the ${this.nameOf(t)} from here.` });
+    this.pending = { target: t, verb };
+  }
+
+  private actSelf(verb: string): void {
+    const p = this.player;
+    if (verb === 'stand') return this.setPose('stand');
+    if (verb === 'jump') {
+      this.jump();
+      return;
+    }
+    if (verb === 'crouch') return this.toggleCrouch();
+    if (verb.startsWith('pose:')) return this.setPose(verb.slice(5) as Pose);
+    if (verb.startsWith('drop:')) {
+      const id = verb.slice(5);
+      const { x, y } = this.dropSpot();
+      return this.onEvent({ type: 'putDown', id, x, y });
+    }
+    void p;
+  }
+
+  /** A free spot at the player's feet, a little in front, to put an item down. */
+  private dropSpot(): Vec2 {
+    const p = this.player;
+    const ahead = p.back ? -0.3 : 0.3;
+    const dx = p.flip ? -ahead : ahead;
+    const x = p.x + (p.back ? 0 : dx) * 0.7;
+    const y = p.y + (p.back ? ahead : dx * 0.3) * 0.7;
+    const [r, c] = tileOf(x, y);
+    return inside(this.grid, r, c) && this.grid.floorWalk[r * this.grid.cols + c] ? { x, y } : { x: p.x, y: p.y };
+  }
+
+  /** Put an item on the floor (after the tracker moved it to this place). */
+  placeItem(item: FloorItem): void {
+    this.items = [...this.items.filter((i) => i.id !== item.id), item];
+    this.itemsVersion++;
+  }
+
+  /** Items lying here, from the tracker; new ones without a saved spot land near the door (spawn). */
+  setFloorItems(items: Omit<FloorItem, 'x' | 'y'>[], spots: Record<string, [number, number]>): void {
+    const old = new Map(this.items.map((i) => [i.id, i]));
+    let k = 0;
+    this.items = items.map((it) => {
+      const prev = old.get(it.id);
+      const s = spots[it.id];
+      if (prev) return { ...it, x: prev.x, y: prev.y };
+      if (s) return { ...it, x: s[0], y: s[1] };
+      // Scatter around the spawn on free floor.
+      const a = k++ * 2.4;
+      const spot = nearestWalkable(this.grid, this.place.spawn[0] + Math.cos(a) * 0.6, this.place.spawn[1] - 0.8 + Math.sin(a) * 0.4, 0.1, 3) ?? { x: this.place.spawn[0], y: this.place.spawn[1] };
+      return { ...it, x: spot.x, y: spot.y };
+    });
+    this.itemsVersion++;
+  }
+
+  private describe(t: Target): string {
+    if (t.kind === 'prop') {
+      const d = this.grid.props[t.index]!.def;
+      const size = d.heightM >= 1.5 ? 'tall' : d.heightM >= 0.8 ? 'waist high' : 'low';
+      const weight = d.weightKg === undefined ? '' : d.weightKg >= 200 ? ', far too heavy to move' : d.weightKg >= 60 ? ', heavy' : d.weightKg <= 6 ? ', light' : '';
+      return `${cap(d.name)}: ${d.material}, ${size}${weight}.`;
+    }
+    if (t.kind === 'item') return `${cap(this.nameOf(t))}, lying on the floor.`;
+    return cap(this.nameOf(t));
+  }
+
+  /** Where a target is, as a ground point. */
+  pointOf(t: Target): Vec2 | null {
+    if (t.kind === 'prop') {
+      const pr = this.grid.props[t.index];
+      if (!pr) return null;
+      if (pr.wall) return this.wallFront(pr);
+      return { x: pr.c + 0.5 + pr.offset[0], y: pr.r + 0.5 + pr.offset[1] };
+    }
+    if (t.kind === 'actor') {
+      const a = this.actors.find((x) => x.id === t.id);
+      return a ? { x: a.x, y: a.y } : null;
+    }
+    if (t.kind === 'item') {
+      const i = this.items.find((x) => x.id === t.id);
+      return i ? { x: i.x, y: i.y } : null;
+    }
+    return null;
+  }
+
+  /** The floor point in front of something on a back wall (a door). */
+  private wallFront(p: PlacedProp): Vec2 {
+    return p.wall === 'top' ? { x: p.c + 0.5, y: 0.35 } : { x: 0.35, y: p.r + 0.5 };
+  }
+
+  /** How close the player must be to act on a target, in meters. */
+  private reach(t: Target): number {
+    const arm = Math.max(0.25, this.player.heightM * 0.55);
+    if (t.kind === 'prop') return 0.5 + arm;
+    if (t.kind === 'actor') return 0.6 + arm;
+    return arm * 0.8;
+  }
+
+  /** A free floor point next to a target to walk to before acting on it. */
+  private approach(t: Target): Vec2 | null {
+    const at = this.pointOf(t);
+    if (!at) return null;
+    if (t.kind !== 'prop') return nearestWalkable(this.grid, at.x, at.y, radiusOf(this.player), 2);
+    const pr = this.grid.props[t.index]!;
+    if (pr.wall) return nearestWalkable(this.grid, at.x, at.y, radiusOf(this.player), 1);
+    // The neighbor tile nearest the player, so the player doesn't walk around the table to sit.
+    const p = this.player;
+    let best: Vec2 | null = null;
+    let bestD = Infinity;
+    for (const [dr, dc] of [
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ] as const) {
+      const r = pr.r + dr;
+      const c = pr.c + dc;
+      const x = c + 0.5 - dc * 0.25;
+      const y = r + 0.5 - dr * 0.25;
+      if (!canStand(this.grid, x, y, radiusOf(p), levelOf(this.grid, r, c))) continue;
+      const d = Math.hypot(x - p.x, y - p.y) + (dr !== 0 && dc !== 0 ? 0.3 : 0);
+      if (d < bestD) {
+        bestD = d;
+        best = { x, y };
+      }
+    }
+    return best;
+  }
+
+  private arrive(): void {
+    const job = this.pending;
+    this.pending = null;
+    if (!job) return;
+    const at = this.pointOf(job.target);
+    if (!at) return;
+    if (Math.hypot(at.x - this.player.x, at.y - this.player.y) > this.reach(job.target) + 0.6) {
+      this.onEvent({ type: 'say', text: `You can't reach the ${this.nameOf(job.target)}.` });
+      return;
+    }
+    this.perform(job.target, job.verb);
+  }
+
+  private perform(t: Target, verb: string): void {
+    const p = this.player;
+    const at = this.pointOf(t)!;
+    this.lookAt(p, at);
+    if (t.kind === 'item') {
+      if (verb === 'pickup') this.onEvent({ type: 'pickUp', id: t.id });
+      return;
+    }
+    if (t.kind !== 'prop') return;
+    const pr = this.grid.props[t.index]!;
+    const lvl = levelOf(this.grid, pr.r, pr.c);
+    const back = { x: p.x, y: p.y };
+    switch (verb) {
+      case 'door':
+        pr.open = !pr.open;
+        this.propsVersion++;
+        this.onEvent({ type: 'layout' });
+        return;
+      case 'sit':
+      case 'lie': {
+        const seat = pr.def.seatM ?? (pr.def.climb ? pr.def.heightM : null);
+        if (seat === null) return this.onEvent({ type: 'say', text: `There's nowhere to ${verb} on the ${pr.def.name}.` });
+        if (p.heightM > seat * 6) return this.onEvent({ type: 'say', text: `The ${pr.def.name} is far too small for you.` });
+        if (seat > p.heightM * 0.9) return this.onEvent({ type: 'say', text: `The ${pr.def.name} is too high for you to ${verb} on.` });
+        const z = lvl + seat / LEVEL_M;
+        this.tweenTo(p, { x: at.x, y: at.y, z }, 0.35, 0.2);
+        p.seat = { prop: pr.index, back };
+        p.pose = verb === 'sit' ? 'sit' : 'lie';
+        const face = pr.params.face ?? (pr.def.art as { params?: Record<string, unknown> }).params?.face;
+        if (typeof face === 'string') {
+          const v = { '+x': { x: 1, y: 0 }, '-x': { x: -1, y: 0 }, '+y': { x: 0, y: 1 }, '-y': { x: 0, y: -1 } }[face];
+          if (v) this.lookAt(p, { x: p.x + v.x, y: p.y + v.y });
+        }
+        return;
+      }
+      case 'hide': {
+        const low = { ...p, crouch: true };
+        if (!passesUnder(low, pr)) return this.onEvent({ type: 'say', text: `You don't fit under the ${pr.def.name}.` });
+        p.crouch = true;
+        p.pose = 'kneel';
+        p.hidden = true;
+        this.tweenTo(p, { x: at.x, y: at.y, z: lvl }, 0.6, 0);
+        return;
+      }
+      case 'hideBehind': {
+        // Duck down on the far side, away from the room's middle.
+        const away = { x: at.x + Math.sign(at.x - 7) * 0.55, y: at.y + Math.sign(at.y - 7) * 0.55 };
+        const spot = nearestWalkable(this.grid, away.x, away.y, radiusOf(p), 1);
+        if (!spot) return this.onEvent({ type: 'say', text: `There's no room behind the ${pr.def.name}.` });
+        p.crouch = true;
+        p.pose = 'kneel';
+        p.hidden = true;
+        this.tweenTo(p, { x: spot.x, y: spot.y, z: surfaceAt(this.grid, spot.x, spot.y) }, 0.5, 0);
+        return;
+      }
+      case 'climb': {
+        if (!pr.def.climb) return;
+        const top = lvl + topLevels(pr);
+        if (top - p.ground > climbReach(p)) return this.onEvent({ type: 'say', text: `The ${pr.def.name} is too high for you to climb.` });
+        p.crouch = false;
+        p.pose = 'stand';
+        p.hidden = false;
+        this.tweenTo(p, { x: at.x, y: at.y, z: top }, 0.55, 0.6);
+        return;
+      }
+      case 'push':
+        return this.push(pr, at);
+    }
+  }
+
+  private push(pr: PlacedProp, at: Vec2): void {
+    const p = this.player;
+    if (!blocks(pr)) return;
+    const w = pr.def.weightKg ?? 1000;
+    if (w > pushCapacity(p.heightM, this.strength)) return this.onEvent({ type: 'say', text: `The ${pr.def.name} won't budge.` });
+    const dx = at.x - p.x;
+    const dy = at.y - p.y;
+    const [dr, dc] = Math.abs(dx) >= Math.abs(dy) ? [0, Math.sign(dx)] : [Math.sign(dy), 0];
+    const r = pr.r + dr;
+    const c = pr.c + dc;
+    const g = this.grid;
+    const free =
+      inside(g, r, c) &&
+      g.floorWalk[r * g.cols + c] &&
+      g.propAt[r * g.cols + c] === -1 &&
+      Math.abs(levelOf(g, r, c) - levelOf(g, pr.r, pr.c)) < 0.01 &&
+      !this.everyone.some((a) => a !== p && tileOf(a.x, a.y)[0] === r && tileOf(a.x, a.y)[1] === c) &&
+      !this.items.some((i) => tileOf(i.x, i.y)[0] === r && tileOf(i.x, i.y)[1] === c);
+    if (!free) return this.onEvent({ type: 'say', text: `Something is in the way of the ${pr.def.name}.` });
+    moveProp(g, pr, r, c);
+    this.propsVersion++;
+    // Follow it by the same meter.
+    const to = { x: p.x + dc, y: p.y + dr };
+    if (canStand(g, to.x, to.y, radiusOf(p), levelOf(g, ...tileOf(to.x, to.y)))) this.tweenTo(p, { ...to, z: surfaceAt(g, to.x, to.y) }, 0.45, 0);
+    this.onEvent({ type: 'layout' });
+  }
+
+  /** The nearest thing to act on, preferring what the player faces (the interact key). */
+  nearestTarget(): Target | null {
+    const p = this.player;
+    // Front art looks down-right (+x), mirrored down-left (+y); back art up-left (-x), mirrored up-right (-y).
+    const facing = p.back ? (p.flip ? { x: 0, y: -1 } : { x: -1, y: 0 }) : p.flip ? { x: 0, y: 1 } : { x: 1, y: 0 };
+    let best: { t: Target; score: number } | null = null;
+    const consider = (t: Target, at: Vec2 | null) => {
+      if (!at) return;
+      const dx = at.x - p.x;
+      const dy = at.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1.8) return;
+      const ahead = d > 0.01 ? (dx * facing.x + dy * facing.y) / d : 1;
+      const score = d - ahead * 0.5;
+      if (!best || score < best.score) best = { t, score };
+    };
+    for (const it of this.items) consider({ kind: 'item', id: it.id }, it);
+    for (const a of this.actors) consider({ kind: 'actor', id: a.id }, a);
+    for (const pr of this.grid.props) if (pr.def.verbs.length) consider({ kind: 'prop', index: pr.index }, this.pointOf({ kind: 'prop', index: pr.index }));
+    return (best as { t: Target } | null)?.t ?? null;
+  }
+
+  /** Get up from a seat or a bed and step back to where the player came from. */
+  standUp(): void {
+    const p = this.player;
+    if (!p.seat) return;
+    const back = p.seat.back;
+    p.seat = null;
+    p.pose = 'stand';
+    this.tweenTo(p, { x: back.x, y: back.y, z: surfaceAt(this.grid, back.x, back.y) }, 0.3, 0.15);
+  }
+
+  /* ---------------- saving where things are ---------------- */
+
+  layout(): PlaceLayout {
+    const props: PlaceLayout['props'] = {};
+    this.grid.props.forEach((pr) => {
+      const d = this.place.props[pr.index]!;
+      if (pr.r !== d.at[0] || pr.c !== d.at[1]) props[pr.index] = [pr.r, pr.c];
+    });
+    const items: PlaceLayout['items'] = {};
+    for (const i of this.items) items[i.id] = [Math.round(i.x * 100) / 100, Math.round(i.y * 100) / 100];
+    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items };
+  }
+
+  applyLayout(l: Partial<PlaceLayout>): void {
+    for (const [k, [r, c]] of Object.entries(l.props ?? {})) {
+      const pr = this.grid.props[Number(k)];
+      if (pr && inside(this.grid, r, c) && this.grid.propAt[r * this.grid.cols + c] === -1) moveProp(this.grid, pr, r, c);
+    }
+    for (const i of l.open ?? []) {
+      const pr = this.grid.props[i];
+      if (pr) pr.open = true;
+    }
+    this.propsVersion++;
+  }
+
+  /* ---------------- people ---------------- */
 
   private think(a: Actor, dt: number): void {
     if (a.behavior === 'routine' && a.route.length) {
@@ -252,8 +824,9 @@ export class PlaceSession {
     if (a.path && !a.path.length) a.path = null;
   }
 
-  private step(a: Actor, dx: number, dy: number, _dt: number): void {
-    const next = moveWithCollision(this.grid, a, dx, dy, radiusOf(a));
+  private step(a: Actor, dx: number, dy: number, dt: number): void {
+    const player = a === this.player;
+    const next = player ? moveBody(this.grid, a, a, dx, dy, radiusOf(a), this.stepLevel(a), false) : moveWithCollision(this.grid, a, dx, dy, radiusOf(a));
     const moved = Math.hypot(next.x - a.x, next.y - a.y);
     const f = facingOf(dx, dy);
     if (f) {
@@ -264,13 +837,54 @@ export class PlaceSession {
     a.y = next.y;
     a.stride += moved;
     a.moving = moved > 1e-4;
-    if (a.moving) a.pose = 'stand';
+    if (player) {
+      a.vel = { x: dx / Math.max(dt, 1e-3), y: dy / Math.max(dt, 1e-3) };
+      a.ground = supportAt(this.grid, a, a.x, a.y, a.ground + 0.45).h;
+      if (a.moving) {
+        a.hidden = a.hidden && a.crouch;
+        if (!a.crouch) a.pose = 'stand';
+      }
+    } else if (a.moving) a.pose = 'stand';
   }
 
   private settle(a: Actor, dt: number): void {
-    const ground = surfaceAt(this.grid, a.x, a.y);
+    if (a.air || a.tween || a.seat) return;
+    const ground = a === this.player ? a.ground : surfaceAt(this.grid, a.x, a.y);
+    // A player who steps off a table drops rather than floats down.
+    if (a === this.player && a.z - ground > 0.6) {
+      a.air = true;
+      a.vz = 0;
+      a.peak = a.z;
+      return;
+    }
     const k = Math.min(1, dt * 14);
     a.z += (ground - a.z) * k;
     if (Math.abs(ground - a.z) < 0.01) a.z = ground;
   }
+
+  /** Is the player under something (drawn beneath it)? */
+  underProp(a: Actor): PlacedProp | null {
+    const [r, c] = tileOf(a.x, a.y);
+    const pr = propOn(this.grid, r, c);
+    return pr && passesUnder(a, pr) && a.z < levelOf(this.grid, r, c) + 0.5 ? pr : null;
+  }
+
+  /** Can the player stand at a point right now (for tests and taps). */
+  canPlayerBe(x: number, y: number): boolean {
+    return canOccupy(this.grid, this.player, x, y, radiusOf(this.player), this.stepLevel(this.player), false);
+  }
+
+  /** The step height under a body (tile level, or the top of the furniture it stands on). */
+  private stepLevel(a: Actor): number {
+    return supportAt(this.grid, a, a.x, a.y, a.ground + 0.45).step;
+  }
+
+  /** Effective height while crawling or standing. */
+  get playerHeight(): number {
+    return bodyHeight(this.player);
+  }
+}
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
