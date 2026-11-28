@@ -47,6 +47,8 @@ export class ChatViewController {
         // Messages rendered before the world loaded are drawn once it is ready.
         void this.app.status.value;
         void this.app.settings.value.chatView.enabled;
+        // A new portrait or emotion image in the album.
+        void this.app.media.version.value;
         this.later(() => this.redrawAll(false));
       }),
     );
@@ -114,6 +116,7 @@ export class ChatViewController {
         resolve={(name) => resolveSpeaker(world, name, playerNames)}
         emotionOf={(npcId) => world?.people.minds[npcId]?.emotion ?? ''}
         onFace={(npcId) => openPerson(npcId)}
+        faceOf={(subject, emotion) => app.media.faceOf(subject, emotion)}
         raw={raw}
         onToggleRaw={() => {
           if (this.raw.has(id)) this.raw.delete(id);

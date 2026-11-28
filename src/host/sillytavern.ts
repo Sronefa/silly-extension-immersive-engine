@@ -127,7 +127,8 @@ export class SillyTavernHost implements HostAdapter {
     this.images = {
       available: () => {
         const sd = this.ctx().extensionSettings.sd as { source?: string } | undefined;
-        return !!sd?.source && typeof this.ctx().executeSlashCommandsWithOptions === 'function';
+        // 'extras' is SillyTavern's default source and the old, mostly retired Extras server: treat it as not set up.
+        return !!sd?.source && sd.source !== 'extras' && typeof this.ctx().executeSlashCommandsWithOptions === 'function';
       },
       generate: (req) => this.generateImage(req),
     };

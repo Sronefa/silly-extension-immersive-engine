@@ -4,6 +4,7 @@ import type { Patch } from '../../core/patch';
 import type { World } from '../../core/world';
 import type { AttributeId, Wound } from '../../systems/body';
 import {
+  article,
   ATTRIBUTES,
   attrLabel,
   attributeWord,
@@ -30,6 +31,9 @@ import {
 import { encumbrance, restraints } from '../../systems/inventory';
 import { capitalize } from '../../systems/tracker';
 import { Sheet } from '../Drawer';
+
+/** The races the comparison line names (all 24 would be a wall of text). */
+const COMMON_RACES = ['human', 'elf', 'dwarf', 'orc', 'halfling', 'giant'];
 
 /**
  * Self: your own body as you feel it. Words first; meters and numbers are behind toggles. Wounds open their
@@ -228,7 +232,7 @@ function Attributes({ world, numbers }: { world: World; numbers: boolean }) {
               </button>
               {which === a && (
                 <div class="iee-sub">
-                  <p>{compareRaces(a, c.trained).map((x) => `${x.word} for ${x.race === 'elf' ? 'an' : 'a'} ${x.race}`).join('; ')}.</p>
+                  <p>{compareRaces(a, c.trained, COMMON_RACES.filter((id) => RACES[id] && id !== world.body.race)).map((x) => `${x.word} for ${article(x.race)} ${x.race}`).join('; ')}.</p>
                   {hint && <p class="iee-muted">{hint}</p>}
                 </div>
               )}

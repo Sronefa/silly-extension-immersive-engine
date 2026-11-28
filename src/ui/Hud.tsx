@@ -45,6 +45,11 @@ export function Hud({ app }: { app: EngineApp }) {
             </span>
           )}
         </button>
+        {world && !world.character.created && app.settings.value.creator.offer && status === 'ready' && app.host.getChat().length <= 1 && (
+          <button type="button" class="iee-hud__create" onClick={() => show('creator')} data-testid="iee-hud-create">
+            Create character
+          </button>
+        )}
         <button
           type="button"
           class="iee-hud__menu"
