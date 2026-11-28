@@ -1,0 +1,100 @@
+{
+  "_about": "Crime and law of the fantasy preset (W3). Offenses have a severity (1 petty .. 5 capital) and are known everywhere unless marked local (the player must learn those). Codes are templates a jurisdiction is given: how justice is done (summary on the spot, a magistrate, a noble court, an ordeal, trial by combat, or a verdict without you), how corrupt the court is, and a sentence table per severity (weights pick one; amounts are ranges). Fines are in day wages. Death is rare; penal slavery is common where courts sell convicts.",
+  "offenses": {
+    "trespass": { "name": "trespass", "severity": 1 },
+    "vagrancy": { "name": "vagrancy", "severity": 1, "local": true },
+    "poaching": { "name": "poaching", "severity": 1, "local": true },
+    "brawling": { "name": "brawling", "severity": 1 },
+    "theft": { "name": "theft", "severity": 2 },
+    "pickpocketing": { "name": "pickpocketing", "severity": 2 },
+    "fraud": { "name": "fraud", "severity": 2 },
+    "smuggling": { "name": "smuggling", "severity": 2, "local": true },
+    "contraband": { "name": "carrying contraband", "severity": 2, "local": true },
+    "clipping": { "name": "clipping coins", "severity": 2 },
+    "default": { "name": "defaulting on a debt", "severity": 2 },
+    "assault": { "name": "assault", "severity": 2 },
+    "resisting": { "name": "resisting arrest", "severity": 2 },
+    "bribery": { "name": "bribing an officer", "severity": 2, "local": true },
+    "blasphemy": { "name": "blasphemy", "severity": 2, "local": true },
+    "weapons": { "name": "bearing arms in the city", "severity": 1, "local": true },
+    "burglary": { "name": "burglary", "severity": 3 },
+    "robbery": { "name": "robbery", "severity": 3 },
+    "wounding": { "name": "wounding", "severity": 3 },
+    "false-coin": { "name": "passing false coin", "severity": 3 },
+    "sorcery": { "name": "unlicensed sorcery", "severity": 3, "local": true },
+    "escape": { "name": "escape from lawful custody", "severity": 3 },
+    "exile-breach": { "name": "returning from exile", "severity": 3 },
+    "desertion": { "name": "desertion", "severity": 4 },
+    "arson": { "name": "arson", "severity": 4 },
+    "kidnapping": { "name": "kidnapping", "severity": 4 },
+    "treason": { "name": "treason", "severity": 5 },
+    "murder": { "name": "murder", "severity": 5 }
+  },
+  "codes": {
+    "lawful": {
+      "name": "the law of a settled realm", "justice": "magistrate", "attend": true, "corruption": 0.15, "debtSlavery": true, "harsh": 0.35,
+      "illegal": ["vagrancy", "weapons"],
+      "sentences": {
+        "1": [{ "kind": "fine", "weight": 6, "min": 1, "max": 5 }, { "kind": "stocks", "weight": 3, "min": 3, "max": 12 }],
+        "2": [{ "kind": "fine", "weight": 4, "min": 5, "max": 30 }, { "kind": "flogging", "weight": 2, "min": 6, "max": 20 }, { "kind": "prison", "weight": 3, "min": 7, "max": 60 }, { "kind": "labor", "weight": 1, "min": 1, "max": 2 }],
+        "3": [{ "kind": "prison", "weight": 3, "min": 60, "max": 365 }, { "kind": "labor", "weight": 3, "min": 2, "max": 7 }, { "kind": "branding", "weight": 1 }, { "kind": "slavery", "weight": 2 }],
+        "4": [{ "kind": "labor", "weight": 3, "min": 7, "max": 20 }, { "kind": "slavery", "weight": 5 }, { "kind": "exile", "weight": 1, "min": 10, "max": 30 }],
+        "5": [{ "kind": "slavery", "weight": 6 }, { "kind": "death", "weight": 2 }]
+      }
+    },
+    "harsh": {
+      "name": "the hard law of a lordly realm", "justice": "noble", "attend": true, "corruption": 0.35, "debtSlavery": true, "harsh": 0.65,
+      "illegal": ["vagrancy", "poaching", "weapons", "blasphemy"],
+      "sentences": {
+        "1": [{ "kind": "fine", "weight": 4, "min": 2, "max": 10 }, { "kind": "stocks", "weight": 3, "min": 6, "max": 24 }, { "kind": "flogging", "weight": 2, "min": 5, "max": 15 }],
+        "2": [{ "kind": "flogging", "weight": 4, "min": 10, "max": 40 }, { "kind": "branding", "weight": 2 }, { "kind": "labor", "weight": 3, "min": 1, "max": 5 }, { "kind": "slavery", "weight": 1 }],
+        "3": [{ "kind": "slavery", "weight": 5 }, { "kind": "labor", "weight": 3, "min": 5, "max": 15 }, { "kind": "branding", "weight": 1 }],
+        "4": [{ "kind": "slavery", "weight": 6 }, { "kind": "death", "weight": 1 }],
+        "5": [{ "kind": "slavery", "weight": 4 }, { "kind": "death", "weight": 3 }]
+      }
+    },
+    "barbaric": {
+      "name": "the old law of blood and iron", "justice": "summary", "attend": true, "corruption": 0.45, "debtSlavery": true, "harsh": 0.85,
+      "illegal": ["vagrancy", "poaching", "sorcery", "blasphemy"],
+      "sentences": {
+        "1": [{ "kind": "flogging", "weight": 4, "min": 10, "max": 30 }, { "kind": "fine", "weight": 2, "min": 3, "max": 12 }],
+        "2": [{ "kind": "mutilation", "weight": 4 }, { "kind": "flogging", "weight": 3, "min": 20, "max": 60 }, { "kind": "slavery", "weight": 3 }],
+        "3": [{ "kind": "slavery", "weight": 5 }, { "kind": "mutilation", "weight": 3 }, { "kind": "branding", "weight": 1 }],
+        "4": [{ "kind": "slavery", "weight": 5 }, { "kind": "death", "weight": 2 }],
+        "5": [{ "kind": "death", "weight": 3 }, { "kind": "slavery", "weight": 3 }]
+      }
+    },
+    "temple": {
+      "name": "the law of the temple", "justice": "ordeal", "attend": true, "corruption": 0.2, "debtSlavery": false, "harsh": 0.55,
+      "illegal": ["blasphemy", "sorcery", "vagrancy"],
+      "sentences": {
+        "1": [{ "kind": "fine", "weight": 5, "min": 2, "max": 8 }, { "kind": "stocks", "weight": 3, "min": 6, "max": 24 }],
+        "2": [{ "kind": "flogging", "weight": 3, "min": 10, "max": 30 }, { "kind": "labor", "weight": 3, "min": 1, "max": 3 }, { "kind": "fine", "weight": 2, "min": 10, "max": 40 }],
+        "3": [{ "kind": "labor", "weight": 4, "min": 3, "max": 10 }, { "kind": "branding", "weight": 2 }, { "kind": "exile", "weight": 2, "min": 5, "max": 20 }],
+        "4": [{ "kind": "labor", "weight": 4, "min": 10, "max": 25 }, { "kind": "slavery", "weight": 3 }],
+        "5": [{ "kind": "death", "weight": 2 }, { "kind": "slavery", "weight": 4 }]
+      }
+    },
+    "venal": {
+      "name": "a court that sells its verdicts", "justice": "absent", "attend": false, "corruption": 0.8, "debtSlavery": true, "harsh": 0.6,
+      "illegal": ["vagrancy", "weapons", "smuggling"],
+      "sentences": {
+        "1": [{ "kind": "fine", "weight": 6, "min": 5, "max": 20 }],
+        "2": [{ "kind": "slavery", "weight": 4 }, { "kind": "fine", "weight": 3, "min": 20, "max": 80 }, { "kind": "labor", "weight": 2, "min": 2, "max": 6 }],
+        "3": [{ "kind": "slavery", "weight": 7 }, { "kind": "labor", "weight": 2, "min": 5, "max": 15 }],
+        "4": [{ "kind": "slavery", "weight": 8 }],
+        "5": [{ "kind": "slavery", "weight": 5 }, { "kind": "death", "weight": 1 }]
+      }
+    }
+  },
+  "codeOdds": { "lawful": 0.35, "harsh": 0.3, "barbaric": 0.12, "temple": 0.1, "venal": 0.13 },
+  "justiceWords": {
+    "summary": "judged on the spot by whoever holds the sword",
+    "magistrate": "tried before a magistrate within a few days",
+    "noble": "tried before the lord's court when it sits",
+    "ordeal": "put to an ordeal before the priests",
+    "combat": "may claim trial by combat",
+    "absent": "judged by a court that does not bother to hear the accused"
+  },
+  "laborPlaces": ["the silver mines", "the galleys", "the quarries", "the salt pans", "the king's roads"]
+}

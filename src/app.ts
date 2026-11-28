@@ -28,6 +28,8 @@ import { mathRandom } from './core/rng';
 import type { Resolution } from './systems/mechanics/decision';
 import { resolveDecision } from './systems/mechanics/decision';
 import { planTravelTurn, startJourney, turnBack } from './systems/travel';
+import { amountWords, askPrice, buyPatches, changeCoins, changePatches, faceSg, localCurrency, payPatches, purseWorth, receiveCoins, sellPatches } from './systems/economy';
+import { startEncounter } from './systems/social/engine';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
 import { createTracker, stateInWords, turnPatches } from './systems/tracker';
 import type { Delta, Fix } from './systems/tracker/delta';
@@ -344,6 +346,81 @@ export class EngineApp {
     const oil = Object.values(world.items).find((i) => i.tags.includes('lamp-oil') && (i.uses === null || i.uses > 0));
     if (!oil) return 'You have no lamp oil.';
     return this.act([{ type: 'clock.advance', payload: { seconds: 120 } }, { type: 'light.refuel', payload: { itemId, fuelId: oil.id } }, { type: 'player.action', payload: { text: `filled the ${world.items[itemId]?.name ?? 'lamp'} with oil` } }]);
+  }
+
+  /** Buy one of a merchant's wares, at the asking price or at a price struck by haggling (W3). */
+  buy(npcId: string, stockId: string, priceSg?: number): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const r = buyPatches(world, npcId, stockId, priceSg);
+    if ('error' in r) return r.error;
+    const enc = world.mechanics.social.encounter;
+    const done: Patch[] = priceSg !== undefined && enc?.npcId === npcId && enc.haggle ? [{ type: 'social.clear', payload: {} }] : [];
+    return this.act([{ type: 'clock.advance', payload: { seconds: 120 } }, ...r.patches, ...done]);
+  }
+
+  /** Sell one of the player's things to a merchant (W3). */
+  sell(npcId: string, itemId: string): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const r = sellPatches(world, npcId, itemId);
+    return 'error' in r ? r.error : this.act([{ type: 'clock.advance', payload: { seconds: 120 } }, ...r.patches]);
+  }
+
+  /** Change a stack of foreign or clipped coins into local money with a money changer (W3). */
+  changeMoney(npcId: string, coinItemId: string): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const r = changePatches(world, npcId, coinItemId);
+    return 'error' in r ? r.error : this.act([{ type: 'clock.advance', payload: { seconds: 300 } }, ...r.patches]);
+  }
+
+  /** Start haggling over one of a merchant's wares: a social encounter priced in the local small coin (W3). */
+  haggle(npcId: string, stockId: string): string | null {
+    const world = this.timeline?.world;
+    const m = world?.economy.merchants[npcId];
+    const item = world?.items[stockId];
+    const local = world ? localCurrency(world) : null;
+    if (!world || !m || !item || !local) return 'Nothing to haggle over.';
+    const asked = Math.max(1, Math.round(askPrice(world, m, item) / local.unitSg));
+    const enc = startEncounter(world, npcId, 'haggle', { haggle: { item: item.name, asked, currency: local.unitPlural }, audience: Math.max(0, world.scene.present.length - 1) });
+    return this.act([{ type: 'social.encounter', payload: enc }, { type: 'player.action', payload: { text: `started haggling with ${world.npcs[npcId]?.name ?? 'the merchant'} over the ${item.name} (asked ${amountWords(world, asked * local.unitSg)})` } }]);
+  }
+
+  /** Pay toward a debt to someone who is here: all of it, or what the purse holds (W3). */
+  repay(debtId: string): string | null {
+    const world = this.timeline?.world;
+    const debt = world?.economy.debts[debtId];
+    if (!world || !debt || !debt.owing) return 'Unknown debt';
+    const npcId = debt.creditor.npcId;
+    if (!npcId || !world.scene.present.includes(npcId)) return `${debt.creditor.name} is not here to be paid.`;
+    const merchant = world.economy.merchants[npcId] ?? null;
+    const worth = purseWorth(world, merchant);
+    if (worth <= 0.001) return 'You have no money they will take.';
+    const sg = Math.min(debt.owed, worth);
+    const r = payPatches(world, sg, { npcId, merchant });
+    if ('error' in r) return r.error;
+    const paid = Math.min(debt.owed, r.plan.paid);
+    const all = paid >= debt.owed - 0.01;
+    return this.act([...r.patches, { type: 'economy.debt.pay', payload: { id: debt.id, sg: paid } }, { type: 'player.action', payload: { text: `${all ? 'paid off' : 'paid part of'} the debt to ${debt.creditor.name}: ${amountWords(world, paid)}` } }]);
+  }
+
+  /** Take the money kept at one of the player's properties into the purse (W3). */
+  collectTill(propertyId: string): string | null {
+    const world = this.timeline?.world;
+    const p = world?.economy.property[propertyId];
+    const local = world ? localCurrency(world, p?.placeId ?? world.player.placeId) : null;
+    if (!world || !p || !local) return 'Unknown property';
+    if (p.placeId && world.player.placeId !== p.placeId && !this.placeWithin(world, p.placeId)) return `You are not at ${p.name}.`;
+    const coins = changeCoins(world, p.till, local);
+    const sg = coins.reduce((s, c) => s + faceSg(world, c.type) * c.qty, 0);
+    if (sg <= 0) return 'The till is empty.';
+    return this.act([{ type: 'economy.property.update', payload: { id: p.id, changes: { till: Math.round((p.till - sg) * 100) / 100 } } }, ...receiveCoins(world, coins), { type: 'player.action', payload: { text: `took ${amountWords(world, sg)} from the till at ${p.name}` } }]);
+  }
+
+  private placeWithin(world: Readonly<World>, placeId: string): boolean {
+    for (let id: string | null = world.player.placeId, n = 0; id && n < 12; id = world.places[id]?.parentId ?? null, n++) if (id === placeId) return true;
+    return false;
   }
 
   /** Switch an optional module on (with its initial state) or off for this chat. */
