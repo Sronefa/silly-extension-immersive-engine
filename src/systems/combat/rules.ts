@@ -144,10 +144,6 @@ export function strikeSeconds(cb: Combatant, power: Power = 'normal'): number {
   return w.seconds * stanceOf(cb).seconds * p * (10 / Math.max(3, attr(cb, 'agility'))) ** 0.3 * (1 + armorKg(cb) / 90);
 }
 
-function spend(cb: Combatant, stamina: number): void {
-  const endurance = Math.max(3, cb.attributes.endurance ?? 10);
-  cb.stamina = Math.max(0, cb.stamina - stamina * (10 / endurance) ** 0.5);
-}
 
 // ---------------------------------------------------------------------------------------------- defense
 

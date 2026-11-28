@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Patch, World } from '../../src/core';
 import { applyPatches, createWorld, Timeline } from '../../src/core';
 import type { ActionSpec, FighterSpec } from '../../src/systems/combat';
-import { attackOdds, combatantView, nextActor, preview, runFight, toneDown } from '../../src/systems/combat';
+import { attackOdds, combatantView, nextActor, preview, rawDamage, runFight, throughArmor, toneDown, WEAPONS } from '../../src/systems/combat';
+import { stableRoll } from '../../src/core/rng';
 import { makeItem } from '../../src/systems/inventory';
 import { createTracker } from '../../src/systems/tracker';
 
@@ -64,11 +65,23 @@ describe('combat rules', () => {
     expect(mailed.aWins).toBeGreaterThan(bare.aWins + 0.15);
   });
 
-  it('a war hammer does better against plate than a sword does', () => {
+  it('a war hammer hurts through plate far more than a sword does', () => {
     const plate = [{ material: 'plate', parts: ['head', 'thorax', 'stomach', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] }];
-    const sword = duelRate(veteran('Vera', 'a', { x: 0 }), veteran('Knight', 'b', { x: 2, armor: plate }));
-    const hammer = duelRate(veteran('Vera', 'a', { x: 0, weapon: 'warhammer', skills: { axes: 4 } }), veteran('Knight', 'b', { x: 2, armor: plate }));
-    expect(hammer.aWins).toBeGreaterThan(sword.aWins);
+    const w = start(world(), [veteran('Vera', 'a', { weapon: 'sword' }), veteran('Hilde', 'a', { weapon: 'warhammer' }), veteran('Knight', 'b', { x: 2, armor: plate })], { player: null });
+    const c = w.mechanics.combat!;
+    const through = (who: string) => {
+      let sum = 0;
+      for (let i = 0; i < 200; i++) {
+        let n = 0;
+        const next = () => stableRoll('hammer', who, i, n++);
+        const raw = rawDamage(c.combatants[who]!, false, 'normal', 0.5);
+        const ap = WEAPONS.weapons[c.combatants[who]!.weapon.weapon]!.props.includes('armor-piercing');
+        const { dmg } = throughArmor(c, structuredClone(c.combatants.knight!), 'thorax', raw, ap, next);
+        sum += dmg.cut + dmg.pierce + dmg.blunt * 0.9;
+      }
+      return sum / 200;
+    };
+    expect(through('hilde')).toBeGreaterThan(through('vera') * 1.4);
   });
 
   it('the player fights with what they hold and wear, and wounds land in the body', () => {
@@ -112,14 +125,28 @@ describe('combat rules', () => {
     if (w2.mechanics.combat!.combatants[other]!.nextAt < w2.mechanics.combat!.combatants[next.id]!.nextAt) expect(again.ok).toBe(false);
   });
 
-  it('broken morale ends in flight, surrender or begging, not a fight to the last man', () => {
-    let fled = 0;
+  it('broken nerve ends in flight, surrender or begging, not a fight to the last man', () => {
+    let broke = 0;
     for (let i = 0; i < 30; i++) {
-      const w = start(world((x) => (x.clock.seconds += i * 131)), [veteran('Vera', 'a'), veteran('Bors', 'a', { x: 1 }), thug('Tom', 'b', { x: 3, courage: 0.1 })], { player: null });
-      const r = runFight(w, tracker.patches);
-      if (/Tom (fled|surrendered|begging)/.test(r.world.mechanics.outcomes.at(-1)!.text)) fled++;
+      const w = start(world((x) => (x.clock.seconds += i * 131)), [veteran('Vera', 'a'), veteran('Bors', 'a', { x: 1 }), thug('Tom', 'b', { x: 4, courage: 0.1 })], { player: null });
+      const r = runFight(w, tracker.patches, { end: false });
+      if (r.world.mechanics.combat!.log.some((l) => /Tom runs|Tom: (fled|surrendered|begging)/.test(l.text))) broke++;
     }
-    expect(fled).toBeGreaterThan(5);
+    expect(broke).toBeGreaterThan(10);
+  });
+
+  it('a demand to yield can make a shaken foe surrender', () => {
+    let yielded = 0;
+    for (let i = 0; i < 20; i++) {
+      let w = world((x) => {
+        x.clock.seconds += i * 71;
+        x.body.attributes.presence = { potential: 16, trained: 15 };
+      });
+      w = start(w, [veteran('Bors', 'player', { x: 1 }), thug('Tom', 'b', { x: 6, courage: 0.15 })]);
+      const r = runFight(w, tracker.patches, { choose: () => ({ kind: 'demand', target: 'tom' }), maxActions: 6, end: false });
+      if (r.world.mechanics.combat!.combatants.tom!.status === 'surrendered') yielded++;
+    }
+    expect(yielded).toBeGreaterThan(3);
   });
 
   it('bows need a strong arm, shots cost ammo and some arrows are picked up again', () => {

@@ -68,6 +68,12 @@ export const SettingsSchema = z.object({
       offer: z.boolean().default(true),
     })
     .prefault({}),
+  mechanics: z
+    .object({
+      /** Before each reply, tag the player's message and let the rules resolve checks, mini games and talks. */
+      decider: z.boolean().default(true),
+    })
+    .prefault({}),
   chatView: z
     .object({
       /** Show replies as narrator prose and speaker bubbles with portraits. */

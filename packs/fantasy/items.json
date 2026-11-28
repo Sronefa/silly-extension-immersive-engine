@@ -85,7 +85,7 @@
     "tinderbox": { "name": "tinderbox", "aliases": ["flint and steel", "flint", "tinder", "matches"], "kind": "tool", "weightKg": 0.2, "size": [1, 1], "tags": ["fire"] },
     "lantern": { "name": "lantern", "aliases": ["lamp", "oil lamp"], "kind": "tool", "weightKg": 1, "size": [2, 2], "tags": ["light", "fire"] },
     "rope": { "name": "coil of rope", "aliases": ["rope", "cord", "twine"], "kind": "tool", "weightKg": 1.5, "size": [2, 2], "tags": ["rope"] },
-    "lockpicks": { "name": "lockpicks", "aliases": ["lock picks", "picks", "thieves' tools"], "kind": "tool", "weightKg": 0.05, "size": [1, 1], "tags": ["lockpick"] },
+    "lockpicks": { "name": "lockpicks", "aliases": ["lock picks", "picks", "thieves' tools"], "kind": "tool", "weightKg": 0.05, "size": [1, 1], "tags": ["lockpick"], "uses": 5 },
     "key": { "name": "key", "aliases": ["iron key", "brass key", "small key"], "kind": "misc", "weightKg": 0.03, "size": [1, 1], "tags": ["key"] },
     "coins": { "name": "coins", "aliases": ["coin", "silver", "gold", "copper", "money"], "kind": "valuable", "weightKg": 0.008, "size": [1, 1], "tags": ["money"], "stack": true },
     "book": { "name": "book", "aliases": ["tome", "journal", "diary", "notebook"], "kind": "misc", "weightKg": 1, "size": [2, 3], "tags": ["paper"] },

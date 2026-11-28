@@ -656,3 +656,39 @@
 .iee-thumb img,
 .iee-thumb__empty { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; background: color-mix(in srgb, var(--iee-fg) 8%, transparent); }
 .iee-thumb figcaption { display: flex; justify-content: space-between; font-size: 0.78em; color: var(--iee-muted); }
+
+/* ---------- Talk strip (social engine) ---------- */
+
+.iee-talk {
+  pointer-events: auto;
+  width: min(var(--sheldWidth, 50vw), 100vw);
+  max-width: 100vw;
+  box-sizing: border-box;
+  margin-top: 4px;
+  background: var(--iee-bg);
+  backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+  -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+  border: 1px solid var(--iee-border);
+  border-radius: var(--iee-radius);
+}
+.iee-talk > summary {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 6px 12px;
+  cursor: pointer;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+.iee-talk > summary::-webkit-details-marker { display: none; }
+.iee-talk__who { font-weight: 600; }
+.iee-talk__words { color: var(--iee-muted); }
+.iee-talk__price { margin-left: auto; font-variant-numeric: tabular-nums; }
+.iee-talk__body { padding: 4px 12px 10px; border-top: 1px solid var(--iee-border); display: grid; gap: 8px; }
+.iee-talk__meters { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.iee-talk__meters li { display: grid; grid-template-columns: 6em 1fr; align-items: center; gap: 8px; }
+.iee-talk__meters meter { width: 100%; }
+.iee-talk__learned { margin: 0; padding-left: 1.2em; }
+.iee-talk__chips { display: flex; flex-wrap: wrap; gap: 6px; }

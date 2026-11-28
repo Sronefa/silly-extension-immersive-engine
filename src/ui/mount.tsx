@@ -4,6 +4,7 @@ import type { EngineApp } from '../app';
 import { CreatorSheet } from './creator/CreatorSheet';
 import { loadCreator } from './creator/store';
 import { Drawer } from './Drawer';
+import { TalkStrip } from './talk/TalkStrip';
 import { Hud } from './Hud';
 import { EditPanel } from './sheets/EditPanel';
 import { FixPanel } from './sheets/FixPanel';
@@ -50,6 +51,7 @@ function Root({ app }: { app: EngineApp }) {
   return (
     <>
       <Hud app={app} />
+      <TalkStrip app={app} />
       {app.status.value !== 'no-chat' && <Drawer />}
       <Sheets app={app} />
       {app.status.value === 'ready' && <PeopleCard app={app} />}

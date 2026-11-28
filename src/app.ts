@@ -4,6 +4,7 @@ import { extractionJob, fixJob } from './ai/extraction';
 import { AiGateway } from './ai/gateway';
 import { SPEAKER_FORMAT_PROMPT } from './ai/format';
 import { npcTickJob } from './ai/npcTick';
+import { deciderJob } from './ai/decider';
 import type { LoreMessage } from './agents/lorebook/agent';
 import { LoreService } from './agents/lorebook/agent';
 import type { Patch, PatchLogEntry, PatchSource } from './core/patch';
@@ -23,6 +24,9 @@ import { deltaKey, emptySync, firstDivergence, hashText, isPending, isStory, par
 import type { TickResult } from './systems/people';
 import { planTick, tickPatches, TickResultSchema } from './systems/people';
 import { calendarFor } from './systems/time';
+import { mathRandom } from './core/rng';
+import type { Resolution } from './systems/mechanics/decision';
+import { resolveDecision } from './systems/mechanics/decision';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
 import { createTracker, stateInWords, turnPatches } from './systems/tracker';
 import type { Delta, Fix } from './systems/tracker/delta';
@@ -47,6 +51,7 @@ const LOG = '[Immersive Engine]';
 const STATE_PROMPT_KEY = 'state';
 const LORE_PROMPT_KEY = 'lore';
 const FORMAT_PROMPT_KEY = 'format';
+const OUTCOME_PROMPT_KEY = 'outcome';
 /** World ticks per reply at most (each covers up to a batch of important people). */
 const MAX_TICKS_PER_REPLY = 2;
 
@@ -95,6 +100,12 @@ export class EngineApp {
    * generates, so the tracker treats that text as pending until it changes or the generation ends.
    */
   private regenerating: { id: number; hash: string } | null = null;
+  /** The engine's outcome for the reply being written now, told to the narrator once (cleared when it ends). */
+  private outcomeText = '';
+  /** The last outcome the engine resolved, for the HUD and tests. */
+  readonly lastResolution = signal<Resolution | null>(null);
+  /** The approach chip the player tapped in the talk strip, a hint for the decider on the next line. */
+  readonly approachHint = signal<string | null>(null);
   private readonly unsubs: (() => void)[] = [];
   private readonly saveDelay: number;
   private readonly interceptorWait: number;
@@ -134,7 +145,7 @@ export class EngineApp {
         if (last && isStory(last)) this.regenerating = { id: last.id, hash: hashText(last.text) };
       }
       // Catch up first (a swipe or a reply the events missed), so the reply is written from the right state.
-      const caughtUp = this.reconcile();
+      const caughtUp = this.reconcile().then(() => (type === 'continue' || type === 'impersonate' ? undefined : this.decide()));
       await Promise.race([caughtUp, new Promise((r) => setTimeout(r, this.interceptorWait))]);
       this.updatePrompt();
     });
@@ -145,6 +156,10 @@ export class EngineApp {
     // A swipe that ended without a new text (stopped or failed) leaves the old reply in place: read it again.
     this.unsubs.push(
       this.host.on('generation-ended', () => {
+        if (this.outcomeText) {
+          this.outcomeText = '';
+          this.updatePrompt();
+        }
         if (!this.regenerating) return;
         this.regenerating = null;
         void this.reconcile();
@@ -345,6 +360,7 @@ export class EngineApp {
       this.timeline = null;
       this.timelineChat = null;
       this.sync = emptySync();
+      this.outcomeText = '';
       batch(() => {
         this.chatId.value = chatId;
         this.world.value = null;
@@ -471,6 +487,7 @@ export class EngineApp {
         if (this.host.getChatId() !== chatId || this.timeline !== timeline) return; // chat switched meanwhile
         this.sync.deltas[key] = delta;
       }
+      this.applyResolution(timeline, chat, id);
       if (delta) this.applyDelta(timeline, delta, id);
       for (const fix of this.sync.fixes[id] ?? []) {
         try {
@@ -538,6 +555,88 @@ export class EngineApp {
       }
     }
     return false;
+  }
+
+  /** The player message a reply answers: the nearest user message before it, if no other reply sits between. */
+  private playerMessageBefore(chat: readonly ChatMessage[], replyId: number): ChatMessage | null {
+    for (let i = replyId - 1; i >= 0; i--) {
+      const m = chat[i]!;
+      if (m.isSystem) continue;
+      return m.isUser ? m : null;
+    }
+    return null;
+  }
+
+  private resolutionKey(m: ChatMessage): string {
+    return `${m.id}:${hashText(m.text)}`;
+  }
+
+  /**
+   * Step 1 and 2 of a turn: tag the player's message and let the rules resolve it, before the narrator writes.
+   * Cached per message text, so a swipe of the reply is written from the same outcome.
+   */
+  private decide(): Promise<void> {
+    return this.enqueue(async () => {
+      this.outcomeText = '';
+      const timeline = this.timeline;
+      const chatId = this.timelineChat;
+      const s = this.settings.value;
+      if (!timeline || !chatId || !s.enabled || !s.mechanics.decider) return;
+      const chat = this.chatView();
+      const last = chat[chat.length - 1];
+      if (!last) return;
+      // A new reply answers the last message; a swipe re-writes the last reply.
+      const player = last.isUser ? last : isStory(last) ? this.playerMessageBefore(chat, last.id) : null;
+      if (!player || player.id < (timeline.world.tracker.trackingFrom ?? 0) || !player.text.trim()) return;
+      const key = this.resolutionKey(player);
+      let res = this.sync.resolutions[key];
+      if (res === undefined) {
+        this.activity.value = 'Weighing the attempt';
+        try {
+          const before = chat.slice(0, player.id).reverse().find((m) => isStory(m))?.text ?? '';
+          const decision = await this.gateway.run(deciderJob({ world: timeline.world, playerName: this.playerName(), message: player.text, before, approach: this.approachHint.value }));
+          if (this.host.getChatId() !== chatId || this.timeline !== timeline) return;
+          res = resolveDecision(timeline.world, decision, mathRandom);
+        } catch (error) {
+          console.warn(LOG, 'Decider failed', error instanceof Error ? error.message : error);
+          res = null;
+        } finally {
+          this.activity.value = null;
+        }
+        this.sync.resolutions[key] = res;
+        this.approachHint.value = null;
+        if (res) this.note(`#${player.id}: ${res.text}`);
+        this.scheduleSave();
+        // A swipe was already caught up without it: replay the reply with the outcome in place.
+        if (res && !last.isUser) {
+          delete this.sync.applied[last.id];
+          await this.syncNow(chatId);
+        }
+      }
+      this.outcomeText = res?.text ?? '';
+      this.lastResolution.value = res ? (res as Resolution) : null;
+    });
+  }
+
+  /** The engine's outcome for the player message before this reply lands with the reply. */
+  private applyResolution(timeline: Timeline, chat: readonly ChatMessage[], replyId: number): void {
+    const player = this.playerMessageBefore(chat, replyId);
+    if (!player) return;
+    const res = this.sync.resolutions[this.resolutionKey(player)];
+    if (!res || res.patches.length === 0) return;
+    const patches = res.patches as Patch[];
+    try {
+      timeline.dispatch(patches, { source: 'engine', messageId: replyId });
+    } catch (error) {
+      this.note(`#${replyId}: outcome refused: ${(error as Error).message}`);
+      for (const p of patches) {
+        try {
+          timeline.dispatch([p], { source: 'engine', messageId: replyId });
+        } catch {
+          // skip the one that no longer fits
+        }
+      }
+    }
   }
 
   /** The chat as the tracker should read it: a reply being re-generated for a swipe counts as pending. */
@@ -657,6 +756,8 @@ export class EngineApp {
     this.host.setExtensionPrompt(LORE_PROMPT_KEY, this.lorePromptText(), { position: 'in-prompt', role: 'system' });
     const format = this.timeline && s.enabled && s.chatView.enabled && s.chatView.tags ? SPEAKER_FORMAT_PROMPT : '';
     this.host.setExtensionPrompt(FORMAT_PROMPT_KEY, format, { position: 'in-chat', depth: 0, role: 'system' });
+    const outcome = this.timeline && s.enabled && s.mechanics.decider ? this.outcomeText : '';
+    this.host.setExtensionPrompt(OUTCOME_PROMPT_KEY, outcome, { position: 'in-chat', depth: 0, role: 'system' });
   }
 
   private scheduleSave(): void {

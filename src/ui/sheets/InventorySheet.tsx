@@ -22,6 +22,8 @@ import {
   storeAnywhere,
   takeOffAction,
   totalWeight,
+  upkeepOptions,
+  gearWords,
   wearAction,
   worn,
   wornOn,
@@ -381,7 +383,8 @@ function ItemPanel({ world, item, onClose, onMove, run }: { world: World; item: 
   const isWorn = item.loc.at === 'worn';
   const inHand = item.loc.at === 'hand';
   const here = isHere(world, item) && item.loc.at === 'place';
-  const state = [item.state.wet > 40 && 'wet', item.state.bloody && 'bloodied', item.state.torn && 'torn', item.state.broken && 'broken'].filter(Boolean);
+  const state = [item.state.wet > 40 && 'wet', item.state.bloody && 'bloodied', item.state.torn && 'torn', item.state.broken && 'broken', ...(item.gear ? gearWords(item.gear) : [])].filter(Boolean);
+  const upkeep = upkeepOptions(world, item);
   return (
     <div class="iee-itempanel" role="dialog" aria-label={item.name} data-testid="iee-item-panel">
       <header>
@@ -427,6 +430,11 @@ function ItemPanel({ world, item, onClose, onMove, run }: { world: World; item: 
             {item.kind === 'drink' ? 'Drink' : 'Eat'}
           </button>
         )}
+        {upkeep.map((u) => (
+          <button type="button" class="iee-btn" key={u.id} onClick={() => run(u.result)} title={u.result.ok ? undefined : u.result.reason} data-testid={`iee-act-${u.id}`}>
+            {u.label}
+          </button>
+        ))}
         {!isWorn && (
           <button type="button" class="iee-btn" onClick={onMove} data-testid="iee-act-move">
             Move

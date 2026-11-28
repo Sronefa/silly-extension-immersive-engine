@@ -21,11 +21,16 @@ export const SyncDataSchema = z.object({
   fixes: z.record(z.string(), z.array(z.object({ source: z.enum(['user', 'ai-fix']), patches: z.array(PatchSchema) }))).default({}),
   /** "<deltaKey>#<n>" -> what the batched world tick after that reply answered (null = failed or skipped). */
   ticks: z.record(z.string(), z.unknown()).default({}),
+  /**
+   * "<player messageId>:<text hash>" -> what the engine resolved for that player message (null = nothing to resolve).
+   * Cached so every swipe of the reply is written from the same outcome.
+   */
+  resolutions: z.record(z.string(), z.object({ kind: z.string(), text: z.string(), patches: z.array(PatchSchema) }).nullable()).default({}),
 });
 export type SyncData = z.infer<typeof SyncDataSchema>;
 
 export function emptySync(): SyncData {
-  return { deltas: {}, applied: {}, fixes: {}, ticks: {} };
+  return { deltas: {}, applied: {}, fixes: {}, ticks: {}, resolutions: {} };
 }
 
 export function parseSync(raw: unknown): SyncData {
@@ -87,6 +92,7 @@ export function pruneSync(sync: SyncData, chatLength: number, maxDeltas = 600): 
   for (const key of Object.keys(sync.deltas)) if (Number(key.split(':')[0]) >= chatLength + 1) delete sync.deltas[key];
   for (const key of Object.keys(sync.fixes)) if (Number(key) >= chatLength) delete sync.fixes[key];
   for (const key of Object.keys(sync.ticks)) if (Number(key.split(':')[0]) >= chatLength + 1 || !(key.split('#')[0]! in sync.deltas)) delete sync.ticks[key];
+  for (const key of Object.keys(sync.resolutions)) if (Number(key.split(':')[0]) >= chatLength) delete sync.resolutions[key];
   const keys = Object.keys(sync.deltas);
   if (keys.length > maxDeltas) {
     keys.sort((a, b) => Number(a.split(':')[0]) - Number(b.split(':')[0]));
