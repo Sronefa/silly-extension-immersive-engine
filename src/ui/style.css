@@ -431,6 +431,113 @@
   .iee-hud { width: 100vw; border-radius: 0 0 8px 8px; border-left: none; border-right: none; }
 }
 
+/* ---------- Isometric game view (track G) ----------
+   Lives in its own root on <body>, above SillyTavern. On phones <html> can carry a transform, so the
+   overlay sets an explicit box instead of relying on inset alone. */
+
+#iee-game-root .iee-game {
+  --g-fg: #f3e9d6;
+  --g-glass: rgba(18, 13, 20, 0.62);
+  --g-line: rgba(255, 236, 200, 0.18);
+  --g-accent: #e8a95a;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 10000;
+  overflow: hidden;
+  background: #120e16;
+  color: var(--g-fg);
+  font-family: var(--mainFontFamily, system-ui, sans-serif);
+  font-size: 15px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#iee-game-root .iee-game button { font: inherit; color: inherit; }
+.iee-game__view { position: absolute; inset: 0; }
+.iee-game__canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.iee-game__center {
+  position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px;
+  color: var(--g-fg); opacity: 0.85; pointer-events: none;
+}
+.iee-game__top {
+  position: absolute; left: 0; right: 0; top: 0;
+  display: flex; align-items: center; gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 8px;
+  pointer-events: none;
+}
+.iee-game__top > * { pointer-events: auto; }
+.iee-game__place {
+  flex: 1; min-width: 0; text-align: center; font-size: 0.85em; letter-spacing: 0.03em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 3px #000; opacity: 0.85; pointer-events: none;
+}
+.iee-game__btn {
+  min-width: 40px; height: 40px; padding: 0 10px; border-radius: 12px;
+  background: var(--g-glass); border: 1px solid var(--g-line);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  cursor: pointer; font-size: 1.05em; line-height: 1;
+}
+.iee-game__btn.is-on { border-color: var(--g-accent); color: var(--g-accent); }
+.iee-game__btn--wide { width: 100%; margin-top: 10px; }
+.iee-game__fps {
+  position: absolute; top: calc(env(safe-area-inset-top, 0px) + 54px); left: 50%; transform: translateX(-50%);
+  padding: 2px 10px; border-radius: 10px; background: var(--g-glass); font: 12px/1.6 ui-monospace, monospace;
+  pointer-events: none;
+}
+.iee-game__paused {
+  position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+  padding: 6px 18px; border-radius: 20px; background: var(--g-glass); border: 1px solid var(--g-line);
+  letter-spacing: 0.2em; text-transform: uppercase; font-size: 0.8em; pointer-events: none;
+}
+.iee-game__toast {
+  position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 12px;
+  background: var(--g-glass); border: 1px solid var(--g-line); font-size: 0.85em; text-align: center; pointer-events: none;
+}
+.iee-game__stick {
+  position: absolute; left: calc(env(safe-area-inset-left, 0px) + 22px); bottom: calc(env(safe-area-inset-bottom, 0px) + 26px);
+  width: 120px; height: 120px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 240, 210, 0.08), rgba(255, 240, 210, 0.16));
+  border: 1px solid var(--g-line); touch-action: none;
+}
+.iee-game__knob {
+  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 244, 222, 0.75), rgba(232, 169, 90, 0.55));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); pointer-events: none;
+}
+.iee-game__scrim { position: absolute; inset: 0; }
+.iee-game__drawer {
+  position: absolute; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 56px);
+  display: grid; grid-template-columns: repeat(2, 84px); gap: 8px;
+}
+.iee-game__tile {
+  width: 84px; height: 84px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: var(--g-glass); border: 1px solid var(--g-line); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  cursor: pointer; font-size: 0.85em; text-align: center; padding: 4px;
+}
+.iee-game__tile small { opacity: 0.7; font-size: 0.85em; }
+.iee-game__panel {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 120px); overflow: auto;
+  padding: 12px 14px; border-radius: 16px; background: rgba(18, 13, 20, 0.92); border: 1px solid var(--g-line);
+}
+.iee-game__panel header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.iee-game__panel ul { list-style: none; margin: 0; padding: 0; }
+.iee-game__panel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--g-line); }
+.iee-game__hint { font-size: 0.8em; opacity: 0.75; margin: 0 0 6px; }
+.iee-game__key {
+  min-width: 92px; padding: 5px 8px; border-radius: 8px; background: rgba(255, 240, 210, 0.08);
+  border: 1px solid var(--g-line); cursor: pointer; font: 12px ui-monospace, monospace;
+}
+.iee-game__key.is-waiting { border-color: var(--g-accent); color: var(--g-accent); }
+@media (prefers-reduced-motion: reduce) {
+  .iee-game__knob { transition: none; }
+}
 /* ---------- People sheet and People card ---------- */
 
 .iee-people { list-style: none; margin: 0; padding: 0; }
