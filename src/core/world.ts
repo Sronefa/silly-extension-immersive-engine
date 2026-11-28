@@ -7,13 +7,16 @@ import { defaultPeople, PeopleStateSchema } from '../systems/people/schema';
 import { defaultLight, LightStateSchema } from '../systems/light/schema';
 import { defaultGeo, defaultTravel, GeoSchema, TravelSchema } from '../systems/travel/schema';
 import { defaultWeather, WeatherStateSchema } from '../systems/weather/schema';
+import { defaultEconomy, EconomySchema } from '../systems/economy/schema';
+import { defaultFactions, defaultNews, FactionsSchema, NewsSchema } from '../systems/factions/schema';
+import { defaultLaw, LawSchema } from '../systems/law/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 7;
+export const WORLD_SCHEMA_VERSION = 8;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -144,6 +147,14 @@ export const WorldSchema = z.object({
   geo: GeoSchema,
   /** Journeys walked beat by beat (W2). */
   travel: TravelSchema,
+  /** Coins, prices, merchants, debts and property (W3). */
+  economy: EconomySchema,
+  /** Jurisdictions, crimes, notices, custody and the player's legal status (W3). */
+  law: LawSchema,
+  /** Factions, the player's standing with them (W3). */
+  factions: FactionsSchema,
+  /** What happens in the world, travelling at the speed of news (W3). */
+  news: NewsSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -170,5 +181,9 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     light: defaultLight(start),
     geo: defaultGeo(),
     travel: defaultTravel(),
+    economy: defaultEconomy(),
+    law: defaultLaw(start),
+    factions: defaultFactions(),
+    news: defaultNews(),
   };
 }

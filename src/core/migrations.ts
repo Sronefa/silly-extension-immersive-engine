@@ -6,6 +6,9 @@ import { defaultPeople } from '../systems/people/schema';
 import { defaultLight } from '../systems/light/schema';
 import { defaultGeo, defaultTravel } from '../systems/travel/schema';
 import { defaultWeather } from '../systems/weather/schema';
+import { defaultEconomy } from '../systems/economy/schema';
+import { defaultFactions, defaultNews } from '../systems/factions/schema';
+import { defaultLaw } from '../systems/law/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -60,6 +63,12 @@ export const migrations: Record<number, Migration> = {
     const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
     const lat = Number((w.settings as { latitude?: unknown } | undefined)?.latitude ?? 48);
     return { ...w, schemaVersion: 7, weather: defaultWeather(climateForLatitude(lat)), light: defaultLight(clock.seconds), geo: defaultGeo(), travel: defaultTravel() };
+  },
+  // 7 -> 8 (W3 society): money, law, factions and news arrive. The coins already carried become the home money the
+  // next time the engine settles; the legal status is read from the created character once.
+  7: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 8, economy: defaultEconomy(), law: defaultLaw(clock.seconds), factions: defaultFactions(), news: defaultNews() };
   },
 };
 

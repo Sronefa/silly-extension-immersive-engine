@@ -6,6 +6,8 @@ import { loadCreator } from './creator/store';
 import { Drawer } from './Drawer';
 import { TalkStrip } from './talk/TalkStrip';
 import { MapSheet } from './travel/MapSheet';
+import { MarketStrip } from './market/MarketStrip';
+import { SocietySheet } from './sheets/SocietySheet';
 import { TravelStrip } from './travel/TravelStrip';
 import { startLightScreen } from './travel/screen';
 import { Hud } from './Hud';
@@ -47,6 +49,8 @@ function Sheets({ app }: { app: EngineApp }) {
       return <StudioSheet app={app} />;
     case 'map':
       return <MapSheet app={app} />;
+    case 'society':
+      return <SocietySheet app={app} />;
     default:
       return null;
   }
@@ -59,6 +63,7 @@ function Root({ app }: { app: EngineApp }) {
         <Hud app={app} />
         <TalkStrip app={app} />
         <TravelStrip app={app} />
+        <MarketStrip app={app} />
       </div>
       {app.status.value !== 'no-chat' && <Drawer />}
       <Sheets app={app} />

@@ -3,7 +3,20 @@
 A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
 
-> Status: **Phase 6 (weather, light and travel).** The sky is live: weather fronts of every climate move across
+> Status: **Phase 7 (society: money, law and factions).** Every realm mints its own coins by real metal weight:
+> home money counts at face, foreign or clipped coin is weighed less a cut, stalls refuse gold and send you to the
+> money changer, and a false coin may be bitten. Prices live per town (what the land makes is cheap, what it lacks is
+> dear, seasons, war and famine shocks), and you remember what you paid elsewhere. When a trader is in the scene, a
+> market strip under the HUD shows your purse, their wares (tap one for an appraisal in words, Buy or Haggle) and what
+> they would pay for your things (lowballs outside their trade, stolen goods only to a fence, cash limits). Loans
+> accrue interest and go late, to collectors and then to court, where a default can end in debt bondage. Property
+> earns, pays its staff and decays. Each realm has its own law code; crimes have witnesses (who may describe you
+> wrong), heat rises, wanted notices spread at the speed of news, trials and sentences follow (fines, flogging,
+> labor, slavery more often than death). Factions run at level of detail (near ones daily, far ones weekly; wars and
+> successions always), press gangs levy you in wartime, and their news reaches you only when it could have. The new
+> Money screen (drawer tile) has Money, Law, Factions and News tabs.
+>
+> Phase 6 (weather, light and travel): the sky is live: weather fronts of every climate move across
 > the map with the prevailing wind, rain soaks whoever has no cloak, roads turn to mud and passes fill with snow. You
 > read what is coming from the signs (better with skill, an almanac or a weather-wise local); the narrator is told the
 > truth. Light follows the sun, the real moon phase, clouds, windows, hearths and what you carry: torches burn down,

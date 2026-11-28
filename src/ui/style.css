@@ -746,3 +746,14 @@ body[data-iee-light='pitch'] #bg_custom { filter: brightness(0.05) saturate(0); 
 body[data-iee-light='pitch'] #chat { background-color: rgba(0, 0, 0, 0.85); }
 body[data-iee-light='blinding'] #bg1,
 body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0.85); }
+
+/* W3: the market strip and the money sheet */
+.iee-market__purse, .iee-market__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.iee-market__purse li, .iee-market__list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0; border-bottom: 1px solid var(--iee-border); }
+.iee-market__purse li > .iee-muted, .iee-market__list li > .iee-muted { margin-left: auto; font-size: 0.9em; }
+.iee-market__ware { all: unset; box-sizing: border-box; display: flex; width: 100%; gap: 8px; cursor: pointer; min-height: 32px; align-items: center; }
+.iee-market__ware > .iee-muted { margin-left: auto; }
+.iee-market__ware.is-on { font-weight: 600; }
+.iee-market__ware:focus-visible { outline: 2px solid var(--iee-accent, currentColor); }
+.iee-market__card { margin-top: 8px; }
+.iee-market__memory { margin: 4px 0; padding-left: 1.1em; color: var(--iee-muted); font-size: 0.9em; }
