@@ -77,6 +77,18 @@ export function Hud({ app }: { app: EngineApp }) {
                   <dd>{[view.season, view.moon].filter(Boolean).join(', ')}</dd>
                 </>
               )}
+              {view.weather && (
+                <>
+                  <dt>Weather</dt>
+                  <dd data-testid="iee-hud-weather">{view.weather}</dd>
+                </>
+              )}
+              {view.light && (
+                <>
+                  <dt>Light</dt>
+                  <dd data-testid="iee-hud-light">{view.light}</dd>
+                </>
+              )}
               {view.festival && (
                 <>
                   <dt>Today</dt>

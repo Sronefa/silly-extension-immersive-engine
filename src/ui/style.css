@@ -698,3 +698,51 @@
   .iee-top { width: 100vw; }
   .iee-talk { border-radius: 8px; }
 }
+
+/* ---------- Travel strip and map (W2) ---------- */
+
+.iee-top > .iee-travel { width: 100%; }
+.iee-travel__bar { flex: 1 1 80px; min-width: 60px; height: 6px; align-self: center; border-radius: 3px; background: color-mix(in srgb, var(--iee-fg) 15%, transparent); overflow: hidden; }
+.iee-travel__bar > span { display: block; height: 100%; background: var(--iee-accent); }
+.iee-travel.is-stopped > summary .iee-talk__words { color: var(--iee-warn); }
+.iee-travel__stop p { margin: 0 0 6px; }
+.iee-travel__options > summary { cursor: pointer; color: var(--iee-muted); }
+.iee-travel__options { display: grid; gap: 8px; }
+
+.iee-map { position: relative; }
+.iee-map svg { display: block; width: 100%; aspect-ratio: 1; max-height: 62vh; border-radius: var(--iee-radius); background: #2b2a24; touch-action: manipulation; }
+.iee-map__land { fill: #6f6650; }
+.iee-map__fog { fill: #1d1c19; opacity: 0.88; }
+.iee-map__route line { stroke: #e8dcb8; fill: none; }
+.iee-map__route--road line { stroke: #f4e7c1; }
+.iee-map__route--wild line { stroke: #b9ab86; }
+.iee-map__route--river line, .iee-map__route--sea line { stroke: #8fb6d8; }
+.iee-map__route.is-way line { stroke: var(--iee-accent); }
+.iee-map__route text { fill: #f4e7c1; }
+.iee-map__site { cursor: pointer; }
+.iee-map__site circle { fill: #f4e7c1; }
+.iee-map__site--told circle:not(.iee-map__doubt) { fill: #c9b98f; }
+.iee-map__site.is-goal circle:not(.iee-map__doubt) { fill: var(--iee-accent); }
+.iee-map__site text { fill: #fff8e1; paint-order: stroke; stroke: #1d1c19; stroke-width: 0.25; }
+.iee-map__doubt { fill: none; stroke: #f4e7c1; opacity: 0.7; }
+.iee-map__doubt--me { stroke: #9fd3ff; }
+.iee-map__me { fill: #9fd3ff; stroke: #0b2a40; stroke-width: 0.2; }
+.iee-map__cloud { fill: #cfd6de; pointer-events: none; }
+.iee-map__cloud.is-storm { fill: #6c7380; }
+.iee-map__north { fill: #fff8e1; }
+.iee-map__zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 4px; }
+.iee-map__scale { margin: 4px 0 0; text-align: right; font-size: 0.85em; }
+
+/* ---------- The screen follows the light (outside #iee-root: SillyTavern's background) ---------- */
+
+body[data-iee-light] #bg1,
+body[data-iee-light] #bg_custom { transition: filter 1.2s ease; }
+body[data-iee-light='dim'] #bg1,
+body[data-iee-light='dim'] #bg_custom { filter: brightness(0.6) saturate(0.8); }
+body[data-iee-light='dark'] #bg1,
+body[data-iee-light='dark'] #bg_custom { filter: brightness(0.25) saturate(0.4) hue-rotate(10deg); }
+body[data-iee-light='pitch'] #bg1,
+body[data-iee-light='pitch'] #bg_custom { filter: brightness(0.05) saturate(0); }
+body[data-iee-light='pitch'] #chat { background-color: rgba(0, 0, 0, 0.85); }
+body[data-iee-light='blinding'] #bg1,
+body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0.85); }

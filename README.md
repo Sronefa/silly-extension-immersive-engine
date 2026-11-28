@@ -3,7 +3,19 @@
 A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
 
-> Status: **Phase 4 (character creator and image studio).** A new story starts from the creator: thirteen
+> Status: **Phase 6 (weather, light and travel).** The sky is live: weather fronts of every climate move across
+> the map with the prevailing wind, rain soaks whoever has no cloak, roads turn to mud and passes fill with snow. You
+> read what is coming from the signs (better with skill, an almanac or a weather-wise local); the narrator is told the
+> truth. Light follows the sun, the real moon phase, clouds, windows, hearths and what you carry: torches burn down,
+> lamps need oil, rain puts flames out, night vision depends on your race, eyes take minutes to adjust, and the
+> screen really goes dark. Places you hear of land on a fogged world map where you were told they are, wrong or not.
+> *Set off* for one and every turn on the road is one beat the engine walks first (5 minutes in a talking group, up
+> to 2 hours): pace, weather, dark, crossings, gates and fatigue decide how far you get, you can lose the way without
+> knowing it, and the travel strip under the HUD shows where to, how far in words, stops and options.
+>
+> Phase 5 (rules): checks, haggling and talk, and combat are resolved by the engine before the narrator writes.
+>
+> Phase 4 (character creator and image studio). A new story starts from the creator: thirteen
 > body-first steps (mode, origin, body, look, background, start, attributes, skills, magic, mind, esoteric, gear,
 > review) with a Balanced point budget or Sandbox, 34 looks over 24 races, 40 starts in four kinds (normal,
 > captivity, danger, cursed) each tuned with knobs that give points back, and an "AI suggests" button on every step.
@@ -48,6 +60,9 @@ and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The en
   - *New character*: the creator (also offered on the HUD of a fresh chat). Drafts are kept while you work;
     *Save character* keeps a template to start other stories with.
   - *Pictures*: the image studio and album. Set when it paints: by itself, when you ask (red dots on faces), never.
+  - *Map*: what you know of the world, fogged where you have not been, with doubt circles around hearsay; tap a
+    place to set off. The sky card gives the weather, the light, the signs and your own forecast; light or put out
+    lamps and torches there.
   - *Calendar*: today, the moon phase (real lunar cycle), the season, the month and coming festivals.
   - *Fields*: show, hide or switch off each tracked field. Hidden fields still reach the narrator.
   - *Backstage*: the patch log, every hidden AI call with its token estimate, and the exact state text the narrator gets.
@@ -90,6 +105,7 @@ from SillyTavern, the DOM or the other layers.
 | `src/ai/` | AI services | `AiGateway`: one job queue, connection profile routing, per-turn token budget, JSON schema calls, tag-mode fallback |
 | `src/core/` | Engine core | `World` schema (zod), typed patches through one `applyPatches()`, `Timeline` (checkpoints + patch log, exact rewinds), `Scheduler` (master clock ticks at scene/local/region/world level of detail), `WorldStore` (header in chat metadata, bulk in IndexedDB), schema migrations, seeded random |
 | `src/systems/` | Engine core | `time/` (calendar, sun, moon, seasons, duration clamps), `tracker/` (module contract, fields, visibility, word scales, diegetic views, extraction deltas), `world/` (player, places, scene, NPC roster) |
+| `src/systems/weather/`, `light/`, `travel/` | Engine core | fronts and climates, ground, forecasts and costly weather magic; light levels, fuel and eyes; sites, routes, knowledge, journeys walked in beats, getting lost |
 | `src/systems/people/` | Engine core | minds (episodes, beliefs, routines, off-screen life), bonds, rumors and reputation, pledges, perception gating, nightly reflection, recall scoring, world tick planning |
 | `src/agents/lorebook/` | Agents | lorebook agent: entry format and section gating, per-chat books, keyring activation, tool loop (read, search, create, update, merge, event); never touches the DOM |
 | `src/systems/creator/` | Engine core | creator packs, the draft schema, look words and image prompts, the point budget, and building a world from a draft |

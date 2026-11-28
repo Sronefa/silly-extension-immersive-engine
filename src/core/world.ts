@@ -4,13 +4,16 @@ import { CharacterSchema, defaultCharacter } from '../systems/creator/schema';
 import { ItemSchema } from '../systems/inventory/schema';
 import { defaultMechanics, MechanicsSchema } from '../systems/mechanics/schema';
 import { defaultPeople, PeopleStateSchema } from '../systems/people/schema';
+import { defaultLight, LightStateSchema } from '../systems/light/schema';
+import { defaultGeo, defaultTravel, GeoSchema, TravelSchema } from '../systems/travel/schema';
+import { defaultWeather, WeatherStateSchema } from '../systems/weather/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 6;
+export const WORLD_SCHEMA_VERSION = 7;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -133,6 +136,14 @@ export const WorldSchema = z.object({
   character: CharacterSchema,
   /** Action checks, mini games, the social engine and combat rules (W1). */
   mechanics: MechanicsSchema,
+  /** Weather (W2): the climate, weather magic and who reads the sky; the sky itself is computed. */
+  weather: WeatherStateSchema,
+  /** Lights that burn, how places are lit, the eyes' adaptation (W2). */
+  light: LightStateSchema,
+  /** The map: sites, roads, maps, where the player is and believes they are (W2). */
+  geo: GeoSchema,
+  /** Journeys walked beat by beat (W2). */
+  travel: TravelSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -155,5 +166,9 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     people: defaultPeople(start),
     character: defaultCharacter(),
     mechanics: defaultMechanics(),
+    weather: defaultWeather(),
+    light: defaultLight(start),
+    geo: defaultGeo(),
+    travel: defaultTravel(),
   };
 }

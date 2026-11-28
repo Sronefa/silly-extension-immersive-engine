@@ -21,6 +21,7 @@
     "herbalism": { "name": "Herbalism", "attr": "intellect", "aliases": ["herbs", "alchemy"] },
     "cooking": { "name": "Cooking", "attr": "wits", "aliases": ["cook", "baking"] },
     "survival": { "name": "Survival", "attr": "wits", "aliases": ["wilderness", "camping", "foraging", "firemaking"] },
+    "navigation": { "name": "Navigation", "attr": "wits", "aliases": ["orienteering", "pathfinding", "map reading", "wayfinding", "stars"] },
     "tracking": { "name": "Tracking", "attr": "perception", "aliases": ["track", "trail"] },
     "climbing": { "name": "Climbing", "attr": "strength", "aliases": ["climb"] },
     "swimming": { "name": "Swimming", "attr": "endurance", "aliases": ["swim"] },

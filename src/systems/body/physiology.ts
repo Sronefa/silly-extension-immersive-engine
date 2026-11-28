@@ -2,6 +2,7 @@ import { stableRoll } from '../../core/rng';
 import type { World } from '../../core/world';
 import { dayOfYear, fromSeconds } from '../time/calendar';
 import { insulation, restraints, worn } from '../inventory/rules';
+import { weatherAt } from '../weather/model';
 import type { Profile } from './profile';
 import { bloodVolumeMl, currentAttributes, isLimb, lethalReserve, lethalWater, pain, profile, totalBleeding } from './profile';
 import { DISEASES, WOUNDS } from './packs';
@@ -88,6 +89,9 @@ export interface Environment {
   airC: number;
   shelter: Body['exposure']['shelter'];
   wind: number;
+  /** Rain or snow falling on the player, 0..1 (0 under a roof). */
+  precip: number;
+  snow: boolean;
 }
 
 /** Where the body is: the story's reading for this place, else the season's air and the place's kind. */
@@ -97,12 +101,27 @@ export function environment(world: Readonly<World>, at: number): Environment {
   const fromStory = e.placeId === here;
   const kind = here ? world.places[here]?.kind : undefined;
   const shelter = fromStory ? e.shelter : kind ? (SHELTER_OF_KIND[kind] ?? 'open') : e.shelter;
-  let air = fromStory && e.ambientC !== null ? e.ambientC : seasonalAirC(at, world.settings.latitude);
+  // Live weather drives the air, the wind and the rain; the mild model is the plain seasonal curve.
+  const w = world.weather.mode === 'live' ? weatherAt(world, world.geo.pos.x, world.geo.pos.y, at) : null;
+  let air = fromStory && e.ambientC !== null ? e.ambientC : w ? w.tempC : seasonalAirC(at, world.settings.latitude);
   if (shelter === 'indoors') air = 0.55 * air + 0.45 * 16;
   if (shelter === 'shelter') air += 4;
   if (shelter === 'hearth') air = Math.max(air, 21);
-  const wind = shelter === 'open' ? (fromStory ? e.wind : 1) : 0;
-  return { airC: air, shelter, wind };
+  const wind = shelter === 'open' ? (fromStory && e.ambientC !== null ? e.wind : w ? w.wind : fromStory ? e.wind : 1) : 0;
+  const precip = shelter === 'open' && w ? w.precip : 0;
+  return { airC: air, shelter, wind, precip, snow: Boolean(w && (w.kind === 'snow' || w.kind === 'sleet')) };
+}
+
+/** How much of the rain a cloak, coat and hood keep off, 0..0.85. */
+export function rainCover(world: Readonly<World>): number {
+  let c = 0;
+  for (const i of worn(world)) {
+    const g = i.garment;
+    if (!g) continue;
+    if ((g.layer === 'over' || g.layer === 'outer') && (g.slots.includes('shoulders') || g.slots.includes('torso'))) c = Math.max(c, i.tags.includes('waterproof') ? 0.8 : 0.5);
+  }
+  if (worn(world).some((i) => i.garment?.slots.includes('head') && i.garment.layer !== 'under')) c += 0.1;
+  return Math.min(0.85, c);
 }
 
 /** Felt temperature at the skin, °C, from air, clothes, work, wind and wet. */
@@ -209,7 +228,13 @@ function step(world: World, t: number, dtS: number): void {
   const size = Math.min(4, Math.max(0.6, (70 / p.massKg) ** 0.25));
   const target = 37 + feverC(body);
   const comfortLow = asleep ? 16 : 14;
-  if (felt < comfortLow) n.coreC -= (comfortLow - felt) * 0.07 * size * h;
+  if (felt < comfortLow) {
+    // Shivering holds the core at a level set by how cold it is; only real cold drags it down to the deadly range.
+    const gap = comfortLow - felt;
+    const floor = target - (gap * gap) / 36;
+    if (n.coreC > floor) n.coreC = Math.max(floor, n.coreC - gap * 0.07 * size * h);
+    else if (n.fatigue < 95) n.coreC = Math.min(floor, n.coreC + 0.5 * h);
+  }
   else if (felt > 37) n.coreC += (felt - 37) * 0.1 * size * h;
   else n.coreC += Math.sign(target - n.coreC) * Math.min(Math.abs(target - n.coreC), 1.5 * h);
   if (felt >= comfortLow && n.coreC < target - 0.05 && target > 37) n.coreC = Math.min(target, n.coreC + 1.5 * h);
@@ -225,10 +250,16 @@ function step(world: World, t: number, dtS: number): void {
     n.chillH = 0;
   }
 
-  // Wet and dirt: clothes and skin dry by shelter and warmth.
-  const dry = { hearth: 50, indoors: 25, shelter: 14, open: 10 }[env.shelter] * (felt > 20 ? 1.5 : 1) * h;
-  n.wet = Math.max(0, n.wet - dry);
-  for (const i of worn(world)) i.state.wet = Math.max(0, i.state.wet - dry);
+  // Wet and dirt: rain soaks through what does not keep it off; clothes and skin dry by shelter and warmth.
+  if (env.precip > 0) {
+    const soak = env.precip * (env.snow ? (env.airC > 0 ? 25 : 8) : 70) * (1 - rainCover(world)) * h;
+    n.wet = Math.min(100, n.wet + soak);
+    for (const i of worn(world)) i.state.wet = Math.min(100, i.state.wet + soak * (i.garment?.layer === 'over' || i.garment?.layer === 'outer' ? 1.6 : 0.8));
+  } else {
+    const dry = { hearth: 50, indoors: 25, shelter: 14, open: 10 }[env.shelter] * (felt > 20 ? 1.5 : 1) * h;
+    n.wet = Math.max(0, n.wet - dry);
+    for (const i of worn(world)) i.state.wet = Math.max(0, i.state.wet - dry);
+  }
   n.dirt = Math.min(100, n.dirt + r.dirt * h);
 
   // Stress follows the scene and pain; rest and sleep ease it.

@@ -74,6 +74,18 @@ export const SettingsSchema = z.object({
       decider: z.boolean().default(true),
     })
     .prefault({}),
+  travel: z
+    .object({
+      /** On a journey, walk each beat before the narrator writes it (stops on dusk, rain, crossings...). */
+      engine: z.boolean().default(true),
+    })
+    .prefault({}),
+  light: z
+    .object({
+      /** Darken the chat background with the light where you are (really dark when pitch black). */
+      screen: z.boolean().default(true),
+    })
+    .prefault({}),
   chatView: z
     .object({
       /** Show replies as narrator prose and speaker bubbles with portraits. */

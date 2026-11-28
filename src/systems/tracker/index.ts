@@ -9,6 +9,9 @@ import { mechanicsModule } from '../mechanics';
 import { bladderModule } from '../modules/bladder';
 import { memoryModule } from '../people';
 import { timeModule } from '../time';
+import { lightModule } from '../light';
+import { travelModule } from '../travel';
+import { weatherModule } from '../weather';
 import { peopleModule, placeModule, playerModule, sceneModule } from '../world';
 import type { Delta, DeltaOptions, DeltaResult, Fix } from './delta';
 import { DeltaSchema, deltaToPatches, FixSchema } from './delta';
@@ -31,6 +34,9 @@ export function createTracker(): ModuleRegistry {
     .register(inventoryModule)
     .register(memoryModule)
     .register(mechanicsModule)
+    .register(weatherModule)
+    .register(lightModule)
+    .register(travelModule)
     .register(bladderModule);
 }
 
@@ -71,7 +77,12 @@ export function turnPatches(world: World, delta: Delta | Fix, registry: ModuleRe
   const modules = registry.active(world).filter((m) => m.delta);
   const notes: string[] = [];
   const before = options.fix ? [] : modules.flatMap((m) => m.delta!.before?.(world, raw, ctx) ?? []);
-  const base = deltaToPatches(world, delta, options);
+  let minutes: number | undefined;
+  if (!options.fix) for (const m of modules) {
+    const own = m.delta!.minutes?.(world, raw);
+    if (own !== null && own !== undefined) minutes = own;
+  }
+  const base = deltaToPatches(world, delta, minutes === undefined ? options : { ...options, minutes });
   notes.push(...base.notes);
   let preview = world;
   const step = (batch: Patch[]) => {

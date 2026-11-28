@@ -2,6 +2,9 @@ import type { Npc, Place, World } from '../../core/world';
 import type { CalendarPack } from '../time/calendar';
 import { formatClockTime, formatDate, fromSeconds, moonState, seasonState, timeOfDayWord, upcomingFestivals } from '../time/calendar';
 import type { ModuleRegistry, TrackerContext } from './framework';
+import { weatherAt } from '../weather/model';
+import { weatherWords } from '../weather/views';
+import { lightView } from '../light/model';
 
 /**
  * Diegetic views: what the player character could know. The HUD and sheets render only these;
@@ -74,6 +77,9 @@ export interface HudView {
   moon: string;
   festival: string | null;
   activity: string;
+  /** The weather in words (outdoors, or as seen from inside), and the light level. */
+  weather: string;
+  light: string;
 }
 
 /** Everything the HUD strip and its panel show. Built only from what the character could know. */
@@ -98,5 +104,7 @@ export function hudView(world: Readonly<World>, registry: ModuleRegistry, ctx: T
     moon: t.moon,
     festival: t.festival,
     activity: ctx.visibility('player.activity') === 'shown' ? world.player.activity : '',
+    weather: ctx.visibility('weather.now') === 'shown' ? capitalize(weatherWords(weatherAt(world, world.geo.pos.x, world.geo.pos.y, world.clock.seconds))) : '',
+    light: ctx.visibility('light.level') === 'shown' ? capitalize(lightView(world, ctx.calendar).level) : '',
   };
 }

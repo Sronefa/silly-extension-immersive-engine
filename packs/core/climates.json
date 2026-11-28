@@ -1,0 +1,17 @@
+{
+  "_about": "Climate normals for the weather engine. meanC: yearly mean air temperature at sea level; amplitude: half the swing between the warmest and the coldest month; dailyRange: half the day-night swing on a clear day; wet: how often fronts bring rain (0 dry .. 1 very wet); fronts: weather systems per day passing over; windDeg: where the prevailing wind blows FROM (270 = from the west); storms: summer thunderstorm tendency; fog: tendency to fog on calm mornings; wetSeason: month of the most rain (0 = no season); dryWinter: rain falls mostly in the wet season (monsoon, savanna).",
+  "climates": {
+    "temperate": { "name": "temperate", "meanC": 10, "amplitude": 8.5, "dailyRange": 5, "wet": 0.65, "fronts": 1.3, "windDeg": 260, "storms": 0.35, "fog": 0.35, "wetSeason": 0, "dryWinter": false },
+    "oceanic": { "name": "mild and rainy coast", "meanC": 11, "amplitude": 5.5, "dailyRange": 3.5, "wet": 0.75, "fronts": 1.5, "windDeg": 250, "storms": 0.2, "fog": 0.55, "wetSeason": 11, "dryWinter": false },
+    "continental": { "name": "continental", "meanC": 7, "amplitude": 14, "dailyRange": 6.5, "wet": 0.45, "fronts": 0.9, "windDeg": 280, "storms": 0.55, "fog": 0.25, "wetSeason": 7, "dryWinter": false },
+    "mediterranean": { "name": "warm with dry summers", "meanC": 16.5, "amplitude": 7.5, "dailyRange": 6, "wet": 0.4, "fronts": 0.8, "windDeg": 300, "storms": 0.3, "fog": 0.2, "wetSeason": 12, "dryWinter": false },
+    "subarctic": { "name": "subarctic forest", "meanC": -2, "amplitude": 16, "dailyRange": 5, "wet": 0.55, "fronts": 1.0, "windDeg": 270, "storms": 0.15, "fog": 0.3, "wetSeason": 0, "dryWinter": false },
+    "tundra": { "name": "tundra", "meanC": -9, "amplitude": 14, "dailyRange": 3, "wet": 0.35, "fronts": 1.0, "windDeg": 290, "storms": 0.05, "fog": 0.45, "wetSeason": 8, "dryWinter": false },
+    "desert": { "name": "hot desert", "meanC": 25, "amplitude": 8, "dailyRange": 9, "wet": 0.06, "fronts": 0.5, "windDeg": 30, "storms": 0.08, "fog": 0.02, "wetSeason": 1, "dryWinter": false },
+    "steppe": { "name": "dry steppe", "meanC": 9, "amplitude": 13, "dailyRange": 8, "wet": 0.25, "fronts": 0.8, "windDeg": 290, "storms": 0.45, "fog": 0.1, "wetSeason": 6, "dryWinter": false },
+    "savanna": { "name": "savanna", "meanC": 25, "amplitude": 2.5, "dailyRange": 6, "wet": 0.45, "fronts": 0.9, "windDeg": 90, "storms": 0.7, "fog": 0.1, "wetSeason": 7, "dryWinter": true },
+    "jungle": { "name": "rainforest", "meanC": 26.5, "amplitude": 1, "dailyRange": 4.5, "wet": 0.9, "fronts": 1.3, "windDeg": 90, "storms": 0.95, "fog": 0.5, "wetSeason": 0, "dryWinter": false },
+    "monsoon": { "name": "monsoon", "meanC": 25, "amplitude": 4, "dailyRange": 5, "wet": 0.7, "fronts": 1.1, "windDeg": 220, "storms": 0.8, "fog": 0.25, "wetSeason": 7, "dryWinter": true },
+    "highland": { "name": "highland", "meanC": 5, "amplitude": 8, "dailyRange": 7, "wet": 0.6, "fronts": 1.2, "windDeg": 270, "storms": 0.45, "fog": 0.55, "wetSeason": 0, "dryWinter": false }
+  }
+}

@@ -80,6 +80,11 @@ export interface ModuleDelta {
    * `after` is called with the world as it is after the base patches and earlier modules' `after` patches.
    */
   before?(world: Readonly<World>, delta: Record<string, unknown>, ctx: TrackerContext): Patch[];
+  /**
+   * The engine owns the exchange's minutes this turn (a travel beat already walked them): return the minutes the
+   * clock moves instead of the model's estimate, or null to keep it.
+   */
+  minutes?(world: Readonly<World>, delta: Record<string, unknown>): number | null;
   after?(world: Readonly<World>, delta: Record<string, unknown>, ctx: TrackerContext, notes: string[]): Patch[];
 }
 
@@ -100,6 +105,11 @@ export interface TrackerModule {
   /** Words in the story that make the module relevant this turn. */
   keywords?: string[];
   delta?: ModuleDelta;
+  /**
+   * Macro patches this module expands when time is expanded (a travel beat becomes the walk, the clock move and the
+   * journey's new state). The expansion runs against the world at that point, so a replay expands it the same way.
+   */
+  expand?: Record<string, (world: Readonly<World>, payload: unknown) => Patch[]>;
   /** Catch-up patches after time moved (the remainder after the last scheduled tick). */
   settle?(world: Readonly<World>): Patch[];
   fields?: FieldDef[];
@@ -128,6 +138,7 @@ export class ModuleRegistry {
   register(module: TrackerModule): this {
     if (this.modules.some((m) => m.id === module.id)) throw new Error(`Tracker module already registered: ${module.id}`);
     this.modules.push(module);
+    this.expanderMap = null;
     for (const s of module.scales ?? []) this.scaleMap.set(s.id, s);
     for (const p of module.patches ?? []) this.patches.register(p);
     for (const t of module.tickers ?? []) this.scheduler.register(t);
@@ -189,7 +200,16 @@ export class ModuleRegistry {
       cur = r.world;
       return true;
     };
-    for (const p of patches) {
+    const queue = [...patches];
+    let guard = 0;
+    while (queue.length > 0) {
+      const p = queue.shift()!;
+      const expander = this.expanders().get(p.type);
+      if (expander) {
+        if (++guard > 200) continue;
+        queue.unshift(...expander(cur, p.payload));
+        continue;
+      }
       if (p.type === 'clock.advance') {
         const seconds = Number((p.payload as { seconds?: unknown }).seconds) || 0;
         let r;
@@ -210,6 +230,17 @@ export class ModuleRegistry {
       }
     }
     return out;
+  }
+
+  private expanderMap: Map<string, (world: Readonly<World>, payload: unknown) => Patch[]> | null = null;
+
+  /** Macro patch expanders from every module. */
+  expanders(): Map<string, (world: Readonly<World>, payload: unknown) => Patch[]> {
+    if (!this.expanderMap) {
+      this.expanderMap = new Map();
+      for (const m of this.modules) for (const [type, fn] of Object.entries(m.expand ?? {})) this.expanderMap.set(type, fn);
+    }
+    return this.expanderMap;
   }
 
   context(calendar: CalendarPack, overrides: Record<string, Visibility>): TrackerContext {

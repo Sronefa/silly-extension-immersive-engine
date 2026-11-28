@@ -236,6 +236,15 @@ export class SillyTavernHost implements HostAdapter {
     if (isNew) await ctx.updateWorldInfoList?.();
   }
 
+  async sendAsPlayer(text: string): Promise<void> {
+    const area = document.querySelector<HTMLTextAreaElement>('#send_textarea');
+    const button = document.querySelector<HTMLElement>('#send_but');
+    if (!area || !button) throw new Error('No send box');
+    area.value = text;
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    button.click();
+  }
+
   messageElement(id: number): HTMLElement | null {
     return document.querySelector<HTMLElement>(`#chat .mes[mesid="${id}"]`);
   }

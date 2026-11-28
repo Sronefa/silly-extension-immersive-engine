@@ -3,6 +3,9 @@ import { defaultCharacter } from '../systems/creator/schema';
 import { freshGear, gearFamily } from '../systems/combat/packs';
 import { defaultMechanics } from '../systems/mechanics/schema';
 import { defaultPeople } from '../systems/people/schema';
+import { defaultLight } from '../systems/light/schema';
+import { defaultGeo, defaultTravel } from '../systems/travel/schema';
+import { defaultWeather } from '../systems/weather/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -51,7 +54,26 @@ export const migrations: Record<number, Migration> = {
     }
     return { ...w, schemaVersion: 6, items: next, mechanics: defaultMechanics() };
   },
+  // 6 -> 7 (W2 world clock): weather, light, the map and travel arrive. The place the player is in becomes the
+  // centre of the map once the engine next sees it; the climate follows the latitude.
+  6: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    const lat = Number((w.settings as { latitude?: unknown } | undefined)?.latitude ?? 48);
+    return { ...w, schemaVersion: 7, weather: defaultWeather(climateForLatitude(lat)), light: defaultLight(clock.seconds), geo: defaultGeo(), travel: defaultTravel() };
+  },
 };
+
+/** A plausible climate for a latitude when nothing else is known. */
+export function climateForLatitude(lat: number): string {
+  const a = Math.abs(lat);
+  if (a < 12) return 'jungle';
+  if (a < 22) return 'savanna';
+  if (a < 32) return 'desert';
+  if (a < 42) return 'mediterranean';
+  if (a < 56) return 'temperate';
+  if (a < 66) return 'subarctic';
+  return 'tundra';
+}
 
 export class MigrationError extends Error {
   override name = 'MigrationError';

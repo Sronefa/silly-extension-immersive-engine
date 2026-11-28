@@ -8,7 +8,7 @@ import { deciderJob } from './ai/decider';
 import type { LoreMessage } from './agents/lorebook/agent';
 import { LoreService } from './agents/lorebook/agent';
 import type { Patch, PatchLogEntry, PatchSource } from './core/patch';
-import { PatchError } from './core/patch';
+import { applyPatches, PatchError } from './core/patch';
 import type { LoadOutcome } from './core/persistence';
 import { WorldStore } from './core/persistence';
 import { Timeline } from './core/timeline';
@@ -27,6 +27,7 @@ import { calendarFor } from './systems/time';
 import { mathRandom } from './core/rng';
 import type { Resolution } from './systems/mechanics/decision';
 import { resolveDecision } from './systems/mechanics/decision';
+import { planTravelTurn, startJourney, turnBack } from './systems/travel';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
 import { createTracker, stateInWords, turnPatches } from './systems/tracker';
 import type { Delta, Fix } from './systems/tracker/delta';
@@ -295,6 +296,54 @@ export class EngineApp {
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
+  }
+
+  /** Set off toward a place on the map (W2). Returns the reason when it cannot be done. */
+  travelTo(placeId: string): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const r = startJourney(world, placeId);
+    if ('error' in r) return r.error;
+    return this.act([...r.patches, { type: 'player.action', payload: { text: `set off toward ${world.places[placeId]?.nameKnown ? world.places[placeId]!.name : 'a place on the map'}` } }]);
+  }
+
+  /** Stop, make camp, press on, turn back or give up the journey (W2). */
+  travelCommand(command: 'halt' | 'camp' | 'resume' | 'turn' | 'end'): string | null {
+    const world = this.timeline?.world;
+    if (!world?.travel.journey) return 'You are not on a journey.';
+    if (command === 'turn') {
+      const r = turnBack(world);
+      return 'error' in r ? r.error : this.act([...r.patches, { type: 'player.action', payload: { text: 'turned back' } }]);
+    }
+    const state = { halt: 'halted', camp: 'camp', resume: 'moving', end: 'end' }[command] as 'halted' | 'camp' | 'moving' | 'end';
+    const words = { halt: 'stopped for a while', camp: 'made camp', resume: 'got ready to move on', end: 'gave up the journey' }[command];
+    return this.act([{ type: 'travel.state', payload: { state } }, { type: 'player.action', payload: { text: words } }]);
+  }
+
+  /** Walk the next beat: sent as the player's own short line, so the narrator writes it. */
+  async walkOn(text?: string): Promise<void> {
+    const world = this.timeline?.world;
+    if (!world?.travel.journey) return;
+    const who = world.player.name || this.host.getNames().user || 'I';
+    await this.host.sendAsPlayer(text ?? (world.travel.journey.state === 'moving' ? `*${who} walks on.*` : `*${who} presses on.*`));
+  }
+
+  /** Light or put out a lamp, torch or candle (W2). */
+  toggleLight(itemId: string): string | null {
+    const world = this.timeline?.world;
+    const item = world?.items[itemId];
+    if (!world || !item) return 'Unknown item';
+    const lit = world.light.sources[itemId]?.lit ?? false;
+    return this.act([{ type: 'light.set', payload: { itemId, lit: !lit } }, { type: 'player.action', payload: { text: `${lit ? 'put out' : 'lit'} the ${item.name}` } }]);
+  }
+
+  /** Fill a lantern or lamp from a flask of lamp oil. */
+  refuelLight(itemId: string): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const oil = Object.values(world.items).find((i) => i.tags.includes('lamp-oil') && (i.uses === null || i.uses > 0));
+    if (!oil) return 'You have no lamp oil.';
+    return this.act([{ type: 'clock.advance', payload: { seconds: 120 } }, { type: 'light.refuel', payload: { itemId, fuelId: oil.id } }, { type: 'player.action', payload: { text: `filled the ${world.items[itemId]?.name ?? 'lamp'} with oil` } }]);
   }
 
   /** Switch an optional module on (with its initial state) or off for this chat. */
@@ -581,7 +630,8 @@ export class EngineApp {
       const timeline = this.timeline;
       const chatId = this.timelineChat;
       const s = this.settings.value;
-      if (!timeline || !chatId || !s.enabled || !s.mechanics.decider) return;
+      const travelling = Boolean(timeline?.world.travel.journey) && s.travel.engine;
+      if (!timeline || !chatId || !s.enabled || (!s.mechanics.decider && !travelling)) return;
       const chat = this.chatView();
       const last = chat[chat.length - 1];
       if (!last) return;
@@ -591,17 +641,32 @@ export class EngineApp {
       const key = this.resolutionKey(player);
       let res = this.sync.resolutions[key];
       if (res === undefined) {
-        this.activity.value = 'Weighing the attempt';
-        try {
-          const before = chat.slice(0, player.id).reverse().find((m) => isStory(m))?.text ?? '';
-          const decision = await this.gateway.run(deciderJob({ world: timeline.world, playerName: this.playerName(), message: player.text, before, approach: this.approachHint.value }));
-          if (this.host.getChatId() !== chatId || this.timeline !== timeline) return;
-          res = resolveDecision(timeline.world, decision, mathRandom);
-        } catch (error) {
-          console.warn(LOG, 'Decider failed', error instanceof Error ? error.message : error);
-          res = null;
-        } finally {
-          this.activity.value = null;
+        if (s.mechanics.decider) {
+          this.activity.value = 'Weighing the attempt';
+          try {
+            const before = chat.slice(0, player.id).reverse().find((m) => isStory(m))?.text ?? '';
+            const decision = await this.gateway.run(deciderJob({ world: timeline.world, playerName: this.playerName(), message: player.text, before, approach: this.approachHint.value }));
+            if (this.host.getChatId() !== chatId || this.timeline !== timeline) return;
+            res = resolveDecision(timeline.world, decision, mathRandom);
+          } catch (error) {
+            console.warn(LOG, 'Decider failed', error instanceof Error ? error.message : error);
+            res = null;
+          } finally {
+            this.activity.value = null;
+          }
+        } else res = null;
+        // On the way: the engine walks the beat now, so the reply narrates exactly that stretch (W2).
+        if (travelling) {
+          let w = timeline.world;
+          if (res && res.patches.length > 0) {
+            try {
+              w = applyPatches(w, this.tracker.expandTime(w, res.patches as Patch[]), this.tracker.patches).world;
+            } catch {
+              // the outcome does not fit; plan the beat from the world as it is
+            }
+          }
+          const beat = planTravelTurn(w, player.text, this.tracker.patches);
+          if (beat) res = { kind: res?.kind ?? 'none', text: [res?.text, beat.text].filter(Boolean).join('\n'), patches: [...(res?.patches ?? []), ...beat.patches] };
         }
         this.sync.resolutions[key] = res;
         this.approachHint.value = null;
@@ -624,7 +689,13 @@ export class EngineApp {
     if (!player) return;
     const res = this.sync.resolutions[this.resolutionKey(player)];
     if (!res || res.patches.length === 0) return;
-    const patches = res.patches as Patch[];
+    // Outcomes that take time (a mini game, a travel beat) act on the body like story time.
+    let patches = res.patches as Patch[];
+    try {
+      patches = this.tracker.expandTime(timeline.world, patches);
+    } catch {
+      // keep the raw patches; dispatch reports what does not fit
+    }
     try {
       timeline.dispatch(patches, { source: 'engine', messageId: replyId });
     } catch (error) {
@@ -756,7 +827,7 @@ export class EngineApp {
     this.host.setExtensionPrompt(LORE_PROMPT_KEY, this.lorePromptText(), { position: 'in-prompt', role: 'system' });
     const format = this.timeline && s.enabled && s.chatView.enabled && s.chatView.tags ? SPEAKER_FORMAT_PROMPT : '';
     this.host.setExtensionPrompt(FORMAT_PROMPT_KEY, format, { position: 'in-chat', depth: 0, role: 'system' });
-    const outcome = this.timeline && s.enabled && s.mechanics.decider ? this.outcomeText : '';
+    const outcome = this.timeline && s.enabled && (s.mechanics.decider || s.travel.engine) ? this.outcomeText : '';
     this.host.setExtensionPrompt(OUTCOME_PROMPT_KEY, outcome, { position: 'in-chat', depth: 0, role: 'system' });
   }
 

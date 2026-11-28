@@ -40,12 +40,14 @@ const ICONS: Record<string, ComponentChildren> = {
     </>
   ),
   backstage: <path d="M4 5h16v14H4zM4 9h16M8 13l2 2-2 2M13 17h3" />,
+  map: <path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2zM9 4.5v13M15 6.5v13" />,
 };
 
 const TILES: { id: SheetId; label: string }[] = [
   { id: 'self', label: 'Self' },
   { id: 'inventory', label: 'Inventory' },
   { id: 'people', label: 'People' },
+  { id: 'map', label: 'Map' },
   { id: 'studio', label: 'Pictures' },
   { id: 'creator', label: 'New character' },
   { id: 'state', label: 'State' },
