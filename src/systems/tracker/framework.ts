@@ -107,8 +107,11 @@ export interface TrackerModule {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   patches?: PatchDefinition<any>[];
   tickers?: Ticker[];
-  /** Lines for the narrator: the truth, in words. Hidden fields are included and marked; off fields are not. */
-  prompt?(world: Readonly<World>, ctx: TrackerContext): string[];
+  /**
+   * Lines for the narrator: the truth, in words. Hidden fields are included and marked; off fields are not.
+   * `text` is the latest exchange, for modules that recall by relevance (memories).
+   */
+  prompt?(world: Readonly<World>, ctx: TrackerContext, text?: string): string[];
   /** Urgent state words for the HUD. Must only use what the character could know. */
   hudWords?(world: Readonly<World>, ctx: TrackerContext): HudWord[];
 }

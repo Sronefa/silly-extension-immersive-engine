@@ -14,6 +14,17 @@ treatment menus, cuffs blocking the Inventory, the 10 cm curse, skills by use, t
 determinism) and `tests/host/phase2.test.ts` (wounds, items and restraints from replies through the full app,
 exact swipes, menu actions surviving swipes, the UI lock).
 
+Phase 3 adds `tests/systems/people.test.ts` (memory merging, belief supersession, recall scoring, fading, bonds,
+gossip reach, pledges going overdue, perception gating), `tests/agents/lorebook.test.ts` (drafting, pinning and
+FIFO activation, identity gating, the tool loop with a merge) and `tests/host/phase3.test.ts` (the day 1 to day 10
+exit test through the full app with exact swipe replay of world ticks, and chat view parsing).
+
+Phase 4 adds `tests/systems/creator.test.ts` (every start and look preset builds a world, look words and image
+prompts, lower bodies, the Balanced budget, shrunk starts, captives' restraints, hunger and marks, the cast, the
+character prompt, the v4 to v5 migration), `tests/host/phase4.test.ts` (the exit test: a new chat from the creator
+with a locked portrait, a filled tracker, a lorebook entry and an opening scene, swipe and reload; the studio's NPC
+visual profile; AI suggests) and `tests/ui/creator.test.tsx` (every creator step renders, paint, lock and begin).
+
 ## Tests in a real SillyTavern
 
 `tests/browser/st-smoke.spec.ts` drives a real SillyTavern on a phone-sized Chromium:
@@ -47,6 +58,22 @@ npm run test:browser
 `tests/browser/st-body.spec.ts` is the Phase 2 exit check: the stub plays a 3-day journey (travel, meals, rest,
 sleep, a fight that leaves a cut, cuffs at the end). It checks the needs words each day, treats the cut from the Self
 sheet, moves an item in the Inventory grid, checks the cut heals, and that cuffs behind the back lock the Inventory.
+
+`tests/browser/st-people.spec.ts` is the Phase 3 exit check: Mira is met on day 1 at an inn (a silver ring, a
+dagger hidden while she is in the kitchen, a promise), then nine days on the road, then back on day 10. It checks
+she remembers the ring and the promise but not the dagger, that her off-screen life shows up as "Since ... last saw
+Mira", that the lorebook agent created her entry in the chat's own `IE · <chat> · NPCs` book (listed in World Info,
+identity frozen, secrets for the narrator only), the chat view bubbles and raw toggle, her People card, and that
+everything survives a reload.
+
+`tests/browser/st-creator.spec.ts` is the Phase 4 exit check. `scripts/st-use-stub.mjs` also points SillyTavern's
+Image Generation at the stub (source "auto", the AUTOMATIC1111 web UI), which answers `/sdapi/v1/txt2img` with a
+tiny PNG and logs every prompt. In a chat that already has a story, it opens the creator from the drawer, lets the AI
+suggest the origin and add look details, picks "Caged awaiting sale" with chained wrists and vigilant guards, adds a
+secret, names the character, paints and locks the portrait and begins. It checks the new chat, the world (race, place,
+the cast named by the AI, restraints), the opening scene drawn by the chat view, the hidden secret in the narrator's
+state, the player's entry in the new chat's lorebook, the portrait and the A-pose in the album, the studio painting
+an NPC from a saved visual profile (his face replaces the silhouette in the chat) and a reload.
 
 `ST_URL` overrides the address (default `http://127.0.0.1:8000`). CI runs the same test in the `smoke` job.
 

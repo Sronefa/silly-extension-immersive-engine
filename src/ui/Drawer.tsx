@@ -16,6 +16,13 @@ const ICONS: Record<string, ComponentChildren> = {
       <path d="M3.5 9.5h17M3.5 15h17M9 4v16M15 4v16" />
     </>
   ),
+  people: (
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <circle cx="16.5" cy="9.5" r="2.5" />
+      <path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6M14 14.2c.8-.5 1.6-.7 2.5-.7 2.5 0 4.5 2 4.5 4.5" />
+    </>
+  ),
   calendar: (
     <>
       <rect x="3.5" y="5" width="17" height="15" rx="2" />
@@ -24,12 +31,23 @@ const ICONS: Record<string, ComponentChildren> = {
   ),
   fix: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.6-.6-.6-2.6 2.6-2.3Z" />,
   fields: <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" />,
+  creator: <path d="M12 4v16M4 12h16M7 7l10 10M17 7 7 17" />,
+  studio: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="m4 17 5-4.5 4 3 3-2.5 4 4" />
+    </>
+  ),
   backstage: <path d="M4 5h16v14H4zM4 9h16M8 13l2 2-2 2M13 17h3" />,
 };
 
 const TILES: { id: SheetId; label: string }[] = [
   { id: 'self', label: 'Self' },
   { id: 'inventory', label: 'Inventory' },
+  { id: 'people', label: 'People' },
+  { id: 'studio', label: 'Pictures' },
+  { id: 'creator', label: 'New character' },
   { id: 'state', label: 'State' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'fix', label: 'Fix state' },

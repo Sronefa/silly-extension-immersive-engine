@@ -3,8 +3,10 @@ import type { Patch } from '../../core/patch';
 import { applyPatches } from '../../core/patch';
 import type { World } from '../../core/world';
 import { bodyModule } from '../body';
+import { characterModule } from '../creator';
 import { inventoryModule } from '../inventory';
 import { bladderModule } from '../modules/bladder';
+import { memoryModule } from '../people';
 import { timeModule } from '../time';
 import { peopleModule, placeModule, playerModule, sceneModule } from '../world';
 import type { Delta, DeltaOptions, DeltaResult, Fix } from './delta';
@@ -15,7 +17,7 @@ import { ModuleRegistry } from './framework';
 export * from './framework';
 export * from './views';
 
-/** The tracker with every core module (Phase 1 and 2) and the optional modules registered. */
+/** The tracker with every core module (Phases 1 to 4) and the optional modules registered. */
 export function createTracker(): ModuleRegistry {
   return new ModuleRegistry()
     .register(timeModule)
@@ -24,7 +26,9 @@ export function createTracker(): ModuleRegistry {
     .register(sceneModule)
     .register(peopleModule)
     .register(bodyModule)
+    .register(characterModule)
     .register(inventoryModule)
+    .register(memoryModule)
     .register(bladderModule);
 }
 
@@ -35,7 +39,7 @@ export const PROMPT_HEADER = '[Immersive Engine: the current state of the story.
  * Optional modules pass the relevance gate first (`text` is the latest exchange).
  */
 export function stateInWords(world: Readonly<World>, registry: ModuleRegistry, ctx: TrackerContext, text = ''): string {
-  const lines = registry.relevant(world, text).flatMap((m) => m.prompt?.(world, ctx) ?? []);
+  const lines = registry.relevant(world, text).flatMap((m) => m.prompt?.(world, ctx, text) ?? []);
   return [PROMPT_HEADER, ...lines].join('\n');
 }
 

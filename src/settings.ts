@@ -32,6 +32,50 @@ export const SettingsSchema = z.object({
       depth: z.number().int().min(0).max(20).default(1),
     })
     .prefault({}),
+  people: z
+    .object({
+      /** Batched world ticks and nightly reflection for important NPCs (extra hidden calls). */
+      ticks: z.boolean().default(true),
+    })
+    .prefault({}),
+  lore: z
+    .object({
+      /** The lorebook agent keeps lasting facts in this chat's own lorebooks. */
+      enabled: z.boolean().default(true),
+      /** Give the narrator the active lorebook entries. */
+      inject: z.boolean().default(true),
+      /** Story messages between automatic passes. */
+      every: z.number().int().min(1).max(50).default(6),
+      /** Max active entries at once (people present and the place are always among them). */
+      maxActive: z.number().int().min(1).max(30).default(8),
+      /** Tool-loop rounds per pass. */
+      maxSteps: z.number().int().min(1).max(6).default(3),
+    })
+    .prefault({}),
+  images: z
+    .object({
+      /** auto: make missing portraits by itself; dot: show a red dot and wait for a tap; off: never ask. */
+      mode: z.enum(['auto', 'dot', 'off']).default('dot'),
+      /** Cut the plain background out of A-pose images so the paper doll stands on a transparent background. */
+      removeBackground: z.boolean().default(true),
+      /** Make the A-pose right after the portrait is locked in the creator. */
+      apose: z.boolean().default(true),
+    })
+    .prefault({}),
+  creator: z
+    .object({
+      /** Offer the creator when a chat has no character yet. */
+      offer: z.boolean().default(true),
+    })
+    .prefault({}),
+  chatView: z
+    .object({
+      /** Show replies as narrator prose and speaker bubbles with portraits. */
+      enabled: z.boolean().default(true),
+      /** Ask the narrator to tag spoken lines as [Name|emotion]. */
+      tags: z.boolean().default(true),
+    })
+    .prefault({}),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
