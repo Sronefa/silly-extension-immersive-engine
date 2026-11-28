@@ -138,7 +138,7 @@ function delta(key) {
   };
 }
 
-const log = { main: [], decider: 0, extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [] };
+const log = { main: [], decider: 0, extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [], read: [] };
 
 // Phase 4: the creator's calls (AI suggests, the cast, NPC visual profiles, the opening scene).
 const CAST_NAMES = ['Dorran Vex', 'Brenna Hale', 'Kesh', 'Ivo Marr', 'Tamsin Reed', 'Oro'];
@@ -224,6 +224,7 @@ function reply(body) {
   if (all.includes('[Immersive Engine · state extraction]')) {
     log.extraction++;
     const keys = [...all.matchAll(/⟦d:([^⟧]+)⟧/g)].map((m) => m[1]);
+    log.read.push(keys.at(-1) ?? 'greet');
     // The reply being tracked is the last message of the transcript; a greeting without a key counts as "greet".
     return JSON.stringify(delta(keys.at(-1) ?? 'greet'));
   }
@@ -283,6 +284,7 @@ const server = createServer((req, res) => {
       log.fix = 0;
       log.tick = 0;
       log.lore = 0;
+      log.read = [];
       log.creator = { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 };
       log.images = [];
       swipes.clear();
