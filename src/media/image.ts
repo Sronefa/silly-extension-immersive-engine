@@ -3,14 +3,30 @@
  * the plain background out of an A-pose so the paper doll figure stands on a transparent background.
  */
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+function loadImage(src: string, timeoutMs = 15000): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const timer = setTimeout(() => reject(new Error('The image took too long to load')), timeoutMs);
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Could not read the image'));
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('Could not read the image'));
+    };
     img.src = src;
   });
+}
+
+/** True when this device can draw on a canvas (not in tests, not on some locked-down webviews). */
+export function canDraw(): boolean {
+  try {
+    return typeof document !== 'undefined' && typeof navigator !== 'undefined' && !/jsdom/i.test(navigator.userAgent) && !!document.createElement('canvas').getContext('2d');
+  } catch {
+    return false;
+  }
 }
 
 function canvasFor(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -33,6 +49,7 @@ export function readFile(file: Blob): Promise<string> {
 
 /** An image as a data URL no larger than `max` pixels on its longest side (WebP when the browser can, else PNG). */
 export async function shrinkImage(src: string, max = 768): Promise<string> {
+  if (!canDraw()) return src;
   const img = await loadImage(src);
   const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -48,6 +65,7 @@ export async function shrinkImage(src: string, max = 768): Promise<string> {
  * plain white or green the A-pose prompt asks for), with a soft edge so the outline is not jagged.
  */
 export async function removeBackground(src: string, tolerance = 38): Promise<string> {
+  if (!canDraw()) return src;
   const img = await loadImage(src);
   const w = img.naturalWidth;
   const h = img.naturalHeight;
