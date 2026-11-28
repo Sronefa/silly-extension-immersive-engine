@@ -1,5 +1,8 @@
-import type { PatchDefinition } from '../../core/patch';
+import type { z } from 'zod';
+import type { Patch, PatchDefinition } from '../../core/patch';
 import type { PatchRegistry } from '../../core/patch';
+import { applyPatches } from '../../core/patch';
+import type { Json } from '../../core/json';
 import { createCoreRegistry } from '../../core/corePatches';
 import type { Ticker } from '../../core/scheduler';
 import { Scheduler } from '../../core/scheduler';
@@ -65,11 +68,40 @@ export interface HudWord {
   urgency: number;
 }
 
+/** What a module reads from each extraction: extra fields in the delta, and how they become patches. */
+export interface ModuleDelta {
+  /** Fields this module adds to the extraction schema (merged into the delta object). */
+  shape: Record<string, z.ZodType>;
+  /** Instructions for the extraction call, one line per field. */
+  instructions: string[];
+  /**
+   * Turn this module's fields into patches. `before` runs before time moves (what the body did during the
+   * exchange: eating, its activity), `after` once the time and the scene are in place (wounds, items).
+   * `after` is called with the world as it is after the base patches and earlier modules' `after` patches.
+   */
+  before?(world: Readonly<World>, delta: Record<string, unknown>, ctx: TrackerContext): Patch[];
+  after?(world: Readonly<World>, delta: Record<string, unknown>, ctx: TrackerContext, notes: string[]): Patch[];
+}
+
 export interface TrackerModule {
   id: string;
   label: string;
   /** Optional modules are off until switched on per chat (world.tracker.modules). */
   optional?: boolean;
+  /** Short description for the module list. */
+  about?: string;
+  /** Initial state when an optional module is switched on. */
+  defaultState?(world: Readonly<World>): Json;
+  /**
+   * The relevance gate (0..1) for optional modules: only relevant ones are told to the narrator and read by
+   * the extraction this turn. `text` is the latest player message and reply. Core modules are always relevant.
+   */
+  relevance?(world: Readonly<World>, text: string): number;
+  /** Words in the story that make the module relevant this turn. */
+  keywords?: string[];
+  delta?: ModuleDelta;
+  /** Catch-up patches after time moved (the remainder after the last scheduled tick). */
+  settle?(world: Readonly<World>): Patch[];
   fields?: FieldDef[];
   scales?: WordScale[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,6 +112,9 @@ export interface TrackerModule {
   /** Urgent state words for the HUD. Must only use what the character could know. */
   hudWords?(world: Readonly<World>, ctx: TrackerContext): HudWord[];
 }
+
+/** Relevance at or above this puts an optional module into the prompt and the extraction. */
+export const RELEVANCE_THRESHOLD = 0.5;
 
 export class ModuleRegistry {
   private readonly modules: TrackerModule[] = [];
@@ -117,6 +152,61 @@ export class ModuleRegistry {
   /** Modules that run for this world: every core module plus the optional ones switched on. */
   active(world: Readonly<World>): TrackerModule[] {
     return this.modules.filter((m) => !m.optional || world.tracker.modules[m.id]?.enabled === true);
+  }
+
+  /**
+   * The relevance gate: active core modules, plus switched-on optional modules whose state or the latest
+   * text makes them matter this turn. Their prompt lines and extraction fields are used; the rest only tick.
+   */
+  relevant(world: Readonly<World>, text = ''): TrackerModule[] {
+    const t = text.toLowerCase();
+    return this.active(world).filter((m) => {
+      if (!m.optional) return true;
+      if (m.keywords?.some((k) => new RegExp(`\\b${k.toLowerCase()}`).test(t))) return true;
+      return (m.relevance?.(world, text) ?? 0) >= RELEVANCE_THRESHOLD;
+    });
+  }
+
+  /** Catch-up patches from every active module after the clock moved. */
+  settle(world: Readonly<World>): Patch[] {
+    return this.active(world).flatMap((m) => m.settle?.(world) ?? []);
+  }
+
+  /**
+   * Expand every `clock.advance` in a batch into the scheduler's interleaved ticks plus the modules' catch-up,
+   * so time acts on the body hour by hour. Other patches pass through in order.
+   */
+  expandTime(world: World, patches: readonly Patch[]): Patch[] {
+    let cur = world;
+    const out: Patch[] = [];
+    const apply = (batch: Patch[]): boolean => {
+      if (batch.length === 0) return true;
+      const r = applyPatches(cur, batch, this.patches);
+      if (!r.ok) return false;
+      cur = r.world;
+      return true;
+    };
+    for (const p of patches) {
+      if (p.type === 'clock.advance') {
+        const seconds = Number((p.payload as { seconds?: unknown }).seconds) || 0;
+        let r;
+        try {
+          r = this.scheduler.advance(cur, seconds, this.patches);
+        } catch {
+          out.push(p);
+          apply([p]);
+          continue;
+        }
+        cur = r.world;
+        out.push(...r.patches);
+        const settle = this.settle(cur);
+        if (apply(settle)) out.push(...settle);
+      } else {
+        out.push(p);
+        apply([p]);
+      }
+    }
+    return out;
   }
 
   context(calendar: CalendarPack, overrides: Record<string, Visibility>): TrackerContext {

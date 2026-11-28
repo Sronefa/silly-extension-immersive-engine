@@ -8,6 +8,12 @@
 Phase 1 adds `tests/host/sync.test.ts`, including the headless exit test: a 100-message chat where time, place and
 who is present stay consistent and every swipe, edit and delete restores the exact earlier state.
 
+Phase 2 adds `tests/systems/body.test.ts` (thirst kills in about 4 days, starvation in weeks, sleep collapse near
+72 hours, wet cold hypothermia in hours, a 3-day journey, a cut healing over 6 to 14 days, a dirty bite festering,
+treatment menus, cuffs blocking the Inventory, the 10 cm curse, skills by use, the bladder relevance gate, replay
+determinism) and `tests/host/phase2.test.ts` (wounds, items and restraints from replies through the full app,
+exact swipes, menu actions surviving swipes, the UI lock).
+
 ## Tests in a real SillyTavern
 
 `tests/browser/st-smoke.spec.ts` drives a real SillyTavern on a phone-sized Chromium:
@@ -37,6 +43,10 @@ IEE_GIT_URL=https://github.com/Sronefa/silly-extension-immersive-engine IEE_GIT_
 # or copy this folder to st/data/default-user/extensions/ and run:
 npm run test:browser
 ```
+
+`tests/browser/st-body.spec.ts` is the Phase 2 exit check: the stub plays a 3-day journey (travel, meals, rest,
+sleep, a fight that leaves a cut, cuffs at the end). It checks the needs words each day, treats the cut from the Self
+sheet, moves an item in the Inventory grid, checks the cut heals, and that cuffs behind the back lock the Inventory.
 
 `ST_URL` overrides the address (default `http://127.0.0.1:8000`). CI runs the same test in the `smoke` job.
 

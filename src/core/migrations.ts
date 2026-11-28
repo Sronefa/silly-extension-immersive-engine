@@ -1,3 +1,4 @@
+import { defaultBody } from '../systems/body/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -23,6 +24,11 @@ export const migrations: Record<number, Migration> = {
       npcs: {},
       tracker: { trackingFrom: null, modules: {} },
     };
+  },
+  // 2 -> 3 (Phase 2): the body, belongings and menu actions arrive; the body starts as an average rested adult.
+  2: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 3, body: defaultBody(clock.seconds), items: {}, actions: [] };
   },
 };
 

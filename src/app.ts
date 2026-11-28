@@ -15,9 +15,8 @@ import type { SyncData } from './sync';
 import { deltaKey, emptySync, firstDivergence, hashText, isPending, isStory, parseSync, pruneSync } from './sync';
 import { calendarFor } from './systems/time';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
-import { createTracker, stateInWords } from './systems/tracker';
+import { createTracker, stateInWords, turnPatches } from './systems/tracker';
 import type { Delta, Fix } from './systems/tracker/delta';
-import { deltaToPatches } from './systems/tracker/delta';
 
 export type AppStatus = 'starting' | 'no-chat' | 'loading' | 'ready' | 'error';
 
@@ -158,11 +157,37 @@ export class EngineApp {
     if (!this.timeline) throw new Error('No world loaded');
     if (patches.length === 0) return this.timeline.world;
     const anchor = this.lastTrackedMessage();
-    const world = this.timeline.dispatch(patches, { source, messageId: anchor });
+    // Time in a correction (a treatment takes 20 minutes) acts on the body like story time. The raw patches are
+    // kept, so a replay after a swipe expands them again against the state it replays onto.
+    const world = this.timeline.dispatch(this.tracker.expandTime(this.timeline.world, patches), { source, messageId: anchor });
     if (anchor !== null) (this.sync.fixes[anchor] ??= []).push({ source, patches: structuredClone([...patches]) });
     this.publish();
     this.scheduleSave();
     return world;
+  }
+
+  /**
+   * A menu action from the Self or Inventory screen (treat a wound, put on a cloak). Kept with the latest
+   * reply like a correction, and told to the narrator once. Returns the reason when it cannot be done.
+   */
+  act(patches: readonly Patch[]): string | null {
+    try {
+      this.correct(patches, 'user');
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  /** Switch an optional module on (with its initial state) or off for this chat. */
+  setModule(id: string, enabled: boolean): void {
+    const world = this.timeline?.world;
+    const m = this.tracker.list().find((x) => x.id === id);
+    if (!world || !m) return;
+    const patches: Patch[] = [{ type: 'tracker.module', payload: { id, enabled } }];
+    if (enabled && world.tracker.modules[id]?.state == null && m.defaultState) patches.push({ type: 'tracker.moduleState', payload: { id, state: m.defaultState(world) } });
+    this.correct(patches, 'user');
+    this.updatePrompt();
   }
 
   /** Ask the model to fix the state, given what the player says is wrong. Nothing is applied yet. */
@@ -174,7 +199,7 @@ export class EngineApp {
     const fix: Fix = await this.gateway.run(
       fixJob({ world, registry: this.tracker, ctx, playerName: this.playerName(), messages: this.recent(chat, chat.length - 1, 6), complaint }),
     );
-    const { patches, notes } = deltaToPatches(world, fix, { playerNames: this.playerNames(), visibility: ctx.visibility, fix: true });
+    const { patches, notes } = turnPatches(world, fix, this.tracker, ctx, { playerNames: this.playerNames(), visibility: ctx.visibility, fix: true });
     return { explanation: fix.explanation || 'No explanation given.', patches, notes };
   }
 
@@ -310,7 +335,7 @@ export class EngineApp {
       if (delta) this.applyDelta(timeline, delta, id);
       for (const fix of this.sync.fixes[id] ?? []) {
         try {
-          timeline.dispatch(fix.patches as Patch[], { source: fix.source, messageId: id });
+          timeline.dispatch(this.tracker.expandTime(timeline.world, fix.patches as Patch[]), { source: fix.source, messageId: id });
         } catch (error) {
           this.note(`A correction no longer fits after message ${id} and was skipped: ${(error as Error).message}`);
         }
@@ -338,7 +363,7 @@ export class EngineApp {
 
   private applyDelta(timeline: Timeline, delta: Delta, messageId: number): void {
     const ctx = this.context(timeline.world);
-    const { patches, notes } = deltaToPatches(timeline.world, delta, { playerNames: this.playerNames(), visibility: ctx.visibility });
+    const { patches, notes } = turnPatches(timeline.world, delta, this.tracker, ctx, { playerNames: this.playerNames(), visibility: ctx.visibility });
     for (const n of notes) this.note(`#${messageId}: ${n}`);
     try {
       timeline.dispatch(patches, { source: 'extraction', messageId });
@@ -413,7 +438,16 @@ export class EngineApp {
   promptText(): string {
     const world = this.timeline?.world;
     const s = this.settings.value;
-    return world && s.enabled && s.tracker.inject ? stateInWords(world, this.tracker, this.context(world)) : '';
+    return world && s.enabled && s.tracker.inject ? stateInWords(world, this.tracker, this.context(world), this.latestText()) : '';
+  }
+
+  /** The latest player message and reply, for the relevance gate of optional modules. */
+  latestText(): string {
+    return this.host
+      .getChat()
+      .slice(-2)
+      .map((m) => m.text)
+      .join('\n');
   }
 
   /** Put the state in words into the prompt (or clear it). */

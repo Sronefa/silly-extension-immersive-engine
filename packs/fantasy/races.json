@@ -1,0 +1,48 @@
+{
+  "_about": "Races of the fantasy preset. Heights in cm and masses in kg are adult averages. Attributes use one absolute scale where 10 is an average adult human; words are always relative to your own race. needs multiplies food, water and sleep (0 = does not need it). nightVision is used by the lighting system later.",
+  "races": {
+    "human": {
+      "name": "human", "plural": "humans", "aliases": ["man", "woman", "humans"],
+      "heightCm": { "female": 163, "male": 176 }, "massKg": { "female": 62, "male": 78 },
+      "attributes": { "strength": 10, "agility": 10, "dexterity": 10, "endurance": 10, "perception": 10, "wits": 10, "intellect": 10, "willpower": 10, "presence": 10, "charisma": 10 },
+      "needs": { "food": 1, "water": 1, "sleep": 1 }, "coldTolerance": 0, "heatTolerance": 0, "lifespan": 75, "nightVision": 0
+    },
+    "elf": {
+      "name": "elf", "plural": "elves", "aliases": ["elven", "high elf", "wood elf", "elves"],
+      "heightCm": { "female": 172, "male": 182 }, "massKg": { "female": 56, "male": 68 },
+      "attributes": { "strength": 9, "agility": 12, "dexterity": 12, "endurance": 9, "perception": 13, "wits": 11, "intellect": 11, "willpower": 11, "presence": 11, "charisma": 10 },
+      "needs": { "food": 0.85, "water": 0.9, "sleep": 0.5 }, "coldTolerance": 2, "heatTolerance": 0, "lifespan": 700, "nightVision": 1
+    },
+    "dwarf": {
+      "name": "dwarf", "plural": "dwarves", "aliases": ["dwarven", "dwarves"],
+      "heightCm": { "female": 128, "male": 136 }, "massKg": { "female": 58, "male": 70 },
+      "attributes": { "strength": 13, "agility": 8, "dexterity": 11, "endurance": 14, "perception": 9, "wits": 10, "intellect": 10, "willpower": 13, "presence": 10, "charisma": 9 },
+      "needs": { "food": 1.1, "water": 1, "sleep": 0.9 }, "coldTolerance": 4, "heatTolerance": 3, "lifespan": 250, "nightVision": 2
+    },
+    "halfling": {
+      "name": "halfling", "plural": "halflings", "aliases": ["hobbit", "halflings"],
+      "heightCm": { "female": 95, "male": 100 }, "massKg": { "female": 18, "male": 21 },
+      "attributes": { "strength": 7, "agility": 12, "dexterity": 13, "endurance": 9, "perception": 11, "wits": 12, "intellect": 10, "willpower": 10, "presence": 9, "charisma": 12 },
+      "needs": { "food": 1.2, "water": 1, "sleep": 1 }, "coldTolerance": 0, "heatTolerance": 0, "lifespan": 130, "nightVision": 0
+    },
+    "orc": {
+      "name": "orc", "plural": "orcs", "aliases": ["orcish", "half-orc", "orcs"],
+      "heightCm": { "female": 178, "male": 190 }, "massKg": { "female": 82, "male": 102 },
+      "attributes": { "strength": 15, "agility": 10, "dexterity": 9, "endurance": 14, "perception": 10, "wits": 9, "intellect": 9, "willpower": 11, "presence": 13, "charisma": 8 },
+      "needs": { "food": 1.25, "water": 1.1, "sleep": 0.9 }, "coldTolerance": 2, "heatTolerance": 1, "lifespan": 60, "nightVision": 2
+    },
+    "pixie": {
+      "name": "pixie", "plural": "pixies", "aliases": ["fairy", "fae", "sprite", "pixies"],
+      "heightCm": { "female": 14, "male": 15 }, "massKg": { "female": 0.04, "male": 0.045 },
+      "attributes": { "strength": 9, "agility": 15, "dexterity": 14, "endurance": 8, "perception": 13, "wits": 13, "intellect": 10, "willpower": 9, "presence": 11, "charisma": 12 },
+      "needs": { "food": 1, "water": 1, "sleep": 1 }, "coldTolerance": -2, "heatTolerance": 0, "lifespan": 300, "nightVision": 1
+    },
+    "vampire": {
+      "name": "vampire", "plural": "vampires", "aliases": ["vampyre", "undead", "vampires"],
+      "heightCm": { "female": 165, "male": 178 }, "massKg": { "female": 58, "male": 74 },
+      "attributes": { "strength": 14, "agility": 13, "dexterity": 11, "endurance": 15, "perception": 14, "wits": 11, "intellect": 11, "willpower": 13, "presence": 14, "charisma": 12 },
+      "needs": { "food": 0, "water": 0, "sleep": 0.6 }, "coldTolerance": 10, "heatTolerance": 0, "lifespan": 0, "nightVision": 3,
+      "note": "Needs no food or water; hungers for blood instead (tracked as a condition later)."
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { describe } from '../tracker/framework';
 import { npcLabel, placeChain, placeLabel } from '../tracker/views';
 import { playerRef } from '../time';
 import {
+  moduleState,
   moduleToggle,
   npcRemove,
   npcUpdate,
@@ -38,7 +39,7 @@ export const playerModule: TrackerModule = {
     { id: 'player.identity', label: 'Name, race and looks', owner: 'story', visibility: 'shown', allowed: ['shown', 'hidden'] },
     { id: 'player.activity', label: 'What you are doing', owner: 'story', visibility: 'shown', allowed: ['shown', 'hidden', 'off'] },
   ],
-  patches: [playerSet, playerMove, worldConfigure, trackingFrom, moduleToggle],
+  patches: [playerSet, playerMove, worldConfigure, trackingFrom, moduleToggle, moduleState],
   prompt(world, ctx) {
     const p = world.player;
     const who = playerRef(world);

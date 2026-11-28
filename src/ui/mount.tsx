@@ -5,6 +5,8 @@ import { Hud } from './Hud';
 import { EditPanel } from './sheets/EditPanel';
 import { FixPanel } from './sheets/FixPanel';
 import { BackstageSheet, CalendarSheet, FieldsSheet } from './sheets/OtherSheets';
+import { InventorySheet } from './sheets/InventorySheet';
+import { SelfSheet } from './sheets/SelfSheet';
 import { StateSheet } from './sheets/StateSheet';
 import { openSheet } from './state';
 
@@ -13,6 +15,10 @@ function Sheets({ app }: { app: EngineApp }) {
   switch (openSheet.value) {
     case 'state':
       return <StateSheet app={app} />;
+    case 'self':
+      return <SelfSheet app={app} />;
+    case 'inventory':
+      return <InventorySheet app={app} />;
     case 'edit':
       return <EditPanel app={app} />;
     case 'fix':

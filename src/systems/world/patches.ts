@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PatchDefinition } from '../../core/patch';
 import type { World } from '../../core/world';
+import { JsonSchema } from '../../core/json';
 import { NpcSchema, PlaceSchema, PlayerSchema, SceneSchema, WorldSettingsSchema } from '../../core/world';
 
 /** Patch types for the base schema areas: player, places, scene and the NPC roster. */
@@ -147,6 +148,16 @@ export const trackingFrom: PatchDefinition<{ messageId: number }> = {
   payload: z.object({ messageId: z.number().int().nonnegative() }),
   apply: (d, p) => {
     d.tracker.trackingFrom = p.messageId;
+  },
+};
+
+/** Set an optional module's own state (its initial state when switched on). */
+export const moduleState: PatchDefinition<{ id: string; state: z.infer<typeof JsonSchema> }> = {
+  type: 'tracker.moduleState',
+  payload: z.object({ id: z.string().min(1), state: JsonSchema }),
+  apply: (d, p) => {
+    const m = (d.tracker.modules[p.id] ??= { enabled: false, state: null });
+    m.state = p.state;
   },
 };
 

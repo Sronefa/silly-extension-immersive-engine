@@ -19,7 +19,33 @@ export function turn(n) {
   return { where, present, minutes: 1 + ((n * 7) % 13) };
 }
 
+const road = { name: 'Old North Road', kind: 'outdoors', within: 'the Greywood', nameKnown: true, knownAs: '', description: 'A rutted road under old trees.' };
+const DAY = [
+  { activity: 'travel', minutes: 360, location: road, drank: { what: 'water from the waterskin', amount: 'cup' }, temperature: 'cool', shelter: 'open', playerActivity: 'walking north' },
+  { activity: 'meal', minutes: 30, ate: { what: 'bread', portion: 'meal' }, drank: { what: 'waterskin', amount: 'mug' } },
+  { activity: 'travel', minutes: 300, drank: { what: 'water', amount: 'mug' } },
+  { activity: 'rest', minutes: 210, ate: { what: 'cheese', portion: 'meal' }, drank: { what: 'stream water', amount: 'plenty' }, shelter: 'shelter' },
+  { activity: 'sleep', minutes: 480, shelter: 'shelter', temperature: 'cool' },
+  { activity: 'wash', minutes: 60, washed: true, drank: { what: 'stream water', amount: 'plenty' }, ate: { what: 'berries', portion: 'snack' } },
+];
+
+/** Phase 2 journey: 3 days on the road (6 turns a day, 24 hours each), a fight on day 1, cuffs at the end. */
+export const JOURNEY_TURNS = 3 * DAY.length + 2;
+export function journey(n) {
+  if (n === 2) return { activity: 'fight', minutes: 5, wounds: [{ type: 'cut', part: 'left forearm', severity: 'moderate', cause: 'a bandit knife' }], tension: 'deadly', mood: 'violent' };
+  if (n === JOURNEY_TURNS - 1) return { activity: 'action', minutes: 2, restraints: [{ kind: 'wrists-behind', on: true, item: 'iron cuffs', locked: true }], tension: 'dangerous' };
+  const i = n > 2 ? n - 1 : n;
+  return { ...DAY[i % DAY.length], tension: 'calm' };
+}
+/** Game minutes a journey turn takes. */
+export function journeyMinutes(n) {
+  return journey(n).minutes;
+}
+
 function delta(key) {
+  const j = /^j(\d+)$/.exec(key);
+  if (j) return journey(Number(j[1]));
+  if (/^j\d+-alt$/.test(key)) return { activity: 'action', minutes: 2, tension: 'tense' };
   if (key === 'greet') return { activity: 'talk', minutes: 2, location: place('The Rusty Anchor'), present: [person('Seraphina')], mood: 'calm', tension: 'calm' };
   const alt = /^t(\d+)-alt$/.exec(key);
   if (alt) return { activity: 'walk', minutes: 40, location: place('Alley'), present: [person('Thief', false, 'a ragged thief')], tension: 'dangerous', mood: 'menacing' };
@@ -61,6 +87,13 @@ function reply(body) {
     return JSON.stringify(delta(keys.at(-1) ?? 'greet'));
   }
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+  const jn = /journey (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (jn !== undefined) {
+    const seen = swipes.get(`j${jn}`) ?? 0;
+    swipes.set(`j${jn}`, seen + 1);
+    log.main.push({ turn: null, journey: Number(jn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null });
+    return seen === 0 ? `Journey ${jn}: the road goes on. ⟦d:j${jn}⟧` : `Journey ${jn}.${seen}: you slip away. ⟦d:j${jn}-alt⟧`;
+  }
   const n = /turn (\d+)/.exec(text(lastUser?.content))?.[1];
   const state = messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null;
   log.main.push({ turn: n === undefined ? null : Number(n), state });

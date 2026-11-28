@@ -3,7 +3,12 @@
 A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
 
-> Status: **Phase 1 (tracker core).** After every reply a hidden AI call reads where you are, who is with you
+> Status: **Phase 2 (body, mind and belongings).** Your character now has a body that lives on the clock: hunger,
+> thirst, sleep, warmth and hygiene drain on realistic timelines for their race and size, wounds heal (or fester) over
+> days, a few common diseases spread, and attributes and skills grow by use. Belongings sit in real places (hands, worn
+> slots, container grids, the ground) and restraints really block what you can reach.
+>
+> Phase 1 (tracker core): After every reply a hidden AI call reads where you are, who is with you
 > and how much time passed; the engine validates it, moves the calendar clock and tells the narrator the state in
 > words before the next reply. Swipes, edits and deletes restore the exact earlier state. The HUD strip shows only
 > what your character could know; the ☰ menu opens State, Calendar, Fix state, Fields and Backstage.
@@ -13,6 +18,11 @@ and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The en
 - **HUD strip** (top of the chat): time of day in words (the clock only with a timepiece), where you are, and the
   most urgent words. Tap it for the date, moon, season and who is with you.
 - **☰ menu**: a drawer of tiles.
+  - *Self*: needs in words (or meters/numbers in Settings), wounds with a tap-to-open treatment menu, conditions,
+    attributes and skills. *Inventory*: a paper doll with clothing slots, both hands and a grid for each container;
+    long-press an item to move it. Cuffs behind the back lock the Inventory.
+  - *Optional modules* (in Fields): extra trackers such as bladder and bowels, off by default; when on, they only
+    reach the narrator when the scene makes them relevant.
   - *State*: what your character knows. *Edit* there shows the exact truth and lets you change anything.
   - *Fix state*: say what is wrong in your own words; the AI proposes a correction you review before it applies.
   - *Calendar*: today, the moon phase (real lunar cycle), the season, the month and coming festivals.

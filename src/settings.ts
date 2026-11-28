@@ -24,6 +24,10 @@ export const SettingsSchema = z.object({
       contextMessages: z.number().int().min(1).max(20).default(4),
       /** Per-field visibility overrides (field id -> shown | hidden | off). */
       visibility: z.record(z.string(), z.enum(['shown', 'hidden', 'off'])).default({}),
+      /** Show need meters next to the words ("it's our own body"). */
+      meters: z.boolean().default(false),
+      /** Show attribute numbers and real units next to the words. */
+      numbers: z.boolean().default(false),
       /** Where the state goes in the prompt: chat depth from the end. */
       depth: z.number().int().min(0).max(20).default(1),
     })
