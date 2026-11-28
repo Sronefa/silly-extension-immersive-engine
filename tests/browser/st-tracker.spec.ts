@@ -51,6 +51,8 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   await fetch(`${STUB}/stub/reset`, { method: 'POST' });
   await openSt(page);
   await page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { selectCharacterById(id: number): Promise<void> } } }).SillyTavern.getContext().selectCharacterById(0));
+  const worldId = () => page.evaluate(() => (window as unknown as { ImmersiveEngine: { app: { world: { value: { id: string } | null } } } }).ImmersiveEngine.app.world.value?.id ?? null);
+  const oldId = await worldId();
   // Fresh chat so the test starts from the greeting.
   await page.locator('#options_button').click();
   await page.locator('#option_start_new_chat').click();
@@ -58,7 +60,8 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   // The old chat stays on screen (and its HUD says ready) until the new one has loaded: wait for the fresh chat.
   await expect.poll(() => chatLength(page), { timeout: 20_000 }).toBe(1);
   await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
-  await expect.poll(async () => (await world(page)).player.placeId, { timeout: 20_000 }).toBe('p-rusty-anchor');
+  // The last chat may also have ended at the Rusty Anchor: wait for the new chat's own world.
+  await expect.poll(async () => (await worldId()) !== oldId && (await world(page)).player.placeId === 'p-rusty-anchor', { timeout: 20_000 }).toBe(true);
 
   type Log = { main: { turn: number | null; state: string | null }[]; extraction: number };
   const stubLog = async () => (await (await fetch(`${STUB}/stub/log`)).json()) as Log;
