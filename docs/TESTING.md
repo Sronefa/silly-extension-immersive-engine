@@ -84,6 +84,16 @@ an NPC from a saved visual profile (his face replaces the silhouette in the chat
 
 `ST_URL` overrides the address (default `http://127.0.0.1:8000`). CI runs the same test in the `smoke` job.
 
+`tests/browser/st-iso.spec.ts` is the G1 check (iso game view) on a Galaxy S20 FE sized screen: it opens the view
+from the drawer's Play tile, samples the frame stats, walks by tap (to the exact spot), by keyboard and by joystick,
+climbs to the gallery, pauses, switches to the lighter mode, remaps a key, leaves and reopens. For G2 it checks the
+place people's poses and sizes, puts a crimson cloak and a torch on the player through the tracker and waits for
+the chibi to repaint, and sits the player down from the menu. The cloud browser
+renders WebGL in software, so its frame rate says nothing about a phone; the test checks the CPU work per frame
+(under 4 ms) instead, and the real 60 fps check happens on the phone. Unit tests for the projection, place format,
+collision, pathfinding and the place session are in `tests/game/`; `tests/game/chibi.test.ts` covers the chibi
+words, the player chibi from a world (clothes, held items, wounds, wet), sizes and poses.
+
 ## Phone check (each phase exit)
 
 On TauriTavern on the Samsung Galaxy S20 FE, see the checklist in the phase's pull request.
