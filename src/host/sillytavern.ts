@@ -1,6 +1,6 @@
 import type { CompletionRequest, ConnectionProfile, ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
-import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, HostKind, LoreBook, LoreEntry, LorePort } from './types';
+import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, HostKind, ImagePort, ImageRequest, LoreBook, LoreEntry, LorePort } from './types';
 
 export const MODULE = 'immersive_engine';
 export const INTERCEPTOR_NAME = 'immersiveEngineInterceptor';
@@ -14,7 +14,13 @@ interface StEventSource {
 }
 interface StContext {
   chatMetadata?: Record<string, unknown>;
-  chat?: { name?: string; is_user?: boolean; is_system?: boolean; mes?: string; extra?: { type?: string } }[];
+  chat?: { name?: string; is_user?: boolean; is_system?: boolean; mes?: string; extra?: Record<string, unknown> & { type?: string } }[];
+  characterId?: string | number;
+  groupId?: string | null;
+  addOneMessage?: (message: unknown, options?: Record<string, unknown>) => void;
+  saveChat?: () => Promise<void>;
+  generateQuietPrompt?: (args: { quietPrompt: string; skipWIAN?: boolean; responseLength?: number }) => Promise<string>;
+  executeSlashCommandsWithOptions?: (text: string, options?: Record<string, unknown>) => Promise<{ pipe?: string; isError?: boolean; errorMessage?: string }>;
   name1?: string;
   name2?: string;
   getCurrentChatId?: () => string | undefined;
@@ -97,6 +103,7 @@ export class SillyTavernHost implements HostAdapter {
   readonly bulk: BulkPort;
   readonly model: ModelPort;
   readonly lore: LorePort;
+  readonly images: ImagePort;
   /** Raw World Info entries last loaded, so fields the engine does not use survive a save. */
   private readonly rawBooks = new Map<string, Record<string, Record<string, unknown>>>();
 
@@ -117,6 +124,80 @@ export class SillyTavernHost implements HostAdapter {
       complete: (req) => this.complete(req),
     };
     this.lore = { load: (name) => this.loadBook(name), save: (book) => this.saveBook(book) };
+    this.images = {
+      available: () => {
+        const sd = this.ctx().extensionSettings.sd as { source?: string } | undefined;
+        // 'extras' is SillyTavern's default source and the old, mostly retired Extras server: treat it as not set up.
+        return !!sd?.source && sd.source !== 'extras' && typeof this.ctx().executeSlashCommandsWithOptions === 'function';
+      },
+      generate: (req) => this.generateImage(req),
+    };
+  }
+
+  /** Through the Image Generation extension's /sd command (quiet: not posted to the chat, not in a gallery). */
+  private async generateImage(req: ImageRequest): Promise<string> {
+    const run = this.ctx().executeSlashCommandsWithOptions;
+    if (!run) throw new Error('This SillyTavern version cannot run slash commands');
+    const clean = (t: string) => t.replace(/[|]/g, '/').replace(/\{\{|\}\}/g, '').replace(/\s+/g, ' ').trim();
+    const args = ['quiet=true', 'gallery=false'];
+    if (req.negative) args.push(`negative="${clean(req.negative).replace(/"/g, "'")}"`);
+    if (req.width) args.push(`width=${Math.round(req.width)}`);
+    if (req.height) args.push(`height=${Math.round(req.height)}`);
+    const result = await run(`/sd ${args.join(' ')} ${clean(req.prompt)}`, { handleParserErrors: true, handleExecutionErrors: true });
+    const url = String(result?.pipe ?? '').trim();
+    if (!url || result?.isError) throw new Error(result?.errorMessage || 'Image generation returned nothing. Check the Image Generation settings, or copy the prompt instead.');
+    return url;
+  }
+
+  canStartChat(): boolean {
+    const ctx = this.ctx();
+    return (ctx.characterId !== undefined && ctx.characterId !== null) || !!ctx.groupId;
+  }
+
+  async newChat(): Promise<string | null> {
+    const run = this.ctx().executeSlashCommandsWithOptions;
+    if (!run) throw new Error('This SillyTavern version cannot start a chat from an extension');
+    const before = this.getChatId();
+    await run('/newchat', { handleParserErrors: true, handleExecutionErrors: true });
+    for (let i = 0; i < 100; i++) {
+      const id = this.getChatId();
+      if (id && id !== before) return id;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return this.getChatId();
+  }
+
+  async appendMessage(text: string): Promise<number> {
+    const ctx = this.ctx();
+    if (!ctx.chat) throw new Error('No chat open');
+    const now = new Date();
+    const sendDate = now.toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const extra = { api: 'manual', model: 'Immersive Engine', gen_id: now.getTime() };
+    const message = {
+      name: String(ctx.name2 ?? ''),
+      is_user: false,
+      is_system: false,
+      send_date: sendDate,
+      mes: text,
+      extra,
+      swipe_id: 0,
+      swipes: [text],
+      swipe_info: [{ send_date: sendDate, gen_started: null, gen_finished: null, extra }],
+    };
+    ctx.chat.push(message);
+    const id = ctx.chat.length - 1;
+    const types = ctx.eventTypes ?? ctx.event_types ?? {};
+    ctx.addOneMessage?.(message);
+    if (types.CHARACTER_MESSAGE_RENDERED) await (ctx.eventSource as unknown as { emit(e: string, ...a: unknown[]): Promise<void> }).emit(types.CHARACTER_MESSAGE_RENDERED, id, 'extension');
+    await ctx.saveChat?.();
+    return id;
+  }
+
+  async narrate(instruction: string): Promise<string> {
+    const ctx = this.ctx();
+    if (ctx.generateQuietPrompt) return String(await ctx.generateQuietPrompt({ quietPrompt: instruction }));
+    if (ctx.generateRaw) return String(await ctx.generateRaw({ prompt: instruction }));
+    throw new Error('This SillyTavern version cannot generate text for extensions');
   }
 
   private async loadBook(name: string): Promise<LoreBook | null> {

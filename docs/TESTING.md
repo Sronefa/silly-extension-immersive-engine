@@ -19,6 +19,12 @@ gossip reach, pledges going overdue, perception gating), `tests/agents/lorebook.
 FIFO activation, identity gating, the tool loop with a merge) and `tests/host/phase3.test.ts` (the day 1 to day 10
 exit test through the full app with exact swipe replay of world ticks, and chat view parsing).
 
+Phase 4 adds `tests/systems/creator.test.ts` (every start and look preset builds a world, look words and image
+prompts, lower bodies, the Balanced budget, shrunk starts, captives' restraints, hunger and marks, the cast, the
+character prompt, the v4 to v5 migration), `tests/host/phase4.test.ts` (the exit test: a new chat from the creator
+with a locked portrait, a filled tracker, a lorebook entry and an opening scene, swipe and reload; the studio's NPC
+visual profile; AI suggests) and `tests/ui/creator.test.tsx` (every creator step renders, paint, lock and begin).
+
 ## Tests in a real SillyTavern
 
 `tests/browser/st-smoke.spec.ts` drives a real SillyTavern on a phone-sized Chromium:
@@ -60,7 +66,26 @@ Mira", that the lorebook agent created her entry in the chat's own `IE · <chat>
 identity frozen, secrets for the narrator only), the chat view bubbles and raw toggle, her People card, and that
 everything survives a reload.
 
+`tests/browser/st-creator.spec.ts` is the Phase 4 exit check. `scripts/st-use-stub.mjs` also points SillyTavern's
+Image Generation at the stub (source "auto", the AUTOMATIC1111 web UI), which answers `/sdapi/v1/txt2img` with a
+tiny PNG and logs every prompt. In a chat that already has a story, it opens the creator from the drawer, lets the AI
+suggest the origin and add look details, picks "Caged awaiting sale" with chained wrists and vigilant guards, adds a
+secret, names the character, paints and locks the portrait and begins. It checks the new chat, the world (race, place,
+the cast named by the AI, restraints), the opening scene drawn by the chat view, the hidden secret in the narrator's
+state, the player's entry in the new chat's lorebook, the portrait and the A-pose in the album, the studio painting
+an NPC from a saved visual profile (his face replaces the silhouette in the chat) and a reload.
+
 `ST_URL` overrides the address (default `http://127.0.0.1:8000`). CI runs the same test in the `smoke` job.
+
+`tests/browser/st-iso.spec.ts` is the G1 check (iso game view) on a Galaxy S20 FE sized screen: it opens the view
+from the drawer's Play tile, samples the frame stats, walks by tap (to the exact spot), by keyboard and by joystick,
+climbs to the gallery, pauses, switches to the lighter mode, remaps a key, leaves and reopens. For G2 it checks the
+place people's poses and sizes, puts a crimson cloak and a torch on the player through the tracker and waits for
+the chibi to repaint, and sits the player down from the menu. The cloud browser
+renders WebGL in software, so its frame rate says nothing about a phone; the test checks the CPU work per frame
+(under 4 ms) instead, and the real 60 fps check happens on the phone. Unit tests for the projection, place format,
+collision, pathfinding and the place session are in `tests/game/`; `tests/game/chibi.test.ts` covers the chibi
+words, the player chibi from a world (clothes, held items, wounds, wet), sizes and poses.
 
 ## Phone check (each phase exit)
 

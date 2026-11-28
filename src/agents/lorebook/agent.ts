@@ -27,6 +27,8 @@ import { applySections, BOOK_SUFFIX, ENTRY_TYPES, formatEntry, parseEntry, place
  */
 
 export const LORE_MARKER = '[Immersive Engine · lorebook agent]';
+/** Link key of the player character's own entry. */
+export const PLAYER_LINK = 'player:self';
 export const LORE_PROMPT_HEADER = '[Lorebook: lasting facts about the people and places in view. Sections marked "narrator only" are secrets: let them shape the story, never reveal them.]';
 
 const Str = (max: number) => z.string().transform((s) => s.trim().slice(0, max));
@@ -202,6 +204,9 @@ export class LoreService {
   active(world: Readonly<World>, text: string): ActiveEntry[] {
     if (!this.chatId) return [];
     const pinned: string[] = [];
+    // The player character's own entry is always in view once the creator wrote it.
+    const self = this.index.links[PLAYER_LINK];
+    if (self && this.entry(self)) pinned.push(self);
     for (const id of world.scene.present) {
       const ref = this.linkOf('npc', id);
       if (ref) pinned.push(ref);
@@ -274,6 +279,31 @@ export class LoreService {
         this.onChange();
       }
       return made;
+    });
+  }
+
+  /**
+   * The player character's entry, written by the creator when the story begins (and rewritten if the creator runs
+   * again in this chat). It is a person entry linked to the player and always active.
+   */
+  writePlayer(record: EntryRecord): Promise<string | null> {
+    return this.serial(async () => {
+      if (!this.chatId) return null;
+      const existing = this.index.links[PLAYER_LINK];
+      if (existing && this.entry(existing)) {
+        const changes = SECTIONS.npc.map((name) => ({ name, text: record.sections[name] ?? '' }));
+        this.entry(existing)!.comment = record.title;
+        await this.commit(existing, changes, true, record.updated, [record.title]);
+        this.log(`Creator: rewrote the entry for ${record.title}`);
+        await this.persist();
+        this.onChange();
+        return existing;
+      }
+      const ref = await this.create('npc', record, PLAYER_LINK);
+      this.log(`Creator: new entry for ${record.title} (the player character)`);
+      await this.persist();
+      this.onChange();
+      return ref;
     });
   }
 

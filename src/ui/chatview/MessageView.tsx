@@ -74,11 +74,13 @@ export interface MessageViewProps {
   resolve: (name: string) => Speaker;
   emotionOf: (npcId: string) => string;
   onFace: (npcId: string) => void;
+  /** The current face image of a subject ('player' or an NPC id) for an emotion, from the album. */
+  faceOf?: (subject: string, emotion: string) => string | null;
   raw: boolean;
   onToggleRaw: () => void;
 }
 
-export function MessageView({ segments, resolve, emotionOf, onFace, raw, onToggleRaw }: MessageViewProps) {
+export function MessageView({ segments, resolve, emotionOf, onFace, faceOf, raw, onToggleRaw }: MessageViewProps) {
   return (
     <div class="iee-cv-body">
       <button type="button" class="iee-cv-raw" onClick={onToggleRaw} aria-pressed={raw} title="Show what the LLM wrote" data-testid="iee-cv-raw">
@@ -100,6 +102,8 @@ export function MessageView({ segments, resolve, emotionOf, onFace, raw, onToggl
             );
           const who = resolve(s.speaker);
           const emotion = s.emotion || (who.npcId ? emotionOf(who.npcId) : '');
+          const subject = who.isPlayer ? 'player' : who.npcId;
+          const face = who.portrait ?? (subject && faceOf ? faceOf(subject, emotion) : null);
           return (
             <div key={i} class={`iee-cv-line iee-cv-line--${s.mode}${who.isPlayer ? ' is-player' : ''}`} data-testid="iee-cv-line" data-speaker={who.label}>
               <button
@@ -109,8 +113,8 @@ export function MessageView({ segments, resolve, emotionOf, onFace, raw, onToggl
                 aria-label={`${who.label}${emotion ? `, ${emotion}` : ''}`}
                 disabled={!who.npcId}
               >
-                {who.portrait ? <img src={who.portrait} alt="" /> : <Silhouette hue={who.hue} />}
-                {!who.portrait && !who.isPlayer && <span class="iee-cv-face__dot" title="Portrait not made yet" />}
+                {face ? <img src={face} alt="" /> : <Silhouette hue={who.hue} />}
+                {!face && who.npcId && <span class="iee-cv-face__dot" title="Portrait not made yet" />}
               </button>
               <div class="iee-cv-bubble">
                 <span class="iee-cv-who">

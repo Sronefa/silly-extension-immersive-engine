@@ -1,6 +1,10 @@
+import { effect } from '@preact/signals';
 import { render } from 'preact';
 import type { EngineApp } from '../app';
+import { CreatorSheet } from './creator/CreatorSheet';
+import { loadCreator } from './creator/store';
 import { Drawer } from './Drawer';
+import { openGame } from './game';
 import { Hud } from './Hud';
 import { EditPanel } from './sheets/EditPanel';
 import { FixPanel } from './sheets/FixPanel';
@@ -10,6 +14,7 @@ import { PeopleCard, PeopleSheet } from './sheets/PeopleSheet';
 import { ChatViewController } from './chatview/controller';
 import { SelfSheet } from './sheets/SelfSheet';
 import { StateSheet } from './sheets/StateSheet';
+import { StudioSheet } from './sheets/StudioSheet';
 import { openSheet } from './state';
 
 function Sheets({ app }: { app: EngineApp }) {
@@ -33,6 +38,10 @@ function Sheets({ app }: { app: EngineApp }) {
       return <CalendarSheet app={app} />;
     case 'backstage':
       return <BackstageSheet app={app} />;
+    case 'creator':
+      return <CreatorSheet app={app} />;
+    case 'studio':
+      return <StudioSheet app={app} />;
     default:
       return null;
   }
@@ -42,7 +51,7 @@ function Root({ app }: { app: EngineApp }) {
   return (
     <>
       <Hud app={app} />
-      {app.status.value !== 'no-chat' && <Drawer />}
+      {app.status.value !== 'no-chat' && <Drawer onPlay={() => void openGame(app).catch((e) => console.error('[Immersive Engine] game view failed to load', e))} />}
       <Sheets app={app} />
       {app.status.value === 'ready' && <PeopleCard app={app} />}
     </>
@@ -54,7 +63,15 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   root.classList.add('iee-root');
   render(<Root app={app} />, root);
   const stopChatView = new ChatViewController(app).start();
+  void loadCreator(app.host.bulk);
+  // Automatic portraits: whenever the scene or the album changes, paint the next missing face (one at a time).
+  const stopAuto = effect(() => {
+    void app.viewVersion.value;
+    void app.media.version.value;
+    if (app.status.value === 'ready' && app.settings.value.images.mode === 'auto') setTimeout(() => void app.studio.auto(), 0);
+  });
   return () => {
+    stopAuto();
     stopChatView();
     render(null, root);
   };

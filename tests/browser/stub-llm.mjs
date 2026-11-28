@@ -87,6 +87,7 @@ function delta(key) {
   const j = /^j(\d+)$/.exec(key);
   if (j) return journey(Number(j[1]));
   if (/^j\d+-alt$/.test(key)) return { activity: 'action', minutes: 2, tension: 'tense' };
+  if (key === 'opening') return { activity: 'wait', minutes: 2, tension: 'tense', mood: 'grim' };
   if (key === 'greet') return { activity: 'talk', minutes: 2, location: place('The Rusty Anchor'), present: [person('Seraphina')], mood: 'calm', tension: 'calm' };
   const alt = /^t(\d+)-alt$/.exec(key);
   if (alt) return { activity: 'walk', minutes: 40, location: place('Alley'), present: [person('Thief', false, 'a ragged thief')], tension: 'dangerous', mood: 'menacing' };
@@ -104,7 +105,54 @@ function delta(key) {
   };
 }
 
-const log = { main: [], extraction: 0, fix: 0, tick: 0, lore: 0, read: [] };
+const log = { main: [], extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [], read: [] };
+
+// Phase 4: the creator's calls (AI suggests, the cast, NPC visual profiles, the opening scene).
+const CAST_NAMES = ['Dorran Vex', 'Brenna Hale', 'Kesh', 'Ivo Marr', 'Tamsin Reed', 'Oro'];
+function creator(all) {
+  if (all.includes('[Immersive Engine · creator suggests]')) {
+    log.creator.suggest++;
+    if (/Fill these fields: preset, sex/.test(all) || /Look presets:/.test(all)) return JSON.stringify({ preset: 'wood-elf', sex: 'female' });
+    return JSON.stringify({ name: 'Lysa' });
+  }
+  if (all.includes('[Immersive Engine · look details]')) {
+    log.creator.details++;
+    return JSON.stringify({ details: ['a thin scar through the left eyebrow', 'freckles across the nose'] });
+  }
+  if (all.includes('[Immersive Engine · creator cast]')) {
+    log.creator.cast++;
+    const seats = [...all.matchAll(/^(\d+): ([^;\n]+)/gm)].map((m) => Number(m[1]));
+    return JSON.stringify({ people: seats.map((index) => ({ index, name: CAST_NAMES[index % CAST_NAMES.length], description: index === 0 ? 'a lean slaver with rings on every finger' : 'a tired captive with a split lip', secret: index === 0 ? 'owes a crime lord' : '', traits: index === 0 ? ['greedy'] : ['wary'] })) });
+  }
+  if (all.includes('[Immersive Engine · npc look]')) {
+    log.creator.look++;
+    return JSON.stringify({ tags: ['1boy', 'lean', 'rings', 'black hair', 'narrow face'], natural: 'A lean man with black hair, a narrow face and many rings.' });
+  }
+  if (all.includes('[Immersive Engine · opening scene]')) {
+    log.creator.opening++;
+    return 'Cold iron bars press against your back. Straw, damp and sour, sticks to your bare feet.\n[Dorran Vex|smug] "Buyers soon, little bird." He taps the cage with a ringed finger. ⟦d:opening⟧';
+  }
+  return null;
+}
+
+// A stand-in for the AUTOMATIC1111 web UI (SillyTavern's "auto" image source): a flat-colored PNG per request.
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+function sdapi(method, url, body) {
+  if (url.startsWith('/sdapi/v1/txt2img')) {
+    log.images.push({ prompt: body.prompt ?? '', negative: body.negative_prompt ?? '', width: body.width, height: body.height });
+    return { images: [PNG_1PX], parameters: {}, info: '{}' };
+  }
+  if (url.startsWith('/sdapi/v1/options')) return {};
+  if (url.startsWith('/sdapi/v1/sd-models')) return [{ title: 'stub.safetensors', model_name: 'stub' }];
+  if (url.startsWith('/sdapi/v1/samplers')) return [{ name: 'Euler a' }];
+  if (url.startsWith('/sdapi/v1/schedulers')) return [{ name: 'automatic', label: 'Automatic' }];
+  if (url.startsWith('/sdapi/v1/upscalers')) return [{ name: 'None' }];
+  if (url.startsWith('/sdapi/v1/latent-upscale-modes')) return [{ name: 'Latent' }];
+  if (url.startsWith('/sdapi/v1/sd-vae') || url.startsWith('/sdapi/v1/sd-modules')) return [];
+  if (url.startsWith('/sdapi/v1/progress')) return { progress: 0, state: { job_count: 0 } };
+  if (url.startsWith('/sdapi/v1/interrupt')) return {};
+  return null;
+}
 const swipes = new Map();
 
 function text(content) {
@@ -116,6 +164,8 @@ function text(content) {
 function reply(body) {
   const messages = body.messages ?? [];
   const all = messages.map((m) => text(m.content)).join('\n');
+  const made = creator(all);
+  if (made !== null) return made;
   if (all.includes('[Immersive Engine · state fix]')) {
     log.fix++;
     return JSON.stringify({ minutes: -30, present: [], explanation: 'Everyone had left, and it was half an hour earlier.' });
@@ -182,8 +232,14 @@ const server = createServer((req, res) => {
       log.tick = 0;
       log.lore = 0;
       log.read = [];
+      log.creator = { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 };
+      log.images = [];
       swipes.clear();
       return send(200, { ok: true });
+    }
+    if (req.url?.startsWith('/sdapi/')) {
+      const out = sdapi(req.method, req.url, req.method === 'POST' ? JSON.parse(raw || '{}') : {});
+      if (out !== null) return send(200, out);
     }
     if (req.method === 'POST' && req.url?.endsWith('/chat/completions')) {
       const body = JSON.parse(raw || '{}');

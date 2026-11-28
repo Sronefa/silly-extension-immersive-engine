@@ -52,6 +52,22 @@ export const SettingsSchema = z.object({
       maxSteps: z.number().int().min(1).max(6).default(3),
     })
     .prefault({}),
+  images: z
+    .object({
+      /** auto: make missing portraits by itself; dot: show a red dot and wait for a tap; off: never ask. */
+      mode: z.enum(['auto', 'dot', 'off']).default('dot'),
+      /** Cut the plain background out of A-pose images so the paper doll stands on a transparent background. */
+      removeBackground: z.boolean().default(true),
+      /** Make the A-pose right after the portrait is locked in the creator. */
+      apose: z.boolean().default(true),
+    })
+    .prefault({}),
+  creator: z
+    .object({
+      /** Offer the creator when a chat has no character yet. */
+      offer: z.boolean().default(true),
+    })
+    .prefault({}),
   chatView: z
     .object({
       /** Show replies as narrator prose and speaker bubbles with portraits. */
