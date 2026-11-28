@@ -1,0 +1,103 @@
+/* Immersive Engine UI. Everything is scoped under #iee-root / .iee-* so SillyTavern themes and
+   markup changes cannot break it, and it cannot break them. Colors follow the active ST theme. */
+#iee-root {
+  --iee-bg: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, 0.85));
+  --iee-fg: var(--SmartThemeBodyColor, #dcdcd2);
+  --iee-muted: color-mix(in srgb, var(--iee-fg) 60%, transparent);
+  --iee-border: var(--SmartThemeBorderColor, rgba(0, 0, 0, 0.5));
+  --iee-accent: var(--SmartThemeQuoteColor, #e18a24);
+  --iee-ok: #5cb85c;
+  --iee-warn: #e0a800;
+  --iee-err: #d9534f;
+  position: fixed;
+  top: var(--topBarBlockSize, 40px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  font-family: var(--mainFontFamily, system-ui, sans-serif);
+  font-size: calc(var(--mainFontSize, 15px) * 0.9);
+}
+
+.iee-hud {
+  pointer-events: auto;
+  width: min(var(--sheldWidth, 50vw), 100vw);
+  max-width: 100vw;
+  box-sizing: border-box;
+  color: var(--iee-fg);
+  background: var(--iee-bg);
+  backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+  -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+  border: 1px solid var(--iee-border);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+}
+
+.iee-hud__strip {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  /* Phone-friendly tap target. */
+  min-height: 32px;
+  padding: 4px 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.iee-hud__strip:focus-visible {
+  outline: 2px solid var(--iee-accent);
+  outline-offset: -2px;
+}
+
+.iee-hud__title {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.iee-hud__clock {
+  margin-left: auto;
+  color: var(--iee-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.iee-hud__chevron {
+  color: var(--iee-muted);
+}
+
+.iee-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--iee-muted);
+}
+.iee-dot--ready { background: var(--iee-ok); }
+.iee-dot--loading { background: var(--iee-warn); }
+.iee-dot--error { background: var(--iee-err); }
+
+.iee-hud__panel {
+  padding: 4px 12px 10px;
+  border-top: 1px solid var(--iee-border);
+}
+
+.iee-hud__panel dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0;
+}
+.iee-hud__panel dt { color: var(--iee-muted); }
+.iee-hud__panel dd { margin: 0; overflow-wrap: anywhere; }
+
+.iee-hud__warning { color: var(--iee-warn); margin: 6px 0 0; }
+.iee-hud__note { color: var(--iee-muted); margin: 6px 0 0; font-size: 0.9em; }
+
+@media (max-width: 1000px) {
+  .iee-hud { width: 100vw; border-radius: 0 0 8px 8px; border-left: none; border-right: none; }
+}

@@ -1,0 +1,33 @@
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['dist/**', 'node_modules/**', 'test-results/**', 'playwright-report/**'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  {
+    // Layer rule from the plan: only src/host may touch SillyTavern, and the engine core imports nothing outside itself.
+    files: ['src/core/**/*.ts', 'src/systems/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['**/host/**', '**/ui/**', '**/ai/**', '**/game/**', '**/agents/**', 'preact', 'preact/*', '@preact/*'] }],
+      'no-restricted-globals': ['error', 'SillyTavern', 'window', 'document', 'localStorage'],
+    },
+  },
+  {
+    files: ['src/ai/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['**/ui/**', '**/game/**', '**/host/sillytavern*'] }],
+      'no-restricted-globals': ['error', 'SillyTavern'],
+    },
+  },
+  {
+    files: ['scripts/**/*.mjs', 'playwright.config.ts'],
+    languageOptions: { globals: { process: 'readonly', console: 'readonly', URL: 'readonly' } },
+  },
+);
