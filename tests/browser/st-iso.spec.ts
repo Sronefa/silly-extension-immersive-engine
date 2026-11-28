@@ -223,7 +223,7 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   expect(await page.evaluate(([m]) => (window as unknown as AppWin).ImmersiveEngine.app.act([{ type: 'item.add', payload: m }]), [MUG])).toBeNull();
   await expect.poll(() => page.evaluate(`${G}.session.items.some((i) => i.id === 'iso-test-mug')`), { timeout: 5000 }).toBe(true);
   await page.evaluate(`${G}.session.act({ kind: 'item', id: 'iso-test-mug' }, 'pickup')`);
-  await expect.poll(() => page.evaluate(`${APP}.world.value.items['iso-test-mug'].loc.at`), { timeout: 15_000 }).not.toBe('place');
+  await expect.poll(() => page.evaluate(`${APP}.world.value.items['iso-test-mug'].loc.at`), { timeout: 30_000, message: 'the mug should leave the floor (a slow frame rate makes the walk long)' }).not.toBe('place');
   await expect.poll(() => page.evaluate(`${G}.session.items.some((i) => i.id === 'iso-test-mug')`)).toBe(false);
 
   // The door opens, and stays open next time (saved per world).

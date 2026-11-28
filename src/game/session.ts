@@ -299,9 +299,18 @@ export class PlaceSession {
     }
   }
 
+  /** Advance the place by `dt` seconds. A slow frame runs in steps of at most 0.1 s, so time keeps its pace on slow phones. */
   update(dt: number, input: MoveInput): void {
     if (this.paused || dt <= 0) return;
-    dt = Math.min(dt, 0.1);
+    let left = Math.min(dt, 0.5);
+    while (left > 1e-6) {
+      const step = Math.min(left, 0.1);
+      this.tick(step, input);
+      left -= step;
+    }
+  }
+
+  private tick(dt: number, input: MoveInput): void {
     const p = this.player;
     const push = Math.min(1, Math.hypot(input.dx, input.dy));
     if (p.tween) {
