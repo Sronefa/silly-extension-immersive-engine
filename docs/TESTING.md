@@ -14,6 +14,11 @@ treatment menus, cuffs blocking the Inventory, the 10 cm curse, skills by use, t
 determinism) and `tests/host/phase2.test.ts` (wounds, items and restraints from replies through the full app,
 exact swipes, menu actions surviving swipes, the UI lock).
 
+Phase 3 adds `tests/systems/people.test.ts` (memory merging, belief supersession, recall scoring, fading, bonds,
+gossip reach, pledges going overdue, perception gating), `tests/agents/lorebook.test.ts` (drafting, pinning and
+FIFO activation, identity gating, the tool loop with a merge) and `tests/host/phase3.test.ts` (the day 1 to day 10
+exit test through the full app with exact swipe replay of world ticks, and chat view parsing).
+
 ## Tests in a real SillyTavern
 
 `tests/browser/st-smoke.spec.ts` drives a real SillyTavern on a phone-sized Chromium:
@@ -47,6 +52,13 @@ npm run test:browser
 `tests/browser/st-body.spec.ts` is the Phase 2 exit check: the stub plays a 3-day journey (travel, meals, rest,
 sleep, a fight that leaves a cut, cuffs at the end). It checks the needs words each day, treats the cut from the Self
 sheet, moves an item in the Inventory grid, checks the cut heals, and that cuffs behind the back lock the Inventory.
+
+`tests/browser/st-people.spec.ts` is the Phase 3 exit check: Mira is met on day 1 at an inn (a silver ring, a
+dagger hidden while she is in the kitchen, a promise), then nine days on the road, then back on day 10. It checks
+she remembers the ring and the promise but not the dagger, that her off-screen life shows up as "Since ... last saw
+Mira", that the lorebook agent created her entry in the chat's own `IE · <chat> · NPCs` book (listed in World Info,
+identity frozen, secrets for the narrator only), the chat view bubbles and raw toggle, her People card, and that
+everything survives a reload.
 
 `ST_URL` overrides the address (default `http://127.0.0.1:8000`). CI runs the same test in the `smoke` job.
 

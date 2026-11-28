@@ -27,6 +27,14 @@ export default tseslint.config(
     },
   },
   {
+    // Agents run through the AI gateway and the host ports; they never touch SillyTavern or the UI directly.
+    files: ['src/agents/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['**/ui/**', '**/game/**', '**/host/sillytavern*', 'preact', 'preact/*', '@preact/*'] }],
+      'no-restricted-globals': ['error', 'SillyTavern', 'window', 'document', 'localStorage'],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs', 'tests/**/*.mjs', 'playwright.config.ts'],
     languageOptions: { globals: { process: 'readonly', console: 'readonly', URL: 'readonly' } },
   },

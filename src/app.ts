@@ -2,6 +2,10 @@ import { batch, signal } from '@preact/signals';
 import type { TurnMessage } from './ai/extraction';
 import { extractionJob, fixJob } from './ai/extraction';
 import { AiGateway } from './ai/gateway';
+import { SPEAKER_FORMAT_PROMPT } from './ai/format';
+import { npcTickJob } from './ai/npcTick';
+import type { LoreMessage } from './agents/lorebook/agent';
+import { LoreService } from './agents/lorebook/agent';
 import type { Patch, PatchLogEntry, PatchSource } from './core/patch';
 import { PatchError } from './core/patch';
 import type { LoadOutcome } from './core/persistence';
@@ -13,6 +17,8 @@ import type { Settings } from './settings';
 import { parseSettings } from './settings';
 import type { SyncData } from './sync';
 import { deltaKey, emptySync, firstDivergence, hashText, isPending, isStory, parseSync, pruneSync } from './sync';
+import type { TickResult } from './systems/people';
+import { planTick, tickPatches, TickResultSchema } from './systems/people';
 import { calendarFor } from './systems/time';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
 import { createTracker, stateInWords, turnPatches } from './systems/tracker';
@@ -36,6 +42,10 @@ export interface FixProposal {
 
 const LOG = '[Immersive Engine]';
 const STATE_PROMPT_KEY = 'state';
+const LORE_PROMPT_KEY = 'lore';
+const FORMAT_PROMPT_KEY = 'format';
+/** World ticks per reply at most (each covers up to a batch of important people). */
+const MAX_TICKS_PER_REPLY = 2;
 
 /**
  * Wires host, engine core, AI gateway and UI state together. It owns the one Timeline of the open chat,
@@ -60,6 +70,14 @@ export class EngineApp {
   readonly gateway: AiGateway;
   /** Notes from the last extractions (clamped times, refused patches), newest last. */
   readonly notes = signal<string[]>([]);
+  /** The lorebook agent of the open chat. */
+  readonly lore: LoreService;
+  /** Bumped whenever the lorebook container changes, so sheets re-render. */
+  readonly loreVersion = signal(0);
+  /** Bumped when a message's view should be redrawn (its delta or the roster changed). */
+  readonly viewVersion = signal(0);
+  private loreBusy = false;
+  private loreAgain = false;
 
   private timeline: Timeline | null = null;
   private timelineChat: string | null = null;
@@ -86,6 +104,15 @@ export class EngineApp {
     this.store = new WorldStore(host.header, host.bulk, { registry: this.tracker.patches });
     this.settings.value = parseSettings(host.readSettings());
     this.gateway = new AiGateway(host.model, this.settings.value.gateway);
+    this.lore = new LoreService(host.lore, host.bulk, (spec) => this.gateway.run(spec), this.loreOptions(), () => {
+      this.loreVersion.value++;
+      this.updatePrompt();
+    });
+  }
+
+  private loreOptions() {
+    const l = this.settings.value.lore;
+    return { every: l.every, maxActive: l.maxActive, maxSteps: l.maxSteps };
   }
 
   async start(): Promise<void> {
@@ -115,7 +142,74 @@ export class EngineApp {
         void this.reconcile();
       }),
     );
+    this.host.registerCommand('iee-lore', 'Immersive Engine: run a lorebook pass now; add an order to make it a manual pass (e.g. /iee-lore Mira is secretly a noble).', (args) =>
+      this.lorePass(args.trim() || undefined),
+    );
     await this.switchChat();
+  }
+
+  /** A lorebook pass now (the slash command). With an order it is a manual pass that may rewrite identities. */
+  async lorePass(order?: string): Promise<string> {
+    await this.idle();
+    const world = this.timeline?.world;
+    if (!world || !this.lore.openChat) return 'No chat open.';
+    await this.lore.ensureEntries(world, calendarFor(world));
+    return this.lore.run(world, calendarFor(world), this.loreMessages(), order ?? 'Review the story so far and save the scene: record any lasting facts, people and places that are missing.');
+  }
+
+  private loreMessages(): LoreMessage[] {
+    return this.host
+      .getChat()
+      .filter((m) => !m.isSystem && !isPending(m))
+      .map((m) => ({ id: m.id, name: m.name || (m.isUser ? 'Player' : 'Narrator'), isUser: m.isUser, text: m.text }));
+  }
+
+  /** Create entries for new important people and places, and run an automatic pass when one is due. */
+  private async loreTurn(chatId: string): Promise<void> {
+    const s = this.settings.value;
+    if (!s.lore.enabled || !this.timeline || this.lore.openChat !== chatId) return;
+    if (this.loreBusy) {
+      // Check again once the current pass is done (a promotion may have happened meanwhile).
+      this.loreAgain = true;
+      return;
+    }
+    this.loreBusy = true;
+    this.loreAgain = false;
+    try {
+      const world = this.timeline.world;
+      const cal = calendarFor(world);
+      await this.lore.ensureEntries(world, cal);
+      const msgs = this.loreMessages();
+      const last = [...msgs].reverse().find((m) => !m.isUser);
+      if (s.tracker.extraction && last && this.lore.due(last.id) && this.host.getChatId() === chatId) {
+        this.activity.value = 'Updating the lorebook';
+        try {
+          await this.lore.run(this.timeline?.world ?? world, cal, msgs);
+        } finally {
+          this.activity.value = null;
+        }
+      }
+    } catch (error) {
+      console.warn(LOG, 'Lorebook agent failed', error);
+    } finally {
+      this.loreBusy = false;
+    }
+    if (this.loreAgain) {
+      this.loreAgain = false;
+      await this.loreTurn(chatId);
+    }
+  }
+
+  /** Resolves when the lorebook agent has nothing left to do (for tests and the slash command). */
+  async loreIdle(): Promise<void> {
+    while (this.loreBusy || this.loreAgain) await new Promise((r) => setTimeout(r, 5));
+  }
+
+  /** What the extraction read from a message's current text (for the chat view's speaker fallback). */
+  deltaFor(messageId: number): Delta | null {
+    const msg = this.host.getChat()[messageId];
+    if (!msg) return null;
+    return this.sync.deltas[deltaKey(messageId, msg.text)] ?? null;
   }
 
   stop(): void {
@@ -126,6 +220,7 @@ export class EngineApp {
     const next = parseSettings(change(structuredClone(this.settings.value)));
     this.settings.value = next;
     this.gateway.configure(next.gateway);
+    this.lore.options = this.loreOptions();
     this.host.writeSettings(next);
     this.updatePrompt();
   }
@@ -250,10 +345,15 @@ export class EngineApp {
         this.status.value = chatId ? 'loading' : 'no-chat';
       });
       this.updatePrompt();
-      if (!chatId) return;
+      if (!chatId) {
+        await this.lore.open(null);
+        return;
+      }
       try {
         const result = await this.store.load(chatId);
         if (this.host.getChatId() !== chatId) return; // switched again while loading; the next job handles it
+        await this.lore.open(chatId);
+        if (this.host.getChatId() !== chatId) return;
         this.timeline = result.timeline;
         this.timelineChat = chatId;
         this.sync = result.outcome === 'migrated' ? emptySync() : parseSync(result.sync);
@@ -340,12 +440,65 @@ export class EngineApp {
           this.note(`A correction no longer fits after message ${id} and was skipped: ${(error as Error).message}`);
         }
       }
+      if (!pending) {
+        const aborted = await this.worldTick(timeline, chatId, id, key);
+        if (aborted) return;
+      }
       // A reply still generating gets its corrections (so the new swipe is written from them) but no read yet.
       if (!pending) this.sync.applied[id] = hashText(msg.text);
       this.publish();
     }
+    this.viewVersion.value++;
     this.updatePrompt();
     this.scheduleSave();
+    void this.loreTurn(chatId);
+  }
+
+  /**
+   * The batched world tick after a reply: off-screen lives of important people who are away, and the nightly
+   * reflection. Its answer is cached with the reply's text, so a swipe back replays the same lives exactly.
+   * Returns true when the chat changed meanwhile (the caller stops).
+   */
+  private async worldTick(timeline: Timeline, chatId: string, id: number, key: string): Promise<boolean> {
+    for (let n = 0; n < MAX_TICKS_PER_REPLY; n++) {
+      const plan = planTick(timeline.world);
+      if (!plan) return false;
+      const tkey = `${key}#${n}`;
+      let raw = this.sync.ticks[tkey];
+      if (raw === undefined) {
+        const s = this.settings.value;
+        if (plan.npcs.length === 0 || !s.tracker.extraction || !s.people.ticks) raw = null;
+        else {
+          this.activity.value = 'Moving the world on';
+          try {
+            raw = await this.gateway.run(npcTickJob(timeline.world, plan, calendarFor(timeline.world)));
+          } catch (error) {
+            console.warn(LOG, 'World tick failed', error instanceof Error ? error.message : error);
+            raw = null;
+          } finally {
+            this.activity.value = null;
+          }
+          if (this.host.getChatId() !== chatId || this.timeline !== timeline) return true;
+        }
+        this.sync.ticks[tkey] = raw;
+      }
+      const parsed = raw === null ? null : TickResultSchema.safeParse(raw);
+      const result: TickResult | null = parsed?.success ? parsed.data : null;
+      const patches = tickPatches(timeline.world, plan, result);
+      try {
+        timeline.dispatch(patches, { source: 'world-tick', messageId: id });
+      } catch (error) {
+        this.note(`#${id}: world tick refused: ${(error as Error).message}`);
+        for (const p of patches) {
+          try {
+            timeline.dispatch([p], { source: 'world-tick', messageId: id });
+          } catch {
+            // skip the one that no longer fits
+          }
+        }
+      }
+    }
+    return false;
   }
 
   /** The chat as the tracker should read it: a reply being re-generated for a swipe counts as pending. */
@@ -450,11 +603,21 @@ export class EngineApp {
       .join('\n');
   }
 
-  /** Put the state in words into the prompt (or clear it). */
+  /** The active lorebook entries for the narrator (empty when off). */
+  lorePromptText(): string {
+    const world = this.timeline?.world;
+    const s = this.settings.value;
+    return world && s.enabled && s.lore.enabled && s.lore.inject ? this.lore.promptText(world, this.latestText()) : '';
+  }
+
+  /** Put the state in words, the active lore and the speaker format into the prompt (or clear them). */
   updatePrompt(): void {
     const s = this.settings.value;
     const text = this.promptText();
     this.host.setExtensionPrompt(STATE_PROMPT_KEY, text, { position: 'in-chat', depth: s.tracker.depth, role: 'system' });
+    this.host.setExtensionPrompt(LORE_PROMPT_KEY, this.lorePromptText(), { position: 'in-prompt', role: 'system' });
+    const format = this.timeline && s.enabled && s.chatView.enabled && s.chatView.tags ? SPEAKER_FORMAT_PROMPT : '';
+    this.host.setExtensionPrompt(FORMAT_PROMPT_KEY, format, { position: 'in-chat', depth: 0, role: 'system' });
   }
 
   private scheduleSave(): void {

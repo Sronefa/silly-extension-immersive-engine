@@ -60,6 +60,8 @@ test('a 3-day journey: needs, a healing cut, the inventory grid and cuffs that l
   await page.locator('#options_button').click();
   await page.locator('#option_start_new_chat').click();
   await page.locator('dialog[open] .popup-button-ok').click();
+  // The old chat stays on screen (and its HUD says ready) until the new one has loaded: wait for the fresh chat.
+  await expect.poll(() => chatLength(page), { timeout: 20_000 }).toBe(1);
   await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
   await expect.poll(async () => (await world(page)).clock.seconds, { timeout: 20_000 }).toBeGreaterThan(0);
 

@@ -1,4 +1,5 @@
 import { defaultBody } from '../systems/body/schema';
+import { defaultPeople } from '../systems/people/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -29,6 +30,11 @@ export const migrations: Record<number, Migration> = {
   2: (w) => {
     const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
     return { ...w, schemaVersion: 3, body: defaultBody(clock.seconds), items: {}, actions: [] };
+  },
+  // 3 -> 4 (Phase 3): people get minds (memories, beliefs), bonds, gossip and pledges; nobody remembers anything yet.
+  3: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 4, people: defaultPeople(clock.seconds) };
   },
 };
 

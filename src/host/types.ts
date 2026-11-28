@@ -28,7 +28,42 @@ export interface ChatMessage {
   text: string;
 }
 
-export type HostEvent = 'chat-changed' | 'message-received' | 'message-swiped' | 'message-edited' | 'message-deleted' | 'generation-ended';
+export type HostEvent =
+  | 'chat-changed'
+  | 'message-received'
+  | 'message-swiped'
+  | 'message-edited'
+  | 'message-deleted'
+  | 'generation-ended'
+  | 'generation-started'
+  /** A message was (re)drawn in the chat: `(messageId)`. */
+  | 'message-rendered'
+  /** Older messages were drawn at the top of the chat. */
+  | 'more-messages-loaded';
+
+/** One entry of a native lorebook (SillyTavern World Info), as the lorebook agent sees it. */
+export interface LoreEntry {
+  uid: number;
+  /** Primary keywords. */
+  key: string[];
+  /** Entry title in the World Info editor. */
+  comment: string;
+  content: string;
+  disable: boolean;
+}
+
+export interface LoreBook {
+  name: string;
+  entries: LoreEntry[];
+}
+
+/** Native lorebooks. The agent only ever passes names of books in its own per-chat container. */
+export interface LorePort {
+  /** The book, or null when it does not exist. */
+  load(name: string): Promise<LoreBook | null>;
+  /** Create or overwrite the book. */
+  save(book: LoreBook): Promise<void>;
+}
 
 /**
  * Everything the extension needs from the host app. `src/host` is the only place that imports
@@ -56,4 +91,9 @@ export interface HostAdapter {
   setInterceptor(fn: GenerateInterceptor): void;
   /** Container element the UI renders into (created once, outside the host's own markup). */
   uiRoot(): HTMLElement;
+  readonly lore: LorePort;
+  /** The drawn message block of message `id` in the chat, or null (not drawn, or no DOM). */
+  messageElement(id: number): HTMLElement | null;
+  /** Register a slash command (e.g. "iee-lore"); `run` gets the text after the command and returns a reply. */
+  registerCommand(name: string, help: string, run: (args: string) => Promise<string> | string): void;
 }
