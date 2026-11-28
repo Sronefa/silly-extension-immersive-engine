@@ -123,7 +123,7 @@ export const ItemSchema = z.object({
   restraint: RestraintSchema.nullable(),
   food: FoodSchema.nullable(),
   /** Weapons and armor: condition and make (W1). */
-  gear: GearSchema.nullable(),
+  gear: GearSchema.nullable().default(null),
   /** Wear and state, drawn as overlays (never a new image). */
   state: z.object({ wet: z.number().min(0).max(100), bloody: z.boolean(), torn: z.boolean(), broken: z.boolean() }),
   description: z.string().max(300),

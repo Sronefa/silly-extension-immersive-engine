@@ -1,0 +1,52 @@
+{
+  "_about": "How the creator's words and the item pack look on map chibis: colors for words, and a painted shape and default color for each item template. Mods can add entries; unknown items fall back by slot.",
+  "colors": {
+    "black": "#1f1b24", "dark brown": "#3b2618", "brown": "#5a3a22", "light brown": "#8a5e3a", "auburn": "#8a3a22",
+    "copper": "#b5562a", "red": "#a8281e", "strawberry blonde": "#d8925e", "blonde": "#e3c06a", "platinum blonde": "#efe3b8",
+    "white": "#f2efe8", "silver": "#c8ccd4", "grey": "#8c8c90", "gray": "#8c8c90", "orange": "#e07a2a", "pink": "#f08ab0",
+    "blue": "#3a6ad0", "ice blue": "#9ad0f0", "sea green": "#3aa08a", "leafy green": "#4a8a3a", "green": "#3f8a45", "purple": "#7a4ab0",
+    "violet": "#8a5ad0", "golden": "#e0aa30", "gold": "#e0aa30", "yellow": "#e8c83a", "hazel": "#8a6a2a", "amber": "#d08a1a",
+    "teal": "#2a8a8a", "crimson": "#9a1a2a", "navy": "#24305a", "cream": "#ece2c8", "tan": "#c08a5e", "olive": "#7a7a3a",
+    "bronze": "#a8703a", "ebony": "#3a2418", "translucent blue": "#7ab0e0", "grey-green": "#7a8a6a", "rust": "#a0502a"
+  },
+  "tones": ["#f8e4d8", "#f2d6c4", "#eec9b0", "#e8bc98", "#d8b088", "#c49a70", "#c08a5e", "#a8703e", "#8a5a36", "#6a4228", "#523220", "#3a2418"],
+  "garments": {
+    "linen-shirt": { "shape": "shirt", "color": "#e8e0cc" },
+    "chemise": { "shape": "undershirt", "color": "#f0ece0" },
+    "breeches": { "shape": "trousers", "color": "#5a4a3a" },
+    "skirt": { "shape": "skirt", "color": "#6a3a4a" },
+    "dress": { "shape": "dress", "color": "#7a3a5a" },
+    "smallclothes": { "shape": "briefs", "color": "#e8e0d0" },
+    "breastband": { "shape": "band", "color": "#e8e0d0" },
+    "wool-socks": { "shape": "socks", "color": "#9a8a7a" },
+    "leather-boots": { "shape": "boots", "color": "#4a3022" },
+    "shoes": { "shape": "shoes", "color": "#3a2a22" },
+    "wool-tunic": { "shape": "tunic", "color": "#4a6a5a" },
+    "coat": { "shape": "coat", "color": "#3a4a6a" },
+    "wool-cloak": { "shape": "cloak", "color": "#4a3a5a" },
+    "hood": { "shape": "hood", "color": "#4a4a52" },
+    "hat": { "shape": "hat", "color": "#5a4030" },
+    "gloves": { "shape": "gloves", "color": "#5a4030" },
+    "scarf": { "shape": "scarf", "color": "#a04a3a" },
+    "leather-belt": { "shape": "belt", "color": "#3a2618" },
+    "gambeson": { "shape": "gambeson", "color": "#c8b890" },
+    "leather-armor": { "shape": "leather", "color": "#7a5030" },
+    "mail-shirt": { "shape": "mail", "color": "#9aa0a8" },
+    "helmet": { "shape": "helmet", "color": "#a0a6ae" },
+    "apron": { "shape": "apron", "color": "#e9e2cf" },
+    "backpack": { "shape": "backpack", "color": "#6a5030" },
+    "satchel": { "shape": "satchel", "color": "#7a5a38" },
+    "belt-pouch": { "shape": "pouch", "color": "#6a4a2a" },
+    "scabbard": { "shape": "scabbard", "color": "#3a2a1e" }
+  },
+  "slotFallback": {
+    "head": "hat", "eyes": "", "mouth": "", "neck": "scarf", "shoulders": "cloak", "chest": "band", "torso": "tunic", "arms": "",
+    "wrists": "", "hands": "gloves", "waist": "belt", "belt": "pouch", "hip": "satchel", "back": "backpack", "hips": "briefs",
+    "legs": "trousers", "ankles": "", "feet": "shoes"
+  },
+  "held": {
+    "dagger": "dagger", "knife": "dagger", "sword": "sword", "greatsword": "greatsword", "axe": "axe", "spear": "spear",
+    "staff": "staff", "bow": "bow", "shield": "shield", "torch": "torch", "lantern": "lantern", "book": "book", "map": "book",
+    "cooking-pot": "pot", "ale": "mug", "wine": "bottle", "spirits": "bottle", "waterskin": "waterskin", "bread": "bread", "apple": "apple"
+  }
+}
