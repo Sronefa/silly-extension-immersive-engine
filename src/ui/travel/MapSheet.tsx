@@ -8,6 +8,7 @@ import { believed, bearingTo, bearingWord, hoursWords, kmWords, siteName, siteOf
 import type { Site } from '../../systems/travel';
 import { CLIMATE_IDS, climateName, frontAt, frontsNear, groundAt, groundWords, hereWeather, isOutdoors, playerForecast, weatherWords } from '../../systems/weather';
 import { capitalize } from '../../systems/tracker';
+import { threadPlaces } from '../../systems/threads';
 import { Sheet } from '../Drawer';
 
 /**
@@ -35,6 +36,8 @@ export function MapSheet({ app }: { app: EngineApp }) {
   const cal = calendarFor(world);
   const me = world.geo.belief;
   const sites = Object.values(world.geo.sites).filter((s) => s.known.level !== 'none' && !s.placeId.startsWith('p-road-'));
+  // Thread markers only on places the player knows (sites are on the map only once known).
+  const marks = threadPlaces(world);
   const here = siteOf(world, world.player.placeId);
   // Fit everything the player knows, then zoom around themselves.
   let span = 4;
@@ -124,6 +127,7 @@ export function MapSheet({ app }: { app: EngineApp }) {
               <g key={s.placeId} class={`iee-map__site iee-map__site--${s.known.level}${isHere ? ' is-here' : ''}${j?.to === s.placeId ? ' is-goal' : ''}`} onClick={() => setPicked(s.placeId)} data-testid={`iee-map-site-${s.placeId}`}>
                 {b.r > 0 && <circle class="iee-map__doubt" cx={b.x} cy={-b.y} r={b.r} stroke-width={u * 0.3} stroke-dasharray={`${u} ${u}`} />}
                 <circle cx={b.x} cy={-b.y} r={u * (s.known.level === 'seen' ? 1.2 : 0.9)} />
+                {marks.has(s.placeId) && <rect class="iee-map__thread" x={b.x - u * 2} y={-b.y - u * 2} width={u * 4} height={u * 4} stroke-width={u * 0.4} transform={`rotate(45 ${b.x} ${-b.y})`} data-testid="iee-map-thread" />}
                 {showLabel && (
                   <text x={b.x} y={-b.y - u * 2} font-size={u * 2.6} text-anchor="middle">
                     {siteName(world, s)}
@@ -163,6 +167,7 @@ export function MapSheet({ app }: { app: EngineApp }) {
               </p>
             );
           })()}
+          {marks.has(pick.placeId) && <p data-testid="iee-map-pick-thread">Threads: {marks.get(pick.placeId)!.join(', ')}.</p>}
           {here?.placeId !== pick.placeId && (
             <button
               type="button"

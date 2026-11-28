@@ -9,6 +9,8 @@ import { defaultWeather } from '../systems/weather/schema';
 import { defaultEconomy } from '../systems/economy/schema';
 import { defaultFactions, defaultNews } from '../systems/factions/schema';
 import { defaultLaw } from '../systems/law/schema';
+import { defaultDirector } from '../systems/director/schema';
+import { defaultThreads } from '../systems/threads/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -69,6 +71,11 @@ export const migrations: Record<number, Migration> = {
   7: (w) => {
     const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
     return { ...w, schemaVersion: 8, economy: defaultEconomy(), law: defaultLaw(clock.seconds), factions: defaultFactions(), news: defaultNews() };
+  },
+  // 8 -> 9 (W4 story): Threads and the director arrive; the director starts as the realistic Chronicler.
+  8: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 9, threads: defaultThreads(), director: defaultDirector(clock.seconds) };
   },
 };
 

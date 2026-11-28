@@ -41,6 +41,7 @@ const ICONS: Record<string, ComponentChildren> = {
   ),
   backstage: <path d="M4 5h16v14H4zM4 9h16M8 13l2 2-2 2M13 17h3" />,
   map: <path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2zM9 4.5v13M15 6.5v13" />,
+  threads: <path d="M6 3v18M6 5c4 0 4 3 8 3s4-2 4-2v8s0 2-4 2-4-3-8-3M14 8v8" />,
   society: (
     <>
       <ellipse cx="12" cy="7" rx="7" ry="2.5" />
@@ -54,6 +55,7 @@ const TILES: { id: SheetId; label: string }[] = [
   { id: 'inventory', label: 'Inventory' },
   { id: 'people', label: 'People' },
   { id: 'map', label: 'Map' },
+  { id: 'threads', label: 'Threads' },
   { id: 'society', label: 'Money' },
   { id: 'studio', label: 'Pictures' },
   { id: 'creator', label: 'New character' },

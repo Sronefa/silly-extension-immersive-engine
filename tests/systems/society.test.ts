@@ -354,7 +354,7 @@ describe('the v7 to v8 migration', () => {
     delete v7.news;
     const { world, migrated } = migrateWorld(v7);
     expect(migrated).toBe(true);
-    expect(world.schemaVersion).toBe(8);
+    expect(world.schemaVersion).toBe(9);
     expect(world.economy.home).toBeNull();
     expect(world.law.status.kind).toBe('free');
   });

@@ -80,6 +80,14 @@ export const SettingsSchema = z.object({
       engine: z.boolean().default(true),
     })
     .prefault({}),
+  director: z
+    .object({
+      /** The director weighs the world after replies and lets plausible events through (W4). */
+      enabled: z.boolean().default(true),
+      /** A cheap hidden call proposes candidate events from the pressure points; off = the engine's own rules only. */
+      ai: z.boolean().default(true),
+    })
+    .prefault({}),
   light: z
     .object({
       /** Darken the chat background with the light where you are (really dark when pitch black). */

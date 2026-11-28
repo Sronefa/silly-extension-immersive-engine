@@ -8,6 +8,7 @@ import { TalkStrip } from './talk/TalkStrip';
 import { MapSheet } from './travel/MapSheet';
 import { MarketStrip } from './market/MarketStrip';
 import { SocietySheet } from './sheets/SocietySheet';
+import { ThreadsSheet } from './sheets/ThreadsSheet';
 import { TravelStrip } from './travel/TravelStrip';
 import { startLightScreen } from './travel/screen';
 import { Hud } from './Hud';
@@ -51,6 +52,8 @@ function Sheets({ app }: { app: EngineApp }) {
       return <MapSheet app={app} />;
     case 'society':
       return <SocietySheet app={app} />;
+    case 'threads':
+      return <ThreadsSheet app={app} />;
     default:
       return null;
   }

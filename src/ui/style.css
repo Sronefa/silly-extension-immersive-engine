@@ -757,3 +757,10 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 .iee-market__ware:focus-visible { outline: 2px solid var(--iee-accent, currentColor); }
 .iee-market__card { margin-top: 8px; }
 .iee-market__memory { margin: 4px 0; padding-left: 1.1em; color: var(--iee-muted); font-size: 0.9em; }
+
+/* W4: threads and the director */
+.iee-thread__leads { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; }
+.iee-thread__leads li.is-done { color: var(--iee-muted); text-decoration: line-through; }
+.iee-thread__notes { margin: 6px 0; }
+.iee-chip.is-off { opacity: 0.55; text-decoration: line-through; }
+.iee-map__thread { fill: none; stroke: var(--iee-accent, #e0b040); }

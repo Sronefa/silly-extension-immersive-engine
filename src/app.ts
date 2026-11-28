@@ -5,6 +5,7 @@ import { AiGateway } from './ai/gateway';
 import { SPEAKER_FORMAT_PROMPT } from './ai/format';
 import { npcTickJob } from './ai/npcTick';
 import { deciderJob } from './ai/decider';
+import { directorJob } from './ai/director';
 import type { LoreMessage } from './agents/lorebook/agent';
 import { LoreService } from './agents/lorebook/agent';
 import type { Patch, PatchLogEntry, PatchSource } from './core/patch';
@@ -30,6 +31,9 @@ import { resolveDecision } from './systems/mechanics/decision';
 import { planTravelTurn, startJourney, turnBack } from './systems/travel';
 import { amountWords, askPrice, buyPatches, changeCoins, changePatches, faceSg, localCurrency, payPatches, purseWorth, receiveCoins, sellPatches } from './systems/economy';
 import { startEncounter } from './systems/social/engine';
+import type { DirectorConfig } from './systems/director';
+import { aiCandidates, directorRun, lastChance, pressurePoints } from './systems/director';
+import { whatChanged } from './systems/threads';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
 import { createTracker, stateInWords, turnPatches } from './systems/tracker';
 import type { Delta, Fix } from './systems/tracker/delta';
@@ -623,7 +627,7 @@ export class EngineApp {
         }
       }
       if (!pending) {
-        const aborted = await this.worldTick(timeline, chatId, id, key);
+        const aborted = (await this.worldTick(timeline, chatId, id, key)) || (await this.directorTurn(timeline, chatId, id, key));
         if (aborted) return;
       }
       // A reply still generating gets its corrections (so the new swipe is written from them) but no read yet.
@@ -681,6 +685,81 @@ export class EngineApp {
       }
     }
     return false;
+  }
+
+  /**
+   * The director after a reply (W4): a last chance when the player is in mortal danger, and, when a run is due, one
+   * weighing of the world. The AI side call's proposals are cached with the reply's text, so a swipe back replays the
+   * same choice. Returns true when the chat changed meanwhile.
+   */
+  private async directorTurn(timeline: Timeline, chatId: string, id: number, key: string): Promise<boolean> {
+    const s = this.settings.value;
+    if (!s.director.enabled) return false;
+    const dispatch = (patches: Patch[]) => {
+      if (patches.length === 0) return;
+      try {
+        timeline.dispatch(patches, { source: 'director', messageId: id });
+      } catch (error) {
+        this.note(`#${id}: director refused: ${(error as Error).message}`);
+      }
+    };
+    dispatch(lastChance(timeline.world));
+    const world = timeline.world;
+    if (world.director.nextRun > world.clock.seconds) return false;
+    const pressures = pressurePoints(world);
+    const dkey = `${key}#dir`;
+    let raw = this.sync.ticks[dkey];
+    if (raw === undefined) {
+      if (!s.director.ai || !s.tracker.extraction || pressures.length === 0) raw = null;
+      else {
+        this.activity.value = 'The director weighs the world';
+        try {
+          raw = await this.gateway.run(directorJob(world, pressures, calendarFor(world)));
+        } catch (error) {
+          console.warn(LOG, 'Director call failed', error instanceof Error ? error.message : error);
+          raw = null;
+        } finally {
+          this.activity.value = null;
+        }
+        if (this.host.getChatId() !== chatId || this.timeline !== timeline) return true;
+      }
+      this.sync.ticks[dkey] = raw;
+    }
+    dispatch(directorRun(timeline.world, aiCandidates(raw, pressures)));
+    return false;
+  }
+
+  /** Change the director's settings for this world (preset, knobs, themes, never-touch list, direction). */
+  setDirector(changes: Partial<DirectorConfig>): string | null {
+    try {
+      this.correct([{ type: 'director.config', payload: { changes } }], 'user');
+      this.updatePrompt();
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  /** The player's own notes on a thread. */
+  threadNote(threadId: string, notes: string): string | null {
+    try {
+      this.correct([{ type: 'thread.note', payload: { id: threadId, notes: notes.slice(0, 2000) } }], 'user');
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  /** Let a thread go (told to the narrator), or take a closed one up again. */
+  dropThread(threadId: string): string | null {
+    const world = this.timeline?.world;
+    const t = world?.threads.list[threadId];
+    if (!world || !t) return 'Unknown thread';
+    if (t.status !== 'active') return this.act([{ type: 'thread.reopen', payload: { id: t.id } }, { type: 'player.action', payload: { text: `took up "${t.title}" again` } }]);
+    return this.act([
+      { type: 'thread.close', payload: { id: t.id, status: 'dropped', epilogue: `${world.player.name || 'You'} let "${t.title}" go.`.slice(0, 400), changes: whatChanged(world, t) } },
+      { type: 'player.action', payload: { text: `decided to let "${t.title}" go` } },
+    ]);
   }
 
   /** The player message a reply answers: the nearest user message before it, if no other reply sits between. */

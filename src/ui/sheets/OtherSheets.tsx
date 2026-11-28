@@ -18,6 +18,7 @@ import {
 import { capitalize } from '../../systems/tracker';
 import { Sheet } from '../Drawer';
 import { BackstageMinds } from './BackstageMinds';
+import { BackstageDirector } from './BackstageDirector';
 import { describePatch } from './FixPanel';
 
 function hours(h: number | null): string {
@@ -222,6 +223,30 @@ export function FieldsSheet({ app }: { app: EngineApp }) {
           />{' '}
           Darken the screen with the light where your character is
         </label>
+        <label class="iee-check">
+          <input
+            type="checkbox"
+            checked={app.settings.value.director.enabled}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              app.updateSettings((s) => ({ ...s, director: { ...s.director, enabled: on } }));
+            }}
+            data-testid="iee-set-director"
+          />{' '}
+          Let the director push the story through the world (settings in Threads)
+        </label>
+        <label class="iee-check">
+          <input
+            type="checkbox"
+            checked={app.settings.value.director.ai}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              app.updateSettings((s) => ({ ...s, director: { ...s.director, ai: on } }));
+            }}
+            data-testid="iee-set-director-ai"
+          />{' '}
+          Let a small hidden call suggest what could happen (else the engine's own rules only)
+        </label>
       </section>
     </Sheet>
   );
@@ -274,6 +299,7 @@ export function BackstageSheet({ app }: { app: EngineApp }) {
         </ul>
       </details>
       <BackstageMinds app={app} />
+      <BackstageDirector app={app} />
       <details class="iee-card">
         <summary>Rolls and outcomes ({world?.mechanics.outcomes.length ?? 0})</summary>
         <ul class="iee-log" data-testid="iee-outcomes">

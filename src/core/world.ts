@@ -10,13 +10,15 @@ import { defaultWeather, WeatherStateSchema } from '../systems/weather/schema';
 import { defaultEconomy, EconomySchema } from '../systems/economy/schema';
 import { defaultFactions, defaultNews, FactionsSchema, NewsSchema } from '../systems/factions/schema';
 import { defaultLaw, LawSchema } from '../systems/law/schema';
+import { defaultDirector, DirectorSchema } from '../systems/director/schema';
+import { defaultThreads, ThreadsSchema } from '../systems/threads/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 8;
+export const WORLD_SCHEMA_VERSION = 9;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -155,6 +157,10 @@ export const WorldSchema = z.object({
   factions: FactionsSchema,
   /** What happens in the world, travelling at the speed of news (W3). */
   news: NewsSchema,
+  /** Threads: the emergent quests (W4). */
+  threads: ThreadsSchema,
+  /** The director: pressure points, beats, the coincidence budget and its log (W4). */
+  director: DirectorSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -185,5 +191,7 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     law: defaultLaw(start),
     factions: defaultFactions(),
     news: defaultNews(),
+    threads: defaultThreads(),
+    director: defaultDirector(start),
   };
 }
