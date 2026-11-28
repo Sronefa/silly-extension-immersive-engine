@@ -17,6 +17,7 @@ import {
 } from '../../systems/time';
 import { capitalize } from '../../systems/tracker';
 import { Sheet } from '../Drawer';
+import { BackstageMinds } from './BackstageMinds';
 import { describePatch } from './FixPanel';
 
 function hours(h: number | null): string {
@@ -142,6 +143,25 @@ export function FieldsSheet({ app }: { app: EngineApp }) {
           </section>
         ),
       )}
+      <section class="iee-card" data-testid="iee-modules">
+        <h3>Optional modules</h3>
+        {app.tracker
+          .list()
+          .filter((m) => m.optional)
+          .map((m) => (
+            <label key={m.id} class="iee-check">
+              <input
+                type="checkbox"
+                checked={app.world.value?.tracker.modules[m.id]?.enabled === true}
+                onChange={(e) => app.setModule(m.id, e.currentTarget.checked)}
+                data-testid={`iee-module-${m.id}`}
+              />{' '}
+              {m.label}
+              {m.about && <span class="iee-muted"> · {m.about}</span>}
+            </label>
+          ))}
+        <p class="iee-muted">Optional modules keep ticking when on, but the narrator only hears about them when they matter.</p>
+      </section>
       <section class="iee-card">
         <h3>Tracking</h3>
         <label class="iee-check">
@@ -217,6 +237,7 @@ export function BackstageSheet({ app }: { app: EngineApp }) {
           ))}
         </ul>
       </details>
+      <BackstageMinds app={app} />
       <details class="iee-card">
         <summary>Engine notes ({app.notes.value.length})</summary>
         <ul class="iee-log">

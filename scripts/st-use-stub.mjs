@@ -22,5 +22,8 @@ settings.oai_settings = {
   stream_openai: false,
   bypass_status_check: true,
 };
+// Image generation through the stub too (it answers like the AUTOMATIC1111 web UI), for the Phase 4 studio test.
+settings.extension_settings = settings.extension_settings ?? {};
+settings.extension_settings.sd = { ...(settings.extension_settings.sd ?? {}), source: 'auto', auto_url: url.replace(/\/v1\/?$/, ''), auto_auth: '' };
 writeFileSync(file, JSON.stringify(settings, null, 4));
 console.log(`SillyTavern at ${stDir} now uses the stub model at ${url}`);

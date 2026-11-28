@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bulkKey, DEFAULT_START_SECONDS as S, WorldStore } from '../../src/core';
+import { bulkKey, DEFAULT_START_SECONDS as S, WORLD_SCHEMA_VERSION, WorldStore } from '../../src/core';
 import { FakeHost } from '../../src/host/fake';
 
 function setup() {
@@ -18,7 +18,7 @@ describe('WorldStore', () => {
     first.timeline.dispatch([{ type: 'clock.advance', payload: { seconds: 90 } }], { source: 'engine' });
     await store.save('chat-a', first.timeline);
 
-    expect(host.chats.get('chat-a')?.immersive_engine).toMatchObject({ worldId: 'world-1', chatId: 'chat-a', lastSeq: 1, clock: S + 90, schemaVersion: 2 });
+    expect(host.chats.get('chat-a')?.immersive_engine).toMatchObject({ worldId: 'world-1', chatId: 'chat-a', lastSeq: 1, clock: S + 90, schemaVersion: WORLD_SCHEMA_VERSION });
     expect(host.storage.has(bulkKey('chat-a'))).toBe(true);
 
     const again = await store.load('chat-a');
@@ -85,7 +85,7 @@ describe('WorldStore', () => {
     // The Phase 0 world was saved before the log entry was folded in; the migration starts from the checkpoint.
     const r = await store.load('old');
     expect(r.outcome).toBe('migrated');
-    expect(r.timeline.world.schemaVersion).toBe(2);
+    expect(r.timeline.world.schemaVersion).toBe(WORLD_SCHEMA_VERSION);
     expect(r.timeline.world.clock.seconds).toBe(S - 8 * 3600);
     expect(r.timeline.world.tracker.trackingFrom).toBeNull();
   });

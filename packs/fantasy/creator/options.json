@@ -1,0 +1,162 @@
+{
+  "_about": "Character creator options of the fantasy preset. cost is in creator points (Balanced mode); a negative cost gives points back (a trade-off). skills give competence tiers (index into packs/core/skills.json tiers). Effects that the engine plays now: skills, items, coins, body trait conditions (attribute and need multipliers), bonds, legal status. The rest is told to the narrator and kept for later systems (magic, factions).",
+  "budget": { "balanced": 40, "skillTierMax": 4, "attributeStep": 1 },
+  "attributeCost": { "up": 2, "downRefund": 1, "maxUp": 5, "maxDown": 4 },
+  "skillTierCost": [0, 1, 3, 6, 10, 15, 21],
+  "upbringings": [
+    { "id": "village", "name": "Village childhood", "cost": 0, "blurb": "Fields, chores and everyone knowing your business.", "skills": { "farming": 1, "animals": 1 } },
+    { "id": "town", "name": "Town childhood", "cost": 0, "blurb": "Markets, crowds and a trade learned young.", "skills": { "haggling": 1 } },
+    { "id": "streets", "name": "Raised on the streets", "cost": 0, "blurb": "Nobody's child; quick or hungry.", "skills": { "stealth": 1, "pickpocket": 1 }, "tradeoff": "distrusts authority" },
+    { "id": "wilds", "name": "Raised in the wilds", "cost": 1, "blurb": "Hunters, herders or hermits.", "skills": { "survival": 2, "tracking": 1 } },
+    { "id": "temple", "name": "Temple-raised", "cost": 1, "blurb": "An orphan of the temple.", "skills": { "reading": 1, "lore": 1, "medicine": 1 } },
+    { "id": "sea", "name": "Raised at sea", "cost": 1, "blurb": "A ship's child.", "skills": { "sailing": 1, "swimming": 1, "climbing": 1 } },
+    { "id": "court", "name": "Court-raised", "cost": 2, "blurb": "Tutors, manners and knives behind smiles.", "skills": { "etiquette": 2, "reading": 1, "riding": 1 } },
+    { "id": "enslaved", "name": "Born enslaved", "cost": -2, "blurb": "Owned from the first day.", "skills": { "insight": 1 }, "tradeoff": "carries the habits of a slave" },
+    { "id": "nomad", "name": "Nomad camps", "cost": 1, "blurb": "Wagons, horses, many roads.", "skills": { "riding": 2, "animals": 1 } },
+    { "id": "underground", "name": "Under the mountain", "cost": 1, "blurb": "Tunnels, forges and lamplight.", "skills": { "mining": 1, "smithing": 1 } }
+  ],
+  "classes": [
+    { "id": "unfree", "name": "Unfree", "cost": -2, "blurb": "Owned, or born to owned parents.", "coins": 0 },
+    { "id": "peasant", "name": "Peasant", "cost": 0, "blurb": "Common folk of the land.", "coins": 5 },
+    { "id": "artisan", "name": "Artisan family", "cost": 1, "blurb": "A guild trade in the family.", "coins": 20 },
+    { "id": "merchant", "name": "Merchant family", "cost": 2, "blurb": "Money, ledgers and rivals.", "coins": 60, "tradeoff": "a rival merchant family" },
+    { "id": "minor-noble", "name": "Minor nobility", "cost": 3, "blurb": "A name, a little land, many duties.", "coins": 120, "tradeoff": "family obligations and enemies" },
+    { "id": "high-noble", "name": "High nobility", "cost": 6, "blurb": "A great house; everyone wants something.", "coins": 400, "tradeoff": "powerful enemies who would see the house fall", "people": [{ "role": "rival", "name": "", "about": "a rival from another great house" }] }
+  ],
+  "legal": ["free citizen", "free foreigner", "free noble", "serf bound to the land", "indentured servant", "outlaw with a price on their head", "escaped slave", "house slave", "field slave", "mine slave", "pleasure slave", "gladiator slave", "slave caged awaiting sale", "penal slave", "pet (property)"],
+  "reputations": [
+    { "id": "unknown", "name": "Unknown", "cost": 0 },
+    { "id": "liked", "name": "Well liked locally", "cost": 1 },
+    { "id": "disliked", "name": "Disliked locally", "cost": -1 },
+    { "id": "famous", "name": "Famous", "cost": 3 },
+    { "id": "infamous", "name": "Infamous", "cost": -2 }
+  ],
+  "literacy": [
+    { "id": "illiterate", "name": "Cannot read", "cost": -1, "skill": 0 },
+    { "id": "basic", "name": "Reads a little", "cost": 0, "skill": 1 },
+    { "id": "fluent", "name": "Reads and writes well", "cost": 1, "skill": 2 },
+    { "id": "scholar", "name": "Scholar", "cost": 3, "skill": 4 }
+  ],
+  "languages": ["Common", "Elvish", "Dwarvish", "Orcish", "Goblin", "Sylvan", "Infernal", "Celestial", "Draconic", "Old Imperial", "Thieves' cant", "Sign language", "Merrow (sea speech)"],
+  "roles": [
+    { "id": "mother", "name": "Mother", "bond": { "affection": 40, "trust": 30, "familiarity": 90 } },
+    { "id": "father", "name": "Father", "bond": { "affection": 35, "trust": 25, "familiarity": 90 } },
+    { "id": "sibling", "name": "Sibling", "bond": { "affection": 30, "trust": 20, "familiarity": 85 } },
+    { "id": "spouse", "name": "Spouse", "bond": { "affection": 50, "trust": 40, "familiarity": 90, "attraction": 40 } },
+    { "id": "lover", "name": "Lover", "bond": { "affection": 50, "trust": 30, "familiarity": 70, "attraction": 60 } },
+    { "id": "friend", "name": "Friend", "bond": { "affection": 35, "trust": 35, "familiarity": 70 } },
+    { "id": "mentor", "name": "Mentor", "bond": { "respect": 40, "trust": 25, "familiarity": 70 } },
+    { "id": "rival", "name": "Rival", "bond": { "respect": 15, "trust": -30, "affection": -15, "familiarity": 60 } },
+    { "id": "enemy", "name": "Enemy", "bond": { "trust": -60, "affection": -50, "fear": 20, "familiarity": 40 } },
+    { "id": "patron", "name": "Patron", "bond": { "respect": 20, "obligation": 30, "familiarity": 50 } },
+    { "id": "employer", "name": "Employer", "bond": { "respect": 10, "familiarity": 55 } },
+    { "id": "superior", "name": "Superior", "bond": { "respect": 20, "fear": 10, "familiarity": 50 } },
+    { "id": "owner", "name": "Owner", "bond": { "fear": 50, "trust": -20, "familiarity": 60 } },
+    { "id": "captor", "name": "Captor", "bond": { "fear": 40, "trust": -40, "familiarity": 30 } },
+    { "id": "fellow", "name": "Fellow captive", "bond": { "trust": 15, "affection": 10, "familiarity": 40 } },
+    { "id": "family", "name": "Family", "bond": { "affection": 30, "familiarity": 80 } },
+    { "id": "sire", "name": "Sire", "bond": { "fear": 40, "attraction": 20, "familiarity": 20 } },
+    { "id": "stranger", "name": "Stranger", "bond": { "familiarity": 5 } },
+    { "id": "voice", "name": "Voice", "bond": { "fear": 20, "familiarity": 30 } }
+  ],
+  "tradeoffs": [
+    { "id": "enemy", "name": "Sworn enemy", "cost": -4, "about": "Someone powerful wants you dead.", "people": [{ "role": "enemy", "name": "", "about": "a sworn enemy" }] },
+    { "id": "wanted", "name": "Wanted", "cost": -4, "about": "There is a price on your head in this country.", "legal": "outlaw with a price on their head" },
+    { "id": "phobia", "name": "Phobia", "cost": -2, "about": "An overwhelming fear (pick it in Mind)." },
+    { "id": "old-wound", "name": "Old wound", "cost": -3, "about": "An old injury that aches and slows you.", "condition": { "name": "Old wound", "kind": "injury", "about": "an old injury that aches in the cold", "effects": { "attributes": { "agility": 0.92, "endurance": 0.92 } } }, "mark": "an old, badly healed scar" },
+    { "id": "addiction", "name": "Addiction", "cost": -3, "about": "A craving you cannot shake (wine, poppy, a stranger thing)." },
+    { "id": "sickly", "name": "Sickly", "cost": -2, "about": "Catches every cough going.", "condition": { "name": "Sickly", "kind": "trait", "about": "falls ill easily", "effects": { "attributes": { "endurance": 0.9 } } } },
+    { "id": "connected", "name": "Well connected", "cost": 3, "about": "You know people who know people.", "people": [{ "role": "friend", "name": "", "about": "a well-placed friend" }] },
+    { "id": "patron", "name": "Patron", "cost": 4, "about": "Someone powerful looks out for you, for their own reasons.", "people": [{ "role": "patron", "name": "", "about": "a powerful patron" }] },
+    { "id": "stash", "name": "Hidden stash", "cost": 2, "about": "Coins and supplies hidden somewhere only you know.", "coins": 60 },
+    { "id": "talent", "name": "Natural talent", "cost": 3, "about": "One attribute has far more potential than usual (it is hinted, never shown).", "potential": 1.3 }
+  ],
+  "temperaments": [
+    { "id": "calm", "name": "Calm" }, { "id": "fiery", "name": "Fiery" }, { "id": "gloomy", "name": "Gloomy" }, { "id": "cheerful", "name": "Cheerful" },
+    { "id": "cold", "name": "Cold" }, { "id": "gentle", "name": "Gentle" }, { "id": "reckless", "name": "Reckless" }, { "id": "cautious", "name": "Cautious" },
+    { "id": "proud", "name": "Proud" }, { "id": "shy", "name": "Shy" }, { "id": "curious", "name": "Curious" }, { "id": "stubborn", "name": "Stubborn" }
+  ],
+  "courage": ["cowardly", "timid", "steady", "brave", "fearless"],
+  "schools": [
+    { "id": "none", "name": "No training", "cost": 0, "skills": {} },
+    { "id": "brawler", "name": "Tavern brawler", "cost": 2, "skills": { "unarmed": 2 } },
+    { "id": "militia", "name": "Militia drill", "cost": 3, "skills": { "polearms": 2, "shields": 1 } },
+    { "id": "fencing", "name": "Fencing school", "cost": 4, "skills": { "blades": 3 } },
+    { "id": "archer", "name": "Archer's training", "cost": 4, "skills": { "archery": 3 } },
+    { "id": "knife", "name": "Knife-fighting", "cost": 3, "skills": { "blades": 2, "stealth": 1 } },
+    { "id": "street", "name": "Dirty street fighting", "cost": 2, "skills": { "unarmed": 1, "blades": 1, "intimidation": 1 } },
+    { "id": "knightly", "name": "Knightly arms", "cost": 6, "skills": { "blades": 3, "shields": 2, "riding": 2 } },
+    { "id": "monk", "name": "Temple fist", "cost": 5, "skills": { "unarmed": 3, "athletics": 1 } },
+    { "id": "berserker", "name": "Berserker way", "cost": 4, "skills": { "axes": 3, "intimidation": 1 } }
+  ],
+  "beliefs": ["the gods watch everything", "the gods do not care", "spirits live in every stream", "iron keeps the fae away", "the dead must be buried before sundown", "a black cat is luck", "never name a demon aloud", "debts must always be paid", "magic is a sin", "strangers are guests and sacred", "dreams tell the future", "one's word is unbreakable"],
+  "quirks": ["hums when nervous", "collects small stones", "talks to animals", "cannot sit still", "counts things", "always hungry", "sleeps lightly", "terrible liar", "laughs at the wrong moments", "prays before every meal"],
+  "fears": ["the dark", "deep water", "fire", "heights", "spiders", "enclosed spaces", "blood", "crowds", "the dead", "dogs"],
+  "magic": {
+    "paths": [
+      { "id": "none", "name": "No magic", "cost": 0, "about": "Magic is for others (anyone can still learn a first essence later)." },
+      { "id": "arcane", "name": "Arcane essences", "cost": 0, "about": "Shape the normal essences with your own mana." },
+      { "id": "raw", "name": "Raw mana", "cost": 2, "about": "Essenceless, free-form and wasteful in a fight." },
+      { "id": "dark", "name": "Dark arts", "cost": -2, "about": "Far stronger spells that cost sanity. Forbidden, hunted, godless. Cannot be mixed with divine." },
+      { "id": "divine", "name": "Divine gift", "cost": 2, "about": "Your god's power, paid in mana and Favor. You can never change your god. Cannot be mixed with dark." }
+    ],
+    "essences": ["fire", "water", "earth", "air", "frost", "lightning", "life", "mind", "illusion", "light"],
+    "affinities": [
+      { "id": 0, "name": "None", "cost": 0 },
+      { "id": 1, "name": "Faint", "cost": 1 },
+      { "id": 2, "name": "Good", "cost": 3 },
+      { "id": 3, "name": "Strong", "cost": 6 },
+      { "id": 4, "name": "Exceptional", "cost": 10 }
+    ],
+    "raceAffinity": { "elf": { "life": 2, "air": 1 }, "dwarf": { "earth": 2 }, "pixie": { "illusion": 2, "life": 1 }, "dragonkin": { "fire": 2 }, "merfolk": { "water": 2 }, "celestial": { "light": 2 }, "demon": { "fire": 1, "mind": 1 }, "dryad": { "life": 2 }, "gnome": { "illusion": 1 }, "slime": { "water": 1 } }
+  },
+  "esoteric": [
+    { "id": "trueName", "name": "True name", "about": "Only for demons and other races bound by a name. Whoever learns it can command you.", "races": ["demon"], "kind": "text", "cost": -2 },
+    { "id": "bloodline", "name": "Dormant bloodline", "about": "Old blood that may wake later.", "kind": "pick", "options": ["dragon", "fae", "demon", "celestial", "giant", "old kings", "sea folk"], "cost": 2 },
+    { "id": "bargain", "name": "Birth bargain", "about": "A deal struck at your birth, by you or for you.", "kind": "text", "cost": -1 },
+    { "id": "secret", "name": "A secret", "about": "Something you hide. The narrator knows; the world does not.", "kind": "text", "cost": 0 },
+    { "id": "dream", "name": "Recurring dream", "about": "The same dream, again and again.", "kind": "text", "cost": 0 },
+    { "id": "senses", "name": "Unusual sense", "about": "A sense others lack.", "kind": "pick", "options": ["senses lies", "sees spirits", "smells fear", "feels magic nearby", "perfect pitch", "perfect sense of direction", "hears heartbeats"], "cost": 3 },
+    { "id": "signature", "name": "Mana signature", "about": "How your magic looks, smells or feels to those who can sense it.", "kind": "text", "cost": 0 },
+    { "id": "metabolism", "name": "Metabolism", "about": "How fast your body burns food.", "kind": "pick", "options": ["slow", "fast"], "cost": 0 },
+    { "id": "heirloom", "name": "Heirloom", "about": "Something old that was passed to you.", "kind": "pick", "options": ["a silver ring", "a locket", "an old blade", "a battered book", "a strange map", "a carved charm"], "cost": 1 },
+    { "id": "familiar", "name": "Familiar or bond", "about": "A creature bound to you.", "kind": "pick", "options": ["cat", "raven", "snake", "owl", "dog", "fox", "a small spirit"], "cost": 3 },
+    { "id": "talents", "name": "Unknown talents", "about": "Hidden potential the engine knows and you will discover.", "kind": "flag", "cost": 2 }
+  ],
+  "extras": {
+    "handedness": ["right-handed", "left-handed", "ambidextrous"],
+    "eyesight": [
+      { "id": "poor", "name": "Poor eyesight", "cost": -1, "attributes": { "perception": 0.85 } },
+      { "id": "normal", "name": "Normal", "cost": 0 },
+      { "id": "keen", "name": "Keen eyes", "cost": 2, "attributes": { "perception": 1.1 } }
+    ],
+    "hearing": [
+      { "id": "dull", "name": "Hard of hearing", "cost": -1, "attributes": { "perception": 0.9 } },
+      { "id": "normal", "name": "Normal", "cost": 0 },
+      { "id": "keen", "name": "Sharp ears", "cost": 1, "attributes": { "perception": 1.05 } }
+    ],
+    "climate": [
+      { "id": "none", "name": "No special tolerance", "cost": 0 },
+      { "id": "cold", "name": "Cold-hardy", "cost": 1 },
+      { "id": "heat", "name": "Heat-hardy", "cost": 1 }
+    ],
+    "diet": ["anything", "vegetarian", "meat only", "fish and fruit", "blood"],
+    "constitution": [
+      { "id": "frail", "name": "Frail", "cost": -2, "attributes": { "endurance": 0.85 } },
+      { "id": "normal", "name": "Normal", "cost": 0 },
+      { "id": "robust", "name": "Robust", "cost": 2, "attributes": { "endurance": 1.1 } }
+    ],
+    "aging": ["normal for the race", "slow", "fast", "ageless"]
+  },
+  "gear": {
+    "kits": [
+      { "id": "traveler", "name": "Traveler's kit", "cost": 2, "items": ["backpack", "waterskin", "bread", "cheese", "blanket", "tinderbox", "knife"] },
+      { "id": "warrior", "name": "Warrior's kit", "cost": 4, "items": ["gambeson", "sword", "shield", "waterskin", "satchel"] },
+      { "id": "scholar", "name": "Scholar's kit", "cost": 2, "items": ["satchel", "book", "map", "lantern"] },
+      { "id": "thief", "name": "Thief's kit", "cost": 3, "items": ["hood", "dagger", "lockpicks", "rope", "satchel"] },
+      { "id": "healer", "name": "Healer's kit", "cost": 2, "items": ["satchel", "bandages", "needle-thread", "healing-salve", "splint"] },
+      { "id": "hunter", "name": "Hunter's kit", "cost": 3, "items": ["bow", "knife", "waterskin", "jerky", "satchel", "wool-cloak"] }
+    ],
+    "items": { "sword": 2, "greatsword": 3, "axe": 1, "spear": 1, "dagger": 1, "knife": 0, "bow": 2, "shield": 1, "staff": 0, "leather-armor": 2, "mail-shirt": 4, "helmet": 1, "gambeson": 1, "lantern": 1, "rope": 0, "lockpicks": 1, "pocket-watch": 2, "map": 1, "book": 1, "healing-salve": 1, "torch": 0, "blanket": 0, "cooking-pot": 0, "waterskin": 0, "bread": 0, "jerky": 0, "wine": 0, "spirits": 0, "hood": 0, "gloves": 0, "scarf": 0, "hat": 0, "coat": 1 }
+  }
+}

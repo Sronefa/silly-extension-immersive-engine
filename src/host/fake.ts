@@ -1,6 +1,6 @@
 import type { CompletionRequest, ConnectionProfile, ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
-import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent } from './types';
+import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, ImagePort, ImageRequest, LoreBook, LorePort } from './types';
 
 /**
  * In-memory host for tests and the browser harness. It behaves like SillyTavern where it matters:
@@ -25,13 +25,29 @@ export class FakeHost implements HostAdapter {
   responder: ((req: CompletionRequest) => string | Promise<string>) | undefined;
   settings: unknown = undefined;
   metadataSaves = 0;
+  /** Lorebooks by name, like World Info files on disk. */
+  readonly books: Map<string, LoreBook>;
+  readonly lore: LorePort;
+  /** Slash commands registered by the extension. */
+  readonly commands = new Map<string, { help: string; run: (args: string) => Promise<string> | string }>();
+  /** Message elements for chat view tests (message id -> element). */
+  readonly messageEls = new Map<number, HTMLElement>();
+  /** Image requests made, and whether a generator is "set up". */
+  readonly imageRequests: ImageRequest[] = [];
+  imagesReady = true;
+  readonly images: ImagePort;
+  /** Ids given to chats made by `newChat()`. */
+  private chatSeq = 0;
 
   private chatId: string | null = null;
   private readonly handlers = new Map<HostEvent, Set<(...args: unknown[]) => void>>();
   private root: HTMLElement | undefined;
 
-  constructor(options: { storage?: Map<string, unknown>; chats?: Map<string, Record<string, unknown>>; profiles?: ConnectionProfile[] } = {}) {
+  constructor(
+    options: { storage?: Map<string, unknown>; chats?: Map<string, Record<string, unknown>>; profiles?: ConnectionProfile[]; books?: Map<string, LoreBook> } = {},
+  ) {
     this.storage = options.storage ?? new Map();
+    this.books = options.books ?? new Map();
     if (options.chats) for (const [k, v] of options.chats) this.chats.set(k, v);
     this.header = {
       read: () => (this.chatId ? structuredClone(this.chats.get(this.chatId)?.immersive_engine) : undefined),
@@ -50,6 +66,21 @@ export class FakeHost implements HostAdapter {
       },
       remove: async (key) => {
         this.storage.delete(key);
+      },
+    };
+    this.lore = {
+      load: async (name) => structuredClone(this.books.get(name) ?? null),
+      save: async (book) => {
+        this.books.set(book.name, structuredClone(book));
+      },
+    };
+    this.images = {
+      available: () => this.imagesReady,
+      generate: async (req) => {
+        this.imageRequests.push(req);
+        if (!this.imagesReady) throw new Error('No image generator');
+        // A 1x1 PNG, different per request so tests can tell images apart.
+        return `data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==#${this.imageRequests.length}`;
       },
     };
     const requests: CompletionRequest[] = [];
@@ -186,6 +217,36 @@ export class FakeHost implements HostAdapter {
 
   setInterceptor(fn: GenerateInterceptor): void {
     this.interceptor = fn;
+  }
+
+  messageElement(id: number): HTMLElement | null {
+    return this.messageEls.get(id) ?? null;
+  }
+
+  registerCommand(name: string, help: string, run: (args: string) => Promise<string> | string): void {
+    this.commands.set(name, { help, run });
+  }
+
+  canStartChat(): boolean {
+    return true;
+  }
+
+  async newChat(): Promise<string | null> {
+    const id = `chat-new-${++this.chatSeq}`;
+    this.messages.set(id, [{ id: 0, isUser: false, isSystem: false, name: this.names.character, text: 'A greeting from the character card.' }]);
+    this.openChat(id);
+    return id;
+  }
+
+  async appendMessage(text: string): Promise<number> {
+    const l = this.list();
+    l.push({ id: l.length, isUser: false, isSystem: false, name: this.names.character, text });
+    this.emit('message-rendered', l.length - 1);
+    return l.length - 1;
+  }
+
+  async narrate(instruction: string): Promise<string> {
+    return this.model.complete({ prompt: instruction, maxTokens: 600 });
   }
 
   uiRoot(): HTMLElement {

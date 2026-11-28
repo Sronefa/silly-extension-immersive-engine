@@ -42,6 +42,28 @@ export function describePatch(world: World, patch: Patch): string {
       return `Scene: ${Object.entries(p)
         .map(([k, v]) => `${k} ${String(v)}`)
         .join(', ')}`;
+    case 'body.elapse':
+      return `Time acts on your body (to ${formatClockTime(Number(p.until))})`;
+    case 'body.intake':
+      return `You eat or drink (${Math.round(Number(p.kcal))} kcal, ${Number(p.waterL)} L)`;
+    case 'body.wound.add':
+      return `New wound: ${String(p.type)} on the ${String(p.part)}`;
+    case 'body.wound.treat':
+      return `Wound ${String(p.treatment)}`;
+    case 'body.condition.add':
+      return `New condition: ${String(p.name)}`;
+    case 'body.activity':
+      return `Activity: ${String(p.activity)}`;
+    case 'item.add':
+      return `New item: ${String(p.name)}`;
+    case 'item.move': {
+      const loc = p.loc as { at: string };
+      return `${world.items[String(p.id)]?.name ?? String(p.id)} moved (${loc.at})`;
+    }
+    case 'item.remove':
+      return `${world.items[String(p.id)]?.name ?? String(p.id)} is gone`;
+    case 'player.action':
+      return `You: ${String(p.text)}`;
     default:
       return patch.type;
   }

@@ -1,8 +1,8 @@
 import type { World } from '../core/world';
 import type { Delta, Fix } from '../systems/tracker/delta';
-import { DeltaSchema, FixSchema } from '../systems/tracker/delta';
+import type { DeltaSchema, FixSchema } from '../systems/tracker/delta';
 import type { ModuleRegistry, TrackerContext } from '../systems/tracker/framework';
-import { stateInWords } from '../systems/tracker';
+import { deltaInstructions, deltaSchemaFor, stateInWords } from '../systems/tracker';
 import type { JobSpec } from './gateway';
 
 /** A chat message as the AI layer sees it. */
@@ -43,14 +43,23 @@ export interface ExtractionInput {
   messages: readonly TurnMessage[];
 }
 
+/** The latest exchange as plain text, for the relevance gate of optional modules. */
+export function gateText(messages: readonly TurnMessage[]): string {
+  return messages
+    .slice(-2)
+    .map((m) => m.text)
+    .join('\n');
+}
+
 export function extractionJob(input: ExtractionInput): JobSpec<Delta> {
   const { world, registry, ctx, playerName, messages } = input;
+  const text = gateText(messages);
   const prompt = [
     EXTRACTION_MARKER,
     `The player character is ${playerName || 'the user'}.`,
     '',
     'State BEFORE the latest exchange:',
-    stateInWords(world, registry, ctx),
+    stateInWords(world, registry, ctx, text),
     '',
     'Recent story (the last message is the one to track):',
     transcript(messages),
@@ -60,8 +69,11 @@ export function extractionJob(input: ExtractionInput): JobSpec<Delta> {
     '- location: where the player is now, with the bigger place it is inside; null if they did not move.',
     '- present: everyone with the player right now, by true name when the text gives one. nameKnown is false when the player character has not learned the name; then give knownAs as they would think of the person. Leave out people who left or are only mentioned.',
     '- playerActivity, mood, tension: short words, or null when unchanged.',
+    ...deltaInstructions(world, registry, text),
+    'Every other field: null when the exchange does not show it.',
   ].join('\n');
-  return { type: 'extraction', schema: DeltaSchema, system: SYSTEM, prompt, maxTokens: 600, priority: 10 };
+  const schema = deltaSchemaFor(world, registry, text) as unknown as typeof DeltaSchema;
+  return { type: 'extraction', schema, system: SYSTEM, prompt, maxTokens: 900, priority: 10 };
 }
 
 export interface FixInput extends ExtractionInput {
@@ -71,12 +83,13 @@ export interface FixInput extends ExtractionInput {
 
 export function fixJob(input: FixInput): JobSpec<Fix> {
   const { world, registry, ctx, playerName, messages, complaint } = input;
+  const text = `${gateText(messages)}\n${complaint}`;
   const prompt = [
     FIX_MARKER,
     `The player character is ${playerName || 'the user'}.`,
     '',
     'Current tracked state:',
-    stateInWords(world, registry, ctx),
+    stateInWords(world, registry, ctx, text),
     '',
     'Recent story:',
     transcript(messages),
@@ -87,5 +100,6 @@ export function fixJob(input: FixInput): JobSpec<Fix> {
     'minutes is a signed clock correction (for example -30 moves the clock back half an hour). present, when given, must list everyone present.',
     'Put a one-sentence summary of your change in explanation.',
   ].join('\n');
-  return { type: 'fix', schema: FixSchema, system: SYSTEM, prompt, maxTokens: 600, priority: 20, attempts: 2 };
+  const schema = deltaSchemaFor(world, registry, text, true) as unknown as typeof FixSchema;
+  return { type: 'fix', schema, system: SYSTEM, prompt, maxTokens: 900, priority: 20, attempts: 2 };
 }

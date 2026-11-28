@@ -4,6 +4,25 @@ import { closeSheet, drawerOpen, show } from './state';
 
 const ICONS: Record<string, ComponentChildren> = {
   state: <path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm-7 17c0-3.9 3.1-7 7-7s7 3.1 7 7" />,
+  self: (
+    <>
+      <circle cx="12" cy="5" r="2.5" />
+      <path d="M12 8v7M12 10l-5 4M12 10l5 4M12 15l-3.5 6M12 15l3.5 6" />
+    </>
+  ),
+  inventory: (
+    <>
+      <rect x="3.5" y="4" width="17" height="16" rx="2" />
+      <path d="M3.5 9.5h17M3.5 15h17M9 4v16M15 4v16" />
+    </>
+  ),
+  people: (
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <circle cx="16.5" cy="9.5" r="2.5" />
+      <path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6M14 14.2c.8-.5 1.6-.7 2.5-.7 2.5 0 4.5 2 4.5 4.5" />
+    </>
+  ),
   calendar: (
     <>
       <rect x="3.5" y="5" width="17" height="15" rx="2" />
@@ -12,10 +31,23 @@ const ICONS: Record<string, ComponentChildren> = {
   ),
   fix: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.6-.6-.6-2.6 2.6-2.3Z" />,
   fields: <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" />,
+  creator: <path d="M12 4v16M4 12h16M7 7l10 10M17 7 7 17" />,
+  studio: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="m4 17 5-4.5 4 3 3-2.5 4 4" />
+    </>
+  ),
   backstage: <path d="M4 5h16v14H4zM4 9h16M8 13l2 2-2 2M13 17h3" />,
 };
 
 const TILES: { id: SheetId; label: string }[] = [
+  { id: 'self', label: 'Self' },
+  { id: 'inventory', label: 'Inventory' },
+  { id: 'people', label: 'People' },
+  { id: 'studio', label: 'Pictures' },
+  { id: 'creator', label: 'New character' },
   { id: 'state', label: 'State' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'fix', label: 'Fix state' },
@@ -23,12 +55,30 @@ const TILES: { id: SheetId; label: string }[] = [
   { id: 'backstage', label: 'Backstage' },
 ];
 
+const PLAY_ICON = <path d="M12 3 21 8v8l-9 5-9-5V8l9-5Zm0 0v18M3 8l9 5 9-5" />;
+
 /** Right-side drawer of square tiles (icon and name) on a transparent background. */
-export function Drawer() {
+export function Drawer({ onPlay }: { onPlay?: () => void } = {}) {
   if (!drawerOpen.value) return null;
   return (
     <div class="iee-drawer-scrim" onClick={() => (drawerOpen.value = false)}>
       <nav class="iee-drawer" aria-label="Immersive Engine" onClick={(e) => e.stopPropagation()} data-testid="iee-drawer">
+        {onPlay && (
+          <button
+            type="button"
+            class="iee-tile"
+            onClick={() => {
+              drawerOpen.value = false;
+              onPlay();
+            }}
+            data-testid="iee-tile-play"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {PLAY_ICON}
+            </svg>
+            <span>Play</span>
+          </button>
+        )}
         {TILES.map((t) => (
           <button key={t.id} type="button" class="iee-tile" onClick={() => show(t.id)} data-testid={`iee-tile-${t.id}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true">

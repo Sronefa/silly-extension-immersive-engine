@@ -1,3 +1,6 @@
+import { defaultBody } from '../systems/body/schema';
+import { defaultCharacter } from '../systems/creator/schema';
+import { defaultPeople } from '../systems/people/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -24,6 +27,18 @@ export const migrations: Record<number, Migration> = {
       tracker: { trackingFrom: null, modules: {} },
     };
   },
+  // 2 -> 3 (Phase 2): the body, belongings and menu actions arrive; the body starts as an average rested adult.
+  2: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 3, body: defaultBody(clock.seconds), items: {}, actions: [] };
+  },
+  // 3 -> 4 (Phase 3): people get minds (memories, beliefs), bonds, gossip and pledges; nobody remembers anything yet.
+  3: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 4, people: defaultPeople(clock.seconds) };
+  },
+  // 4 -> 5 (Phase 4): the created character arrives; worlds made before the creator have none.
+  4: (w) => ({ ...w, schemaVersion: 5, character: defaultCharacter() }),
 };
 
 export class MigrationError extends Error {

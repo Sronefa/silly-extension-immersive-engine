@@ -1,11 +1,15 @@
 import { z } from 'zod';
+import { BodySchema, defaultBody } from '../systems/body/schema';
+import { CharacterSchema, defaultCharacter } from '../systems/creator/schema';
+import { ItemSchema } from '../systems/inventory/schema';
+import { defaultPeople, PeopleStateSchema } from '../systems/people/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 2;
+export const WORLD_SCHEMA_VERSION = 5;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -38,6 +42,7 @@ export const PlaceSchema = z.object({
 export type Place = z.infer<typeof PlaceSchema>;
 
 export const NPC_STATUSES = ['alive', 'dead', 'missing', 'unknown'] as const;
+export const NPC_IMPORTANCE = ['background', 'important', 'core'] as const;
 
 export const NpcSchema = z.object({
   id: Id,
@@ -50,7 +55,8 @@ export const NpcSchema = z.object({
   /** Where they were last known to be. */
   placeId: Id.nullable(),
   status: z.enum(NPC_STATUSES),
-  importance: z.enum(['background', 'important']),
+  /** background: routines in code; important: batched world ticks, reflection, a lorebook entry; core: the central cast. */
+  importance: z.enum(NPC_IMPORTANCE),
   firstSeen: z.number().int().nonnegative(),
   lastSeen: z.number().int().nonnegative(),
   /** Hidden layer: secrets and intentions the player does not know. Never shown in the HUD. */
@@ -94,6 +100,13 @@ export const TrackerStateSchema = z.object({
   modules: z.record(z.string(), z.object({ enabled: z.boolean(), state: JsonSchema })),
 });
 
+/** Something the player did through a menu (treated a wound, changed clothes), told to the narrator once. */
+export const ActionSchema = z.object({
+  at: z.number().int().nonnegative(),
+  text: ShortText.min(1),
+});
+export type PlayerAction = z.infer<typeof ActionSchema>;
+
 /** One World per chat. */
 export const WorldSchema = z.object({
   schemaVersion: z.literal(WORLD_SCHEMA_VERSION),
@@ -107,6 +120,16 @@ export const WorldSchema = z.object({
   scene: SceneSchema,
   npcs: z.record(z.string(), NpcSchema),
   tracker: TrackerStateSchema,
+  /** The player character's body (Phase 2). */
+  body: BodySchema,
+  /** Every item in the world the engine knows about, wherever it is. */
+  items: z.record(z.string(), ItemSchema),
+  /** Recent menu actions, newest last; the narrator hears the ones since the last reply. */
+  actions: z.array(ActionSchema).max(20),
+  /** Minds, bonds, gossip and pledges of the people in the world (Phase 3). */
+  people: PeopleStateSchema,
+  /** The character made in the creator (Phase 4): the locked look, background and mind. */
+  character: CharacterSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -123,5 +146,10 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     scene: { present: [], mood: '', tension: 0 },
     npcs: {},
     tracker: { trackingFrom: null, modules: {} },
+    body: defaultBody(start),
+    items: {},
+    actions: [],
+    people: defaultPeople(start),
+    character: defaultCharacter(),
   };
 }

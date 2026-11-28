@@ -65,6 +65,8 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   await page.locator('#option_start_new_chat').click();
   await page.locator('dialog[open] .popup-button-ok').click();
   await expect.poll(chatId, { timeout: 20_000 }).not.toBe(oldChat);
+  // The old chat stays on screen (and its HUD says ready) until the new one has loaded: wait for the fresh chat.
+  await expect.poll(() => chatLength(page), { timeout: 20_000 }).toBe(1);
   await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
   await expect.poll(async () => (await world(page)).player.placeId, { timeout: 20_000 }).toBe('p-rusty-anchor');
 
