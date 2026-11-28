@@ -1,9 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Browser smoke tests. Phase 0 runs the built bundle inside a stub SillyTavern page (tests/browser/harness.html)
-// on a phone-sized viewport; later phases add runs against a real SillyTavern install.
+// Browser smoke tests against a real SillyTavern (see tests/browser/st-smoke.spec.ts and docs/TESTING.md).
+// Runs on a phone-sized Chromium, since the extension is mobile first.
 export default defineConfig({
   testDir: 'tests/browser',
-  use: { trace: 'off' },
+  timeout: 90_000,
+  retries: 0,
+  workers: 1,
+  reporter: [['list']],
+  use: { trace: 'off', screenshot: 'only-on-failure' },
   projects: [{ name: 'phone', use: { ...devices['Galaxy S9+'], browserName: 'chromium' } }],
 });
