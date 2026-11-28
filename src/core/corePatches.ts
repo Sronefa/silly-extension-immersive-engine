@@ -3,7 +3,7 @@ import { JsonSchema } from './json';
 import type { PatchDefinition } from './patch';
 import { PatchRegistry } from './patch';
 
-/** Upper bound for one clock advance (30 days). Duration clamp tables per action come in Phase 1. */
+/** Upper bound for one clock advance (30 days). Per-activity clamp tables live in the time system. */
 export const MAX_CLOCK_ADVANCE_SECONDS = 30 * 24 * 3600;
 
 export const clockAdvance: PatchDefinition<{ seconds: number }> = {
@@ -12,6 +12,18 @@ export const clockAdvance: PatchDefinition<{ seconds: number }> = {
   validate: (_world, p) => (p.seconds > MAX_CLOCK_ADVANCE_SECONDS ? `Clock advance of ${p.seconds}s exceeds the clamp` : null),
   apply: (draft, p) => {
     draft.clock.seconds += p.seconds;
+  },
+};
+
+/**
+ * Set the clock to an absolute time. Only corrections use it (the manual edit panel and the AI fix);
+ * the story itself can only move time forward through `clock.advance`.
+ */
+export const clockSet: PatchDefinition<{ seconds: number }> = {
+  type: 'clock.set',
+  payload: z.object({ seconds: z.number().int().nonnegative() }),
+  apply: (draft, p) => {
+    draft.clock.seconds = p.seconds;
   },
 };
 
@@ -32,5 +44,5 @@ export const flagUnset: PatchDefinition<{ key: string }> = {
 };
 
 export function createCoreRegistry(): PatchRegistry {
-  return new PatchRegistry().register(clockAdvance).register(flagSet).register(flagUnset);
+  return new PatchRegistry().register(clockAdvance).register(clockSet).register(flagSet).register(flagUnset);
 }

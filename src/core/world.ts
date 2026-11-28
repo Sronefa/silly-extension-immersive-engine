@@ -5,27 +5,123 @@ import { JsonSchema } from './json';
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 1;
+export const WORLD_SCHEMA_VERSION = 2;
+
+/** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
+export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
 
 export const ClockSchema = z.object({
-  /** Master clock in game seconds since the world epoch. Only the engine moves it. */
+  /** Master clock in game seconds since 1 January of year 1, 00:00. Only the engine moves it. */
   seconds: z.number().int().nonnegative(),
 });
 
-/**
- * One World per chat. Phase 0 only holds the clock and a free-form flag bag;
- * systems add their own fragments from Phase 1 on through the system contract.
- */
+const Id = z.string().min(1).max(80);
+const ShortText = z.string().max(200);
+const LongText = z.string().max(2000);
+
+export const PLACE_KINDS = ['region', 'settlement', 'district', 'building', 'room', 'outdoors', 'vehicle', 'other'] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+
+export const PlaceSchema = z.object({
+  id: Id,
+  /** True name of the place. */
+  name: ShortText.min(1),
+  /** How the player character would describe it while they do not know its name ("a roadside inn"). */
+  knownAs: ShortText,
+  nameKnown: z.boolean(),
+  kind: z.enum(PLACE_KINDS),
+  /** The place this one is inside (room in building in district in town in region). */
+  parentId: Id.nullable(),
+  description: LongText,
+  firstVisited: z.number().int().nonnegative().nullable(),
+});
+export type Place = z.infer<typeof PlaceSchema>;
+
+export const NPC_STATUSES = ['alive', 'dead', 'missing', 'unknown'] as const;
+
+export const NpcSchema = z.object({
+  id: Id,
+  /** True name. */
+  name: ShortText.min(1),
+  /** What the player calls them until they learn the name ("the hooded woman"). */
+  knownAs: ShortText,
+  nameKnown: z.boolean(),
+  description: LongText,
+  /** Where they were last known to be. */
+  placeId: Id.nullable(),
+  status: z.enum(NPC_STATUSES),
+  importance: z.enum(['background', 'important']),
+  firstSeen: z.number().int().nonnegative(),
+  lastSeen: z.number().int().nonnegative(),
+  /** Hidden layer: secrets and intentions the player does not know. Never shown in the HUD. */
+  secret: LongText,
+});
+export type Npc = z.infer<typeof NpcSchema>;
+
+export const PlayerSchema = z.object({
+  name: ShortText,
+  race: ShortText,
+  appearance: LongText,
+  /** What they are doing right now, a few words. Story-owned. */
+  activity: ShortText,
+  placeId: Id.nullable(),
+  /** Carries or sees a timepiece, so they know the clock time and not only the time of day. */
+  knowsTime: z.boolean(),
+  /** Knows today's date. */
+  knowsDate: z.boolean(),
+});
+export type Player = z.infer<typeof PlayerSchema>;
+
+export const SceneSchema = z.object({
+  /** NPC ids present with the player right now. */
+  present: z.array(Id).max(40),
+  mood: ShortText,
+  /** 0 calm .. 100 deadly; shown as words. */
+  tension: z.number().min(0).max(100),
+});
+export type Scene = z.infer<typeof SceneSchema>;
+
+export const WorldSettingsSchema = z.object({
+  calendarId: z.string().min(1),
+  /** Latitude in degrees for day length and seasons (negative = southern hemisphere). */
+  latitude: z.number().min(-90).max(90),
+});
+
+export const TrackerStateSchema = z.object({
+  /** First chat message the tracker follows; earlier messages are history it never re-reads. */
+  trackingFrom: z.number().int().nonnegative().nullable(),
+  /** Optional tracker modules switched on for this chat, with their own state. */
+  modules: z.record(z.string(), z.object({ enabled: z.boolean(), state: JsonSchema })),
+});
+
+/** One World per chat. */
 export const WorldSchema = z.object({
   schemaVersion: z.literal(WORLD_SCHEMA_VERSION),
   /** Stable id of this world; survives chat renames and is copied on branches (then forked). */
   id: z.string().min(1),
   clock: ClockSchema,
   flags: z.record(z.string(), JsonSchema),
+  settings: WorldSettingsSchema,
+  player: PlayerSchema,
+  places: z.record(z.string(), PlaceSchema),
+  scene: SceneSchema,
+  npcs: z.record(z.string(), NpcSchema),
+  tracker: TrackerStateSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
 
-export function createWorld(id: string): World {
-  return { schemaVersion: WORLD_SCHEMA_VERSION, id, clock: { seconds: 0 }, flags: {} };
+export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): World {
+  return {
+    schemaVersion: WORLD_SCHEMA_VERSION,
+    id,
+    clock: { seconds: start },
+    flags: {},
+    settings: { calendarId: 'fantasy', latitude: 48 },
+    player: { name: '', race: '', appearance: '', activity: '', placeId: null, knowsTime: false, knowsDate: true },
+    places: {},
+    scene: { present: [], mood: '', tension: 0 },
+    npcs: {},
+    tracker: { trackingFrom: null, modules: {} },
+  };
 }

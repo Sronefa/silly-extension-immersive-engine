@@ -1,0 +1,36 @@
+{
+  "id": "fantasy",
+  "era": "AR",
+  "eraName": "After the Reckoning",
+  "months": [
+    { "name": "Deepwinter", "days": 31 },
+    { "name": "Icewane", "days": 28, "leapDays": 1 },
+    { "name": "Thawmoon", "days": 31 },
+    { "name": "Seedtide", "days": 30 },
+    { "name": "Bloomtide", "days": 31 },
+    { "name": "Highsun", "days": 30 },
+    { "name": "Goldmonth", "days": 31 },
+    { "name": "Harvestide", "days": 31 },
+    { "name": "Fallowmonth", "days": 30 },
+    { "name": "Leafturn", "days": 31 },
+    { "name": "Mistmonth", "days": 30 },
+    { "name": "Yulemonth", "days": 31 }
+  ],
+  "weekdays": ["Moonday", "Toilday", "Midweek", "Thornday", "Freeday", "Marketday", "Restday"],
+  "moon": {
+    "name": "the moon",
+    "synodicDays": 29.530588853,
+    "referenceNewMoon": { "year": 2000, "month": 1, "day": 6, "hour": 18.23 }
+  },
+  "festivals": [
+    { "name": "Year's Turning", "month": 1, "day": 1, "about": "New year; debts are settled and doors are swept." },
+    { "name": "Thawfeast", "month": 3, "day": 20, "about": "Spring equinox; the first plowing is blessed." },
+    { "name": "Blossom Fair", "month": 5, "day": 1, "about": "Markets, dancing and matchmaking." },
+    { "name": "Midsummer", "month": 6, "day": 21, "about": "Longest day; bonfires burn through the short night." },
+    { "name": "Harvest Home", "month": 9, "day": 22, "about": "Autumn equinox; the last sheaf is carried in." },
+    { "name": "Night of Lanterns", "month": 10, "day": 31, "about": "The dead are remembered with lanterns at every door." },
+    { "name": "Midwinter Night", "month": 12, "day": 21, "about": "Longest night; hearths are kept burning until dawn." }
+  ],
+  "start": { "year": 1247, "month": 5, "day": 14, "hour": 8 },
+  "latitude": 48
+}

@@ -1,6 +1,6 @@
 import type { CompletionRequest, ConnectionProfile, ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
-import type { ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, HostKind } from './types';
+import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, HostKind } from './types';
 
 export const MODULE = 'immersive_engine';
 export const INTERCEPTOR_NAME = 'immersiveEngineInterceptor';
@@ -14,6 +14,9 @@ interface StEventSource {
 }
 interface StContext {
   chatMetadata?: Record<string, unknown>;
+  chat?: { name?: string; is_user?: boolean; is_system?: boolean; mes?: string; extra?: { type?: string } }[];
+  name1?: string;
+  name2?: string;
   getCurrentChatId?: () => string | undefined;
   chatId?: string;
   saveMetadata?: () => Promise<void>;
@@ -104,6 +107,23 @@ export class SillyTavernHost implements HostAdapter {
     const ctx = this.ctx();
     const id = ctx.getCurrentChatId?.() ?? ctx.chatId;
     return id ? String(id) : null;
+  }
+
+  getChat(): ChatMessage[] {
+    const chat = this.ctx().chat ?? [];
+    return chat.map((m, id) => ({
+      id,
+      isUser: m.is_user === true,
+      // Narrator and other system notes (e.g. /sys) are not story turns the tracker reads.
+      isSystem: m.is_system === true || m.extra?.type === 'narrator' || m.extra?.type === 'comment',
+      name: String(m.name ?? ''),
+      text: String(m.mes ?? ''),
+    }));
+  }
+
+  getNames(): { user: string; character: string } {
+    const ctx = this.ctx();
+    return { user: String(ctx.name1 ?? ''), character: String(ctx.name2 ?? '') };
   }
 
   readSettings(): unknown {

@@ -1,0 +1,26 @@
+// Point a SillyTavern install at the stub model (tests/browser/stub-llm.mjs) as a Custom chat completion source.
+// Usage: node scripts/st-use-stub.mjs <path to SillyTavern> [stub url]
+// SillyTavern must have started once so data/default-user/settings.json exists; restart it afterwards.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const [stDir, url = 'http://127.0.0.1:5005/v1'] = process.argv.slice(2);
+if (!stDir) {
+  console.error('usage: node scripts/st-use-stub.mjs <SillyTavern dir> [stub url]');
+  process.exit(1);
+}
+const file = join(stDir, 'data', 'default-user', 'settings.json');
+const settings = JSON.parse(readFileSync(file, 'utf8'));
+settings.main_api = 'openai';
+if (settings.power_user) settings.power_user.auto_connect = true;
+else settings.auto_connect = true;
+settings.oai_settings = {
+  ...settings.oai_settings,
+  chat_completion_source: 'custom',
+  custom_url: url,
+  custom_model: 'stub',
+  stream_openai: false,
+  bypass_status_check: true,
+};
+writeFileSync(file, JSON.stringify(settings, null, 4));
+console.log(`SillyTavern at ${stDir} now uses the stub model at ${url}`);

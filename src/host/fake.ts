@@ -1,6 +1,6 @@
 import type { CompletionRequest, ConnectionProfile, ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
-import type { ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent } from './types';
+import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent } from './types';
 
 /**
  * In-memory host for tests and the browser harness. It behaves like SillyTavern where it matters:
@@ -17,7 +17,12 @@ export class FakeHost implements HostAdapter {
   /** Shared IndexedDB stand-in. Pass the same map to a new FakeHost to simulate a page reload. */
   readonly storage: Map<string, unknown>;
   readonly prompts = new Map<string, { text: string; options: ExtensionPromptOptions }>();
+  /** chat id -> messages, like the chat file's message list. */
+  readonly messages = new Map<string, ChatMessage[]>();
+  names = { user: 'Ari', character: 'Narrator' };
   interceptor: GenerateInterceptor | undefined;
+  /** When set, answers every model request instead of the scripted `replies` queue. */
+  responder: ((req: CompletionRequest) => string | Promise<string>) | undefined;
   settings: unknown = undefined;
   metadataSaves = 0;
 
@@ -56,6 +61,7 @@ export class FakeHost implements HostAdapter {
       listProfiles: () => profiles,
       complete: async (req) => {
         requests.push(req);
+        if (this.responder) return this.responder(req);
         const next = replies.shift();
         if (next === undefined) throw new Error('FakeHost: no scripted reply left');
         if (next instanceof Error) throw next;
@@ -68,6 +74,76 @@ export class FakeHost implements HostAdapter {
     return this.chatId;
   }
 
+  getChat(): ChatMessage[] {
+    return structuredClone(this.chatId ? (this.messages.get(this.chatId) ?? []) : []);
+  }
+
+  getNames(): { user: string; character: string } {
+    return { ...this.names };
+  }
+
+  private list(): ChatMessage[] {
+    if (!this.chatId) throw new Error('FakeHost: no chat open');
+    let l = this.messages.get(this.chatId);
+    if (!l) this.messages.set(this.chatId, (l = []));
+    return l;
+  }
+
+  /** The player sends a message (no event; the reply's message-received drives the tracker, as in ST). */
+  send(text: string): number {
+    const l = this.list();
+    l.push({ id: l.length, isUser: true, isSystem: false, name: this.names.user, text });
+    return l.length - 1;
+  }
+
+  /** A reply arrives: append it and fire message-received(id). */
+  receive(text: string, name = this.names.character): number {
+    const l = this.list();
+    l.push({ id: l.length, isUser: false, isSystem: false, name, text });
+    this.emit('message-received', l.length - 1, 'normal');
+    return l.length - 1;
+  }
+
+  /** Swipe message `id` to another text and fire message-swiped(id). An empty text means "generating". */
+  swipe(id: number, text: string): void {
+    const m = this.list()[id];
+    if (!m) throw new Error(`FakeHost: no message ${id}`);
+    m.text = text;
+    this.emit('message-swiped', id);
+  }
+
+  /**
+   * Swipe the last reply to a new, not yet generated swipe the way SillyTavern does: the message keeps its old
+   * text while the swipe generates, and the generate interceptor runs with type "swipe".
+   */
+  async regenerate(id: number): Promise<void> {
+    if (!this.list()[id]) throw new Error(`FakeHost: no message ${id}`);
+    this.emit('message-swiped', id);
+    await this.interceptor?.([], 8192, () => {}, 'swipe');
+  }
+
+  /** The swiped-in reply finished generating. */
+  finishSwipe(id: number, text: string): void {
+    const m = this.list()[id];
+    if (!m) throw new Error(`FakeHost: no message ${id}`);
+    m.text = text;
+    this.emit('message-received', id, 'swipe');
+  }
+
+  edit(id: number, text: string): void {
+    const m = this.list()[id];
+    if (!m) throw new Error(`FakeHost: no message ${id}`);
+    m.text = text;
+    this.emit('message-edited', id);
+  }
+
+  /** Delete message `id` and everything after it; fires message-deleted(new length) like ST. */
+  deleteFrom(id: number): void {
+    const l = this.list();
+    l.splice(id);
+    this.emit('message-deleted', l.length);
+  }
+
   /** Open a chat (creating it if needed) and fire chat-changed, like SillyTavern does. */
   openChat(chatId: string | null): void {
     if (chatId && !this.chats.has(chatId)) this.chats.set(chatId, {});
@@ -78,6 +154,7 @@ export class FakeHost implements HostAdapter {
   /** Copy a chat with its metadata, like SillyTavern's "branch" or a rename. */
   branchChat(fromId: string, toId: string): void {
     this.chats.set(toId, structuredClone(this.chats.get(fromId) ?? {}));
+    this.messages.set(toId, structuredClone(this.messages.get(fromId) ?? []));
   }
 
   emit(event: HostEvent, ...args: unknown[]): void {

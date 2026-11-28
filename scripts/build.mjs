@@ -25,7 +25,7 @@ const options = {
   target: ['es2022', 'safari16.4', 'chrome111'],
   jsx: 'automatic',
   jsxImportSource: 'preact',
-  minify: !watch,
+  minify: !watch && !process.env.IEE_NO_MINIFY,
   sourcemap: watch ? 'inline' : false,
   legalComments: 'eof',
   logLevel: 'info',

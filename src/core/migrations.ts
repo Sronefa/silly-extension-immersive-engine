@@ -1,4 +1,4 @@
-import { WORLD_SCHEMA_VERSION, WorldSchema } from './world';
+import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
 /**
@@ -8,7 +8,22 @@ import type { World } from './world';
 export type Migration = (data: Record<string, unknown>) => Record<string, unknown>;
 
 export const migrations: Record<number, Migration> = {
-  // 1: (w) => ({ ...w, schemaVersion: 2, newField: defaultValue }),
+  // 1 -> 2 (Phase 1): the clock becomes a calendar date (Phase 0 counted from "Day 1, 00:00", which now maps to the
+  // default start date), and the tracker areas arrive empty.
+  1: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return {
+      ...w,
+      schemaVersion: 2,
+      clock: { seconds: DEFAULT_START_SECONDS - 8 * 3600 + clock.seconds },
+      settings: { calendarId: 'fantasy', latitude: 48 },
+      player: { name: '', race: '', appearance: '', activity: '', placeId: null, knowsTime: false, knowsDate: true },
+      places: {},
+      scene: { present: [], mood: '', tension: 0 },
+      npcs: {},
+      tracker: { trackingFrom: null, modules: {} },
+    };
+  },
 };
 
 export class MigrationError extends Error {

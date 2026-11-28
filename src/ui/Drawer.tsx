@@ -1,0 +1,60 @@
+import type { ComponentChildren } from 'preact';
+import type { SheetId } from './state';
+import { closeSheet, drawerOpen, show } from './state';
+
+const ICONS: Record<string, ComponentChildren> = {
+  state: <path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm-7 17c0-3.9 3.1-7 7-7s7 3.1 7 7" />,
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+  fix: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.6-.6-.6-2.6 2.6-2.3Z" />,
+  fields: <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" />,
+  backstage: <path d="M4 5h16v14H4zM4 9h16M8 13l2 2-2 2M13 17h3" />,
+};
+
+const TILES: { id: SheetId; label: string }[] = [
+  { id: 'state', label: 'State' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'fix', label: 'Fix state' },
+  { id: 'fields', label: 'Fields' },
+  { id: 'backstage', label: 'Backstage' },
+];
+
+/** Right-side drawer of square tiles (icon and name) on a transparent background. */
+export function Drawer() {
+  if (!drawerOpen.value) return null;
+  return (
+    <div class="iee-drawer-scrim" onClick={() => (drawerOpen.value = false)}>
+      <nav class="iee-drawer" aria-label="Immersive Engine" onClick={(e) => e.stopPropagation()} data-testid="iee-drawer">
+        {TILES.map((t) => (
+          <button key={t.id} type="button" class="iee-tile" onClick={() => show(t.id)} data-testid={`iee-tile-${t.id}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {ICONS[t.id]}
+            </svg>
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+export function Sheet({ title, children, actions }: { title: string; children: ComponentChildren; actions?: ComponentChildren }) {
+  return (
+    <div class="iee-sheet" role="dialog" aria-label={title} data-testid="iee-sheet">
+      <header class="iee-sheet__head">
+        <h2>{title}</h2>
+        <div class="iee-sheet__actions">
+          {actions}
+          <button type="button" class="iee-btn iee-btn--icon" aria-label="Close" onClick={closeSheet} data-testid="iee-sheet-close">
+            ✕
+          </button>
+        </div>
+      </header>
+      <div class="iee-sheet__body">{children}</div>
+    </div>
+  );
+}

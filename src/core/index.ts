@@ -7,3 +7,4 @@ export * from './migrations';
 export * from './ports';
 export * from './persistence';
 export * from './rng';
+export * from './scheduler';

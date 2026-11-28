@@ -3,8 +3,24 @@
 A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
 
-> Status: **Phase 0 (foundations).** The extension installs, shows an empty HUD strip at the top of the
-> chat, and keeps one world per chat across chat switches and reloads. The tracker arrives in Phase 1.
+> Status: **Phase 1 (tracker core).** After every reply a hidden AI call reads where you are, who is with you
+> and how much time passed; the engine validates it, moves the calendar clock and tells the narrator the state in
+> words before the next reply. Swipes, edits and deletes restore the exact earlier state. The HUD strip shows only
+> what your character could know; the ☰ menu opens State, Calendar, Fix state, Fields and Backstage.
+
+## Using it
+
+- **HUD strip** (top of the chat): time of day in words (the clock only with a timepiece), where you are, and the
+  most urgent words. Tap it for the date, moon, season and who is with you.
+- **☰ menu**: a drawer of tiles.
+  - *State*: what your character knows. *Edit* there shows the exact truth and lets you change anything.
+  - *Fix state*: say what is wrong in your own words; the AI proposes a correction you review before it applies.
+  - *Calendar*: today, the moon phase (real lunar cycle), the season, the month and coming festivals.
+  - *Fields*: show, hide or switch off each tracked field. Hidden fields still reach the narrator.
+  - *Backstage*: the patch log, every hidden AI call with its token estimate, and the exact state text the narrator gets.
+- Corrections (manual or AI) are kept with the latest reply: they survive swipes of it and go away only if it is deleted.
+- Hidden calls use the current connection by default. Route them to a cheaper Connection Manager profile with
+  `extensionSettings.immersive_engine.gateway.routes = { extraction: "<profile id>", fix: "<profile id>" }`.
 
 ## Install
 
@@ -39,10 +55,10 @@ from SillyTavern, the DOM or the other layers.
 | --- | --- | --- |
 | `src/ui/` | UI | HUD strip (Preact + signals), later drawer, sheets, chat view, creator |
 | `src/ai/` | AI services | `AiGateway`: one job queue, connection profile routing, per-turn token budget, JSON schema calls, tag-mode fallback |
-| `src/core/` | Engine core | `World` schema (zod), typed patches through one `applyPatches()`, `Timeline` (checkpoints + patch log, exact rewinds), `WorldStore` (header in chat metadata, bulk in IndexedDB), schema migrations, seeded random |
-| `src/systems/` | Engine core | one folder per system, from Phase 1 |
+| `src/core/` | Engine core | `World` schema (zod), typed patches through one `applyPatches()`, `Timeline` (checkpoints + patch log, exact rewinds), `Scheduler` (master clock ticks at scene/local/region/world level of detail), `WorldStore` (header in chat metadata, bulk in IndexedDB), schema migrations, seeded random |
+| `src/systems/` | Engine core | `time/` (calendar, sun, moon, seasons, duration clamps), `tracker/` (module contract, fields, visibility, word scales, diegetic views, extraction deltas), `world/` (player, places, scene, NPC roster) |
 | `src/host/` | Host adapter | `SillyTavernHost` (the only code touching SillyTavern) and `FakeHost` for tests |
-| `src/app.ts` | wiring | loads/saves the open chat's world, never writes one chat's world into another |
+| `src/app.ts`, `src/sync.ts` | wiring | loads/saves the open chat's world, keeps it in step with the chat (replies, swipes, edits, deletes), never writes one chat's world into another |
 | `packs/` | data | `core/` and `fantasy/` content packs |
 | `tests/` | | Vitest unit tests; `tests/browser/` Playwright smoke tests in a real SillyTavern |
 
@@ -54,6 +70,19 @@ from SillyTavern, the DOM or the other layers.
 - A branched or renamed chat copies the world from the chat it came from, then lives on its own.
 - Missing or broken data never blocks the chat: a fresh world starts and the HUD shows a warning.
 - Schema changes add a function to `src/core/migrations.ts` and bump `WORLD_SCHEMA_VERSION`.
+
+### Chat sync
+
+The world is always "state before message *m*" plus, for every later reply, the delta read from its current text.
+Each delta is cached by message id and text hash, and the text hash applied per message is recorded, so the engine
+finds the first message that no longer matches (a swipe, edit, delete, or a reply not read yet), rewinds to just
+before it and replays from the cache. Swiping back to an earlier reply never calls the model again. The same check
+runs in the generate interceptor, so a reply is always written from the right state.
+
+### Adding a tracker module
+
+Register a `TrackerModule` (see `src/systems/tracker/framework.ts`): its fields with default visibility, word scales,
+patch types, clock tickers, prompt lines and HUD words. Optional modules are off until switched on per chat.
 
 ### Changing state
 

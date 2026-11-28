@@ -81,14 +81,15 @@ export function parseLoose(text: string): unknown {
 
 /** Short instruction listing the expected tags, generated from the schema's top-level fields. */
 export function tagInstructions(schema: z.ZodType): string {
-  const json = z.toJSONSchema(schema, { unrepresentable: 'any' }) as {
-    properties?: Record<string, { description?: string; type?: string }>;
+  const json = z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }) as {
+    properties?: Record<string, { description?: string; type?: string; anyOf?: unknown[] }>;
     required?: string[];
   };
   const props = Object.entries(json.properties ?? {});
   if (props.length === 0) return 'Answer with a single JSON object.';
   const lines = props.map(([key, p]) => {
-    const hint = [p.type, p.description].filter(Boolean).join(', ');
+    const kind = p.type ?? (p.anyOf ? 'JSON or null' : undefined);
+    const hint = [kind, p.description].filter(Boolean).join(', ');
     return `<${key}>${hint ? `(${hint})` : 'value'}</${key}>`;
   });
   return `Answer ONLY with these tags, one per line, and nothing else:\n${lines.join('\n')}`;
