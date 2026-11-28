@@ -32,7 +32,13 @@ const world = (page: Page) =>
 const chatLength = (page: Page) => page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { chat: unknown[] } } }).SillyTavern.getContext().chat.length);
 
 async function send(page: Page, text: string, expectLength: number) {
-  await page.locator('#send_textarea').fill(text);
+  const box = page.locator('#send_textarea');
+  // A brand-new SillyTavern may still clear the input once just after a chat opens: make sure the text stays.
+  await expect(async () => {
+    await box.fill(text);
+    await page.waitForTimeout(100);
+    await expect(box).toHaveValue(text, { timeout: 100 });
+  }).toPass({ timeout: 10_000 });
   await page.locator('#send_but').click();
   await expect.poll(() => chatLength(page), { timeout: 20_000 }).toBe(expectLength);
   await expect(page.locator('#chat .last_mes .mes_text')).not.toHaveText('...', { timeout: 20_000 });
@@ -51,17 +57,22 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   await fetch(`${STUB}/stub/reset`, { method: 'POST' });
   await openSt(page);
   await page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { selectCharacterById(id: number): Promise<void> } } }).SillyTavern.getContext().selectCharacterById(0));
-  // Fresh chat so the test starts from the greeting.
+  // Fresh chat so the test starts from the greeting. Wait for the switch: the old chat's world has the same place.
+  const chatId = () => page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { getCurrentChatId(): string } } }).SillyTavern.getContext().getCurrentChatId());
+  await expect.poll(chatId, { timeout: 20_000 }).toBeTruthy();
+  const oldChat = await chatId();
   await page.locator('#options_button').click();
   await page.locator('#option_start_new_chat').click();
   await page.locator('dialog[open] .popup-button-ok').click();
+  await expect.poll(chatId, { timeout: 20_000 }).not.toBe(oldChat);
   await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
   await expect.poll(async () => (await world(page)).player.placeId, { timeout: 20_000 }).toBe('p-rusty-anchor');
 
   type Log = { main: { turn: number | null; state: string | null }[]; extraction: number };
   const stubLog = async () => (await (await fetch(`${STUB}/stub/log`)).json()) as Log;
-  // Opening the character first loads its previous chat, which may cost a read; count from the greeting on.
-  const base = (await stubLog()).extraction - 1;
+  // Opening the character and the new chat may cost a few reads (how many depends on what the install has seen
+  // before); count from here, with the greeting read and the engine idle.
+  const base = (await stubLog()).extraction;
   const after: W[] = [];
   let prev = await world(page);
   for (let n = 0; n < TURNS; n++) {
@@ -89,7 +100,7 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   expect(mains).toHaveLength(TURNS);
   for (const m of mains.slice(1)) expect(m.state, `state for turn ${m.turn}`).toContain(`Place: ${turn(m.turn! - 1).where}, in Saltmere`);
   expect(mains[3]!.state).toMatch(/never state clock times/);
-  expect(log.extraction - base).toBe(TURNS + 1);
+  expect(log.extraction - base).toBe(TURNS);
 
   // Swipe the last reply: a new reply is generated from the state before it, then swiping back restores it exactly.
   const last = 2 * TURNS;
@@ -103,7 +114,7 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   await expect(page.locator('#chat .last_mes .mes_text')).toContainText(`Reply ${TURNS - 1}`);
   expect(await world(page)).toEqual(after[last]);
   const log3 = await stubLog();
-  expect(log3.extraction - base).toBe(TURNS + 2); // swiping back was read from the cache
+  expect(log3.extraction - base).toBe(TURNS + 1); // swiping back was read from the cache
 
   // Drawer, sheets and the manual edit panel.
   await page.getByTestId('iee-menu').click();

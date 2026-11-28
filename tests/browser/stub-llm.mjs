@@ -37,7 +37,7 @@ function delta(key) {
   };
 }
 
-const log = { main: [], extraction: 0, fix: 0 };
+const log = { main: [], extraction: 0, fix: 0, read: [] };
 const swipes = new Map();
 
 function text(content) {
@@ -56,6 +56,7 @@ function reply(body) {
   if (all.includes('[Immersive Engine · state extraction]')) {
     log.extraction++;
     const keys = [...all.matchAll(/⟦d:([^⟧]+)⟧/g)].map((m) => m[1]);
+    log.read.push(keys.at(-1) ?? 'greet');
     // The reply being tracked is the last message of the transcript; a greeting without a key counts as "greet".
     return JSON.stringify(delta(keys.at(-1) ?? 'greet'));
   }
@@ -86,6 +87,7 @@ const server = createServer((req, res) => {
       log.main = [];
       log.extraction = 0;
       log.fix = 0;
+      log.read = [];
       swipes.clear();
       return send(200, { ok: true });
     }
