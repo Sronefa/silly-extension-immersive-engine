@@ -1,0 +1,452 @@
+import { PX_PER_M } from '../iso';
+import type { Params, WallPainter } from './tiles';
+import type { Ctx, Painted } from './util';
+import { INK, P, cylinder, glow, groundEllipse, isoBox, jitter, poly, rgba, rng, shade, str, surface } from './util';
+
+/**
+ * Prop painters. Standing props paint in screen space around their ground point with iso boxes and
+ * cylinders. Wall props paint flat on a back wall, like the wall painters.
+ */
+
+export type PropPainter = (p: Params, seed: number) => Painted;
+
+/** A canvas for a standing prop: `w` wide, `up` pixels above the ground point and `down` below. */
+function standing(w: number, up: number, down = 26) {
+  return surface(w, up + down, w / 2, up);
+}
+
+function legs(ctx: Ctx, ox: number, oy: number, pts: [number, number][], z: number, color: string, t = 0.05) {
+  // Back legs first.
+  for (const [x, y] of [...pts].sort((a, b) => a[0] + a[1] - (b[0] + b[1]))) isoBox(ctx, ox, oy, x - t / 2, y - t / 2, t, t, 0, z, { top: color }, true);
+}
+
+function shadow(ctx: Ctx, ox: number, oy: number, r: number, a = 0.28) {
+  groundEllipse(ctx, ox, oy, 0, 0, 0, r);
+  ctx.fillStyle = rgba('#000000', a);
+  ctx.fill();
+}
+
+const tableRound: PropPainter = (p) => {
+  const { ctx, out } = standing(96, 70);
+  const { ox, oy } = out;
+  const top = str(p, 'top', '#9a6638');
+  const leg = str(p, 'leg', '#5e3c22');
+  shadow(ctx, ox, oy, 0.45);
+  isoBox(ctx, ox, oy, -0.06, -0.06, 0.12, 0.12, 0, 0.7, { top: leg });
+  cylinder(ctx, ox, oy, 0, 0, 0.22, 0, 0.05, shade(leg, -0.1));
+  cylinder(ctx, ox, oy, 0, 0, 0.46, 0.7, 0.05, top);
+  // Wood rings on the top.
+  const [cx, cy] = P(ox, oy, 0, 0, 0.75);
+  ctx.strokeStyle = rgba(INK, 0.2);
+  ctx.lineWidth = 0.6;
+  for (const k of [0.6, 0.35]) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 0.46 * 45.25 * k, 0.46 * 22.6 * k, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (p.candle) {
+    cylinder(ctx, ox, oy, 0.05, -0.05, 0.035, 0.75, 0.12, '#efe4c8');
+    const [fx, fy] = P(ox, oy, 0.05, -0.05, 0.92);
+    glow(ctx, fx, fy, 7, '#ffcf7a', 0.6);
+    ctx.fillStyle = '#fff3c0';
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, 1.3, 2.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    out.anchors = { light: { x: fx - ox, y: fy - oy } };
+  }
+  // A mug.
+  cylinder(ctx, ox, oy, -0.18, 0.12, 0.05, 0.75, 0.1, '#8b6b4a');
+  return out;
+};
+
+const tableLong: PropPainter = (p) => {
+  const { ctx, out } = standing(100, 64);
+  const { ox, oy } = out;
+  const top = str(p, 'top', '#8d5c33');
+  const leg = str(p, 'leg', '#563720');
+  legs(ctx, ox, oy, [[-0.42, -0.32], [0.42, -0.32], [-0.42, 0.32], [0.42, 0.32]], 0.7, leg);
+  isoBox(ctx, ox, oy, -0.5, -0.4, 1, 0.8, 0.7, 0.06, { top });
+  const [a, b] = [P(ox, oy, -0.5, 0, 0.76), P(ox, oy, 0.5, 0, 0.76)];
+  ctx.strokeStyle = rgba(INK, 0.35);
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  ctx.stroke();
+  cylinder(ctx, ox, oy, 0.15, -0.1, 0.05, 0.76, 0.1, '#7a5a3c');
+  return out;
+};
+
+const chair: PropPainter = (p) => {
+  const { ctx, out } = standing(70, 64);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#7c4f2c');
+  const face = str(p, 'face', '+x');
+  shadow(ctx, ox, oy, 0.26, 0.22);
+  const back = () => {
+    const t = 0.05;
+    const b = face === '+x' ? { x0: -0.22, y0: -0.2, w: t, d: 0.4 } : face === '-x' ? { x0: 0.17, y0: -0.2, w: t, d: 0.4 } : face === '+y' ? { x0: -0.2, y0: -0.22, w: 0.4, d: t } : { x0: -0.2, y0: 0.17, w: 0.4, d: t };
+    isoBox(ctx, ox, oy, b.x0, b.y0, b.w, b.d, 0.45, 0.5, { top: shade(wood, 0.1), left: shade(wood, 0.02), right: shade(wood, -0.12) });
+    // A cut-out in the back rest so it reads as a chair, not a slab.
+    const [hx, hy] = P(ox, oy, b.x0 + b.w / 2, b.y0 + b.d / 2, 0.8);
+    ctx.fillStyle = rgba(INK, 0.55);
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 4, 2.2, face === '+x' || face === '-x' ? -0.46 : 0.46, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const backBehind = face === '+x' || face === '+y';
+  legs(ctx, ox, oy, [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]], 0.42, shade(wood, -0.15), 0.04);
+  if (backBehind) back();
+  isoBox(ctx, ox, oy, -0.2, -0.2, 0.4, 0.4, 0.42, 0.04, { top: wood });
+  if (!backBehind) back();
+  return out;
+};
+
+const stool: PropPainter = (p) => {
+  const { ctx, out } = standing(56, 40);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#86562f');
+  shadow(ctx, ox, oy, 0.2, 0.22);
+  legs(ctx, ox, oy, [[-0.1, -0.1], [0.12, -0.02], [-0.02, 0.12]], 0.66, shade(wood, -0.2), 0.035);
+  cylinder(ctx, ox, oy, 0, 0, 0.17, 0.64, 0.05, wood);
+  return out;
+};
+
+const bench: PropPainter = (p) => {
+  const { ctx, out } = standing(96, 40);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#7c4f2c');
+  legs(ctx, ox, oy, [[-0.4, -0.1], [0.4, -0.1], [-0.4, 0.1], [0.4, 0.1]], 0.42, shade(wood, -0.2), 0.05);
+  isoBox(ctx, ox, oy, -0.5, -0.15, 1, 0.3, 0.42, 0.05, { top: wood });
+  return out;
+};
+
+const barrel: PropPainter = (p, seed) => {
+  const { ctx, out } = standing(64, 64);
+  const { ox, oy } = out;
+  const wood = jitter(str(p, 'wood', '#8a5a30'), rng(seed), 0.06);
+  const hoop = str(p, 'hoop', '#3c3b3a');
+  shadow(ctx, ox, oy, 0.36, 0.3);
+  cylinder(ctx, ox, oy, 0, 0, 0.3, 0, 0.92, wood, 0.12);
+  ctx.strokeStyle = hoop;
+  ctx.lineWidth = 1.6;
+  for (const z of [0.12, 0.8]) {
+    const [cx, cy] = P(ox, oy, 0, 0, z);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 0.31 * 45.25 * 1.04, 0.31 * 22.6 * 1.04, 0, 0, Math.PI);
+    ctx.stroke();
+  }
+  // Staves.
+  const [cx, cyTop] = P(ox, oy, 0, 0, 0.92);
+  ctx.strokeStyle = rgba(INK, 0.3);
+  ctx.lineWidth = 0.6;
+  for (const k of [-0.6, -0.2, 0.2, 0.6]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + k * 13.5, cyTop + 6);
+    ctx.lineTo(cx + k * 14.5, cyTop + 34);
+    ctx.stroke();
+  }
+  // Tap.
+  isoBox(ctx, ox, oy, 0.28, -0.03, 0.08, 0.06, 0.25, 0.05, { top: '#a08040' });
+  return out;
+};
+
+const crate: PropPainter = (p, seed) => {
+  const { ctx, out } = standing(72, 56);
+  const { ox, oy } = out;
+  const wood = jitter(str(p, 'wood', '#a07444'), rng(seed), 0.08);
+  const dark = str(p, 'dark', '#5f4024');
+  shadow(ctx, ox, oy, 0.4, 0.25);
+  isoBox(ctx, ox, oy, -0.3, -0.3, 0.6, 0.6, 0, 0.6, { top: shade(wood, 0.1), left: wood, right: shade(wood, -0.25) });
+  ctx.strokeStyle = rgba(dark, 0.9);
+  ctx.lineWidth = 1.4;
+  const line = (a: [number, number], b: [number, number]) => {
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.stroke();
+  };
+  line(P(ox, oy, -0.3, 0.3, 0.02), P(ox, oy, 0.3, 0.3, 0.58));
+  line(P(ox, oy, 0.3, 0.3, 0.02), P(ox, oy, 0.3, -0.3, 0.58));
+  return out;
+};
+
+const counter: PropPainter = (p) => {
+  const { ctx, out } = standing(100, 80);
+  const { ox, oy } = out;
+  const top = str(p, 'top', '#7a4a28');
+  const front = str(p, 'front', '#5c3820');
+  const panel = str(p, 'panel', '#6b4224');
+  isoBox(ctx, ox, oy, -0.5, -0.32, 1, 0.64, 0, 1.02, { top: front, left: front, right: shade(front, -0.3) });
+  // Raised panels on the front (the +y face).
+  ctx.save();
+  for (const u of [-0.4, 0.05]) {
+    const a = P(ox, oy, u, 0.32, 0.85);
+    const b = P(ox, oy, u + 0.35, 0.32, 0.85);
+    const c = P(ox, oy, u + 0.35, 0.32, 0.15);
+    const d = P(ox, oy, u, 0.32, 0.15);
+    poly(ctx, [a, b, c, d], panel, rgba(INK, 0.5), 0.6);
+    ctx.strokeStyle = rgba('#ffffff', 0.12);
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.stroke();
+  }
+  ctx.restore();
+  isoBox(ctx, ox, oy, -0.5, -0.38, 1, 0.76, 1.02, 0.08, { top });
+  if (p.mugs) {
+    cylinder(ctx, ox, oy, -0.2, 0.05, 0.05, 1.1, 0.11, '#8b6b4a');
+    cylinder(ctx, ox, oy, 0.05, -0.12, 0.05, 1.1, 0.11, '#9c7a52');
+    cylinder(ctx, ox, oy, 0.25, 0.1, 0.04, 1.1, 0.2, '#3f6b3a');
+  }
+  return out;
+};
+
+const pillar: PropPainter = (p) => {
+  const h = 3.4;
+  const { ctx, out } = standing(50, h * PX_PER_M + 18, 22);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#6a4226');
+  shadow(ctx, ox, oy, 0.3, 0.3);
+  isoBox(ctx, ox, oy, -0.2, -0.2, 0.4, 0.4, 0, 0.25, { top: shade(wood, -0.1) });
+  isoBox(ctx, ox, oy, -0.15, -0.15, 0.3, 0.3, 0.25, h - 0.25, { top: wood, left: shade(wood, 0.05), right: shade(wood, -0.3) });
+  return out;
+};
+
+const railing: PropPainter = (p) => {
+  const { ctx, out } = standing(80, 60, 30);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#6e4527');
+  const side = str(p, 'side', '+y');
+  const along = side === '+y' || side === '-y';
+  const fixed = side === '+y' ? 0.44 : side === '-y' ? -0.44 : side === '+x' ? 0.44 : -0.44;
+  const pt = (a: number): [number, number] => (along ? [a, fixed] : [fixed, a]);
+  for (const a of [-0.45, -0.15, 0.15, 0.45]) {
+    const [x, y] = pt(a);
+    isoBox(ctx, ox, oy, x - 0.03, y - 0.03, 0.06, 0.06, 0, 0.95, { top: shade(wood, -0.1) });
+  }
+  const [x0, y0] = pt(-0.5);
+  isoBox(ctx, ox, oy, along ? x0 : x0 - 0.04, along ? y0 - 0.04 : y0, along ? 1 : 0.08, along ? 0.08 : 1, 0.95, 0.06, { top: wood });
+  isoBox(ctx, ox, oy, along ? x0 : x0 - 0.025, along ? y0 - 0.025 : y0, along ? 1 : 0.05, along ? 0.05 : 1, 0.45, 0.04, { top: shade(wood, -0.08) });
+  return out;
+};
+
+/** The hearth stands out from the left wall into the room; its fire is a separate animated sprite. */
+const hearth: PropPainter = (p) => {
+  const { ctx, out } = surface(120, 190, 50, 150);
+  const { ox, oy } = out;
+  const stone = str(p, 'stone', '#8f887d');
+  const dark = str(p, 'dark', '#4b463f');
+  const r = rng(7);
+  // Chimney breast up the wall.
+  isoBox(ctx, ox, oy, -0.5, -0.55, 0.3, 1.1, 0, 3.0, { top: shade(stone, -0.2), left: shade(stone, -0.05), right: shade(stone, -0.3) });
+  // Firebox.
+  isoBox(ctx, ox, oy, -0.5, -0.75, 0.75, 1.5, 0, 1.05, { top: stone, left: shade(stone, -0.1), right: shade(stone, -0.32) });
+  // Stones drawn on the front face (the +x face).
+  ctx.strokeStyle = rgba(dark, 0.7);
+  ctx.lineWidth = 0.7;
+  for (let z = 0.15; z < 1.05; z += 0.17) {
+    ctx.beginPath();
+    ctx.moveTo(...P(ox, oy, 0.25, 0.75, z));
+    ctx.lineTo(...P(ox, oy, 0.25, -0.75, z));
+    ctx.stroke();
+    for (let y = -0.75 + r() * 0.25; y < 0.75; y += 0.3) {
+      ctx.beginPath();
+      ctx.moveTo(...P(ox, oy, 0.25, y, z));
+      ctx.lineTo(...P(ox, oy, 0.25, y, z - 0.17));
+      ctx.stroke();
+    }
+  }
+  // Mantel shelf.
+  isoBox(ctx, ox, oy, -0.5, -0.85, 0.85, 1.7, 1.05, 0.1, { top: '#6a4428', left: '#55361f', right: '#40281a' });
+  // The opening: an arch on the +x face.
+  const a = P(ox, oy, 0.25, 0.42, 0.04);
+  const b = P(ox, oy, 0.25, -0.42, 0.04);
+  const c = P(ox, oy, 0.25, -0.42, 0.62);
+  const d = P(ox, oy, 0.25, 0.42, 0.62);
+  const top = P(ox, oy, 0.25, 0, 0.86);
+  ctx.beginPath();
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  ctx.lineTo(...c);
+  ctx.quadraticCurveTo(top[0] + 8, top[1] - 4, d[0], d[1]);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, top[1], 0, a[1]);
+  g.addColorStop(0, '#120806');
+  g.addColorStop(1, '#3a1608');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = rgba(INK, 0.9);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  // Logs.
+  isoBox(ctx, ox, oy, -0.05, -0.3, 0.12, 0.6, 0.04, 0.08, { top: '#4a2c18' }, false);
+  const fire = P(ox, oy, 0.12, 0, 0.1);
+  out.anchors = { fire: { x: fire[0] - ox, y: fire[1] - oy }, light: { x: fire[0] - ox, y: fire[1] - oy - 10 } };
+  return out;
+};
+
+export const PROPS: Record<string, PropPainter> = { tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth };
+
+/* ---------- wall props (flat on the wall, 64 wide, v down from the wall top) ---------- */
+
+const shelf: WallPainter = (ctx, p, r, h) => {
+  const wood = str(p, 'wood', '#6b4326');
+  const bottles = ['#3f6b3a', '#6a2a2a', '#c49a3a', '#2f4a6a', '#5a3a6a', '#8a8a7a'];
+  for (const v of [h - 1.9 * PX_PER_M, h - 1.35 * PX_PER_M]) {
+    let u = 9;
+    while (u < 56) {
+      const bw = 4 + r() * 3;
+      const bh = 10 + r() * 9;
+      const c = bottles[Math.floor(r() * bottles.length)]!;
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.roundRect(u, v - bh, bw, bh, [2, 2, 0.5, 0.5]);
+      ctx.fill();
+      ctx.fillRect(u + bw / 2 - 1, v - bh - 4, 2, 4);
+      ctx.fillStyle = rgba('#ffffff', 0.4);
+      ctx.fillRect(u + 1, v - bh + 2, 1, bh - 4);
+      u += bw + 1.5 + r() * 3;
+    }
+    ctx.fillStyle = wood;
+    ctx.fillRect(6, v, 54, 3.5);
+    ctx.fillStyle = rgba('#000000', 0.35);
+    ctx.fillRect(6, v + 3.5, 54, 3);
+  }
+};
+
+const lampWall: WallPainter = (ctx, p, _r, h) => {
+  const metal = str(p, 'metal', '#b48a3c');
+  const v = h - 2.0 * PX_PER_M;
+  glow(ctx, 32, v, 30, '#ffc77a', 0.35);
+  ctx.strokeStyle = shade(metal, -0.4);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(32, v + 16);
+  ctx.lineTo(32, v + 8);
+  ctx.stroke();
+  ctx.fillStyle = metal;
+  ctx.fillRect(28, v + 7, 8, 2.5);
+  ctx.fillStyle = rgba('#fff0c0', 0.9);
+  ctx.beginPath();
+  ctx.roundRect(28.5, v - 6, 7, 13, 2.5);
+  ctx.fill();
+  glow(ctx, 32, v, 9, '#fff0b0', 0.9);
+  ctx.fillStyle = metal;
+  ctx.beginPath();
+  ctx.moveTo(26.5, v - 6);
+  ctx.lineTo(32, v - 11);
+  ctx.lineTo(37.5, v - 6);
+  ctx.closePath();
+  ctx.fill();
+};
+
+const painting: WallPainter = (ctx, p, _r, h) => {
+  const frame = str(p, 'frame', '#a07a32');
+  const v = h - 2.3 * PX_PER_M;
+  ctx.fillStyle = frame;
+  ctx.fillRect(10, v, 44, 32);
+  const g = ctx.createLinearGradient(0, v + 3, 0, v + 29);
+  g.addColorStop(0, '#d8a56a');
+  g.addColorStop(0.55, '#7a8aa0');
+  g.addColorStop(1, '#2a4a6a');
+  ctx.fillStyle = g;
+  ctx.fillRect(13, v + 3, 38, 26);
+  ctx.fillStyle = '#3a2a1a';
+  ctx.beginPath();
+  ctx.moveTo(22, v + 21);
+  ctx.lineTo(42, v + 21);
+  ctx.lineTo(39, v + 25);
+  ctx.lineTo(25, v + 25);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#efe6d2';
+  ctx.beginPath();
+  ctx.moveTo(31, v + 7);
+  ctx.lineTo(31, v + 20);
+  ctx.lineTo(24, v + 20);
+  ctx.closePath();
+  ctx.moveTo(33, v + 9);
+  ctx.lineTo(33, v + 20);
+  ctx.lineTo(40, v + 20);
+  ctx.closePath();
+  ctx.fill();
+};
+
+const door: WallPainter = (ctx, p, _r, h) => {
+  const wood = str(p, 'wood', '#5e3a20');
+  const iron = str(p, 'iron', '#2f2e2c');
+  const top = h - 2.1 * PX_PER_M;
+  ctx.fillStyle = '#1c120a';
+  ctx.beginPath();
+  ctx.moveTo(10, h);
+  ctx.lineTo(10, top + 12);
+  ctx.quadraticCurveTo(32, top - 8, 54, top + 12);
+  ctx.lineTo(54, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  for (let u = 12; u < 54; u += 7) {
+    ctx.fillStyle = shade(wood, (u % 14) / 140 - 0.03);
+    ctx.fillRect(u, top - 10, 6.4, h - top + 10);
+  }
+  ctx.fillStyle = iron;
+  ctx.fillRect(10, top + 18, 44, 3);
+  ctx.fillRect(10, h - 22, 44, 3);
+  ctx.restore();
+  ctx.strokeStyle = iron;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(46, h - 40, 3, 0, Math.PI * 2);
+  ctx.stroke();
+};
+
+export const WALL_PROPS: Record<string, WallPainter> = { shelf, lampWall, painting, door };
+
+/** Fire frames for the hearth: tongues of flame that the renderer cycles. */
+export function paintFire(frame: number, frames: number): Painted {
+  const { ctx, out } = surface(40, 40, 20, 34);
+  const { ox, oy } = out;
+  const r = rng(1000 + frame);
+  const t = frame / frames;
+  const tongue = (x: number, h: number, w: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(ox + x - w, oy);
+    ctx.quadraticCurveTo(ox + x - w * 0.8, oy - h * 0.6, ox + x + Math.sin(t * 6.28 + x) * 2, oy - h);
+    ctx.quadraticCurveTo(ox + x + w * 0.8, oy - h * 0.6, ox + x + w, oy);
+    ctx.closePath();
+    ctx.fill();
+  };
+  glow(ctx, ox, oy - 8, 18, '#ff7a20', 0.55);
+  for (let k = 0; k < 5; k++) tongue((k - 2) * 4 + (r() - 0.5) * 2, 14 + r() * 12 + Math.sin(t * 6.28 + k) * 3, 4 + r() * 2, '#e2461a');
+  for (let k = 0; k < 4; k++) tongue((k - 1.5) * 3.5 + (r() - 0.5) * 2, 10 + r() * 8, 3, '#ff9a2a');
+  for (let k = 0; k < 3; k++) tongue((k - 1) * 3 + (r() - 0.5), 5 + r() * 5, 2.2, '#ffe27a');
+  return out;
+}
+
+/** Soft white blob used to paint lights into the light map (tinted per light). */
+export function paintLightBlob(): Painted {
+  const { ctx, out } = surface(128, 128, 64, 64);
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.6)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return out;
+}
+
+/** A tap marker for the floor. */
+export function paintMarker(): Painted {
+  const { ctx, out } = surface(40, 24, 20, 12);
+  ctx.strokeStyle = 'rgba(255,236,190,0.9)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(20, 12, 13, 6.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,236,190,0.25)';
+  ctx.fill();
+  return out;
+}

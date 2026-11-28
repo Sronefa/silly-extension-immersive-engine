@@ -57,12 +57,30 @@ const TILES: { id: SheetId; label: string }[] = [
   { id: 'backstage', label: 'Backstage' },
 ];
 
+const PLAY_ICON = <path d="M12 3 21 8v8l-9 5-9-5V8l9-5Zm0 0v18M3 8l9 5 9-5" />;
+
 /** Right-side drawer of square tiles (icon and name) on a transparent background. */
-export function Drawer() {
+export function Drawer({ onPlay }: { onPlay?: () => void } = {}) {
   if (!drawerOpen.value) return null;
   return (
     <div class="iee-drawer-scrim" onClick={() => (drawerOpen.value = false)}>
       <nav class="iee-drawer" aria-label="Immersive Engine" onClick={(e) => e.stopPropagation()} data-testid="iee-drawer">
+        {onPlay && (
+          <button
+            type="button"
+            class="iee-tile"
+            onClick={() => {
+              drawerOpen.value = false;
+              onPlay();
+            }}
+            data-testid="iee-tile-play"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {PLAY_ICON}
+            </svg>
+            <span>Play</span>
+          </button>
+        )}
         {TILES.map((t) => (
           <button key={t.id} type="button" class="iee-tile" onClick={() => show(t.id)} data-testid={`iee-tile-${t.id}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
