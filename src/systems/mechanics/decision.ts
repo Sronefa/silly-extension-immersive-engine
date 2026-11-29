@@ -14,6 +14,11 @@ import { GRADE_MEANING, GRADE_WORD } from './grades';
 import type { Grade } from './grades';
 import type { Modifier } from './resolve';
 import { clampMod, isAttribute, resolveCheck } from './resolve';
+import { isCarried } from '../inventory/rules';
+import { castSpell } from '../magic/engine';
+import { MAGIC } from '../magic/packs';
+import { EFFECTS, ESSENCE_IDS, FORMS } from '../magic/schema';
+import { knownSpell, spellFromTemplate } from '../magic/spells';
 
 /**
  * The decider's answer for one player message, and how the engine turns it into an outcome before the narrator
@@ -70,14 +75,25 @@ export const SocialIn = z.object({
   leave: z.boolean().default(false).describe('The player walks away or ends the talk'),
 });
 
+export const SpellIn = z.object({
+  name: Str(80).describe('The known spell cast (as listed), or a few words for raw mana shaped freely'),
+  target: Str(80).default('').describe('Who or what it is aimed at; empty = themself'),
+  counter: Str(80).nullable().default(null).describe('For unweaving: the spell it is meant to cancel'),
+  essence: Str(20).nullable().default(null),
+  effect: Str(20).nullable().default(null),
+  form: Str(20).nullable().default(null),
+  power: Num.nullable().default(null).describe('1..10, only for raw mana shaped freely'),
+  scroll: z.boolean().default(false).describe('Read off a scroll'),
+});
+
 export const DecisionSchema = z.object({
   kind: z
     .string()
     .transform((s) => {
       const t = s.trim().toLowerCase();
-      return (['none', 'check', 'minigame', 'social', 'fight'].includes(t) ? t : 'none') as 'none' | 'check' | 'minigame' | 'social' | 'fight';
+      return (['none', 'check', 'minigame', 'social', 'fight', 'spell'].includes(t) ? t : /cast|spell|magic/.test(t) ? 'spell' : 'none') as 'none' | 'check' | 'minigame' | 'social' | 'fight' | 'spell';
     })
-    .describe('none | check | minigame | social | fight'),
+    .describe('none | check | minigame | social | fight | spell'),
   what: Str(200).default('').describe('The attempt in a few words'),
   skill: Str(40).nullable().default(null),
   attribute: Str(20).nullable().default(null),
@@ -90,6 +106,7 @@ export const DecisionSchema = z.object({
   details: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).nullable().default(null),
   social: SocialIn.nullable().default(null),
   profile: ProfileIn.nullable().default(null).describe('Only when asked: how the person spoken to can be reached'),
+  spell: SpellIn.nullable().default(null).describe('For kind spell: which spell, at whom'),
 });
 export type Decision = z.infer<typeof DecisionSchema>;
 
@@ -183,6 +200,22 @@ export function resolveDecision(world: Readonly<World>, d: Decision, rng: Random
       .filter(Boolean)
       .join(' ');
     return { kind: 'social', text: text.slice(0, 900), patches };
+  }
+  if (d.kind === 'spell' && d.spell) {
+    const s = d.spell;
+    const scroll = s.scroll ? Object.values(world.items).find((i) => i.tags.includes('scroll') && isCarried(world, i) && (i.name.toLowerCase().includes(s.name.toLowerCase()) || i.description.toLowerCase().includes(s.name.toLowerCase()))) : undefined;
+    const spellId = scroll?.tags.find((t) => t.startsWith('spell:'))?.slice(6);
+    const known = (spellId ? world.magic.grimoire[spellId] : null) ?? knownSpell(world, s.name) ?? (scroll && spellId && MAGIC.spells[spellId] ? spellFromTemplate(spellId, MAGIC.spells[spellId]!, 'scroll', at) : null);
+    const pickOf = <T extends string>(list: readonly T[], raw: string | null, fb: T): T => list.find((x) => x === (raw ?? '').toLowerCase()) ?? fb;
+    const improvised = known
+      ? undefined
+      : { name: s.name || 'raw mana', essence: pickOf(ESSENCE_IDS, s.essence, 'raw'), effect: pickOf(EFFECTS, s.effect, 'harm'), form: pickOf(FORMS, s.form, 'bolt'), power: Math.max(1, Math.min(10, Math.round(s.power ?? 3))), rangeM: 15, areaM: 0, durationS: 0, extras: [] };
+    if (improvised && (improvised.form === 'burst' || improvised.form === 'zone')) improvised.areaM = 3;
+    const r = castSpell(world, { spell: known, improvised, target: s.target, counter: s.counter, scrollId: scroll?.id ?? null }, rng);
+    const what = known?.name ?? s.name ?? 'a spell';
+    if (r.impossible) return { kind: 'spell', text: `ENGINE: ${what} cannot be cast: ${r.impossible}. Narrate that.`, patches: [outcome(at, 'spell', what, 'failure', 0, `Impossible: ${r.impossible}`, [])] };
+    const patches: Patch[] = [{ type: 'clock.advance', payload: { seconds: Math.max(1, r.seconds) } }, ...r.patches, outcome(at, 'spell', what, r.grade, r.chance, `${what}: ${GRADE_WORD[r.grade]}`, [])];
+    return { kind: 'spell', text: `ENGINE RESULT (casting ${what}): ${r.grade.toUpperCase()}. ${r.facts.join(' ')} Narrate exactly this.`.slice(0, 1200), patches };
   }
   if (d.kind === 'fight') {
     // Fights are played on the iso map (G6). In classic chat the opening blow is resolved as a check.

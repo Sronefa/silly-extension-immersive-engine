@@ -19,6 +19,11 @@ import { threadsModule } from '../threads';
 import { directorModule } from '../director';
 import { lifeModule } from '../life';
 import { livingModule } from '../living';
+import { magicModule } from '../magic';
+import { stealthModule } from '../stealth';
+import { craftingModule } from '../crafting';
+import { scaleModule } from '../scale';
+import { spicyModule } from '../modules/spicy';
 import { peopleModule, placeModule, playerModule, sceneModule } from '../world';
 import type { Delta, DeltaOptions, DeltaResult, Fix } from './delta';
 import { DeltaSchema, deltaToPatches, FixSchema } from './delta';
@@ -52,7 +57,12 @@ export function createTracker(): ModuleRegistry {
     .register(directorModule)
     .register(lifeModule)
     .register(livingModule)
-    .register(bladderModule);
+    .register(magicModule)
+    .register(stealthModule)
+    .register(craftingModule)
+    .register(scaleModule)
+    .register(bladderModule)
+    .register(spicyModule);
 }
 
 export const PROMPT_HEADER = '[Immersive Engine: the current state of the story. It is the truth; never contradict it. Hidden notes are for you as narrator only.]';

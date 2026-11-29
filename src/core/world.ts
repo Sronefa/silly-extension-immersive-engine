@@ -14,13 +14,16 @@ import { defaultDirector, DirectorSchema } from '../systems/director/schema';
 import { defaultThreads, ThreadsSchema } from '../systems/threads/schema';
 import { defaultLife, LifeSchema } from '../systems/life/schema';
 import { defaultLiving, LivingSchema } from '../systems/living/schema';
+import { defaultFaith, defaultMagic, defaultPsyche, FaithSchema, MagicSchema, PsycheSchema } from '../systems/magic/schema';
+import { CraftingSchema, defaultCrafting } from '../systems/crafting/schema';
+import { defaultStealth, StealthSchema } from '../systems/stealth/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 10;
+export const WORLD_SCHEMA_VERSION = 11;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -167,6 +170,16 @@ export const WorldSchema = z.object({
   life: LifeSchema,
   /** The living world: animals, place memory, customs, sickness going round (W5). */
   living: LivingSchema,
+  /** Magic (W6): the mana pool, affinities, the grimoire, research, enchantments, zones. */
+  magic: MagicSchema,
+  /** Faith (W6): one god for life, Favor, tenets. */
+  faith: FaithSchema,
+  /** The mind (W6): sanity, trauma and conditioning, what was not real. */
+  psyche: PsycheSchema,
+  /** Stealth (W6): who is suspicious of the player, thefts noticed later. */
+  stealth: StealthSchema,
+  /** Crafting (W6): recipes known and discovered, what the player has made. */
+  crafting: CraftingSchema,
 });
 
 export type World = z.infer<typeof WorldSchema>;
@@ -201,5 +214,10 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     director: defaultDirector(start),
     life: defaultLife(start),
     living: defaultLiving(start),
+    magic: defaultMagic(start),
+    faith: defaultFaith(start),
+    psyche: defaultPsyche(start),
+    stealth: defaultStealth(),
+    crafting: defaultCrafting(),
   };
 }

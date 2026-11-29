@@ -55,6 +55,15 @@ town rhythms, customs, outbreaks, the notice board, the v9 to v10 migration) and
 test through the full app: a lodging, a job, a feeling and a life goal from the story, a routine kept, a letter to
 someone away, a week waited until hunger stops it, the wait kept on a swipe, quitting and leaving).
 
+Phase 10 adds `tests/systems/fantasy.test.ts` (spell costs from components, casting with mana and echoes, no
+overcasting, anti-magic cuffs, dark magic costing sanity, divine magic needing a god and Favor, a god for life,
+broken tenets and fading Favor, research finishing a spell, enchantments fading, the sanity ladder, stealth exposure,
+pickpocketing, crafting a stew and what is missing, a mistaken herb capping quality, endurance and mind games, size
+bands, the spicy module blocking a minor and keeping hard limits, the v10 to v11 migration) and
+`tests/host/phase10.test.ts` (the exit test through the full app: a spell learned in the story, a cast routed by the
+decider, an unknown spell refused, a god for life, a prayer, horror costing sanity, a craft refused for want of
+materials).
+
 Phase 6 adds `tests/systems/worldclock.test.ts` (the same weather for the same world and time, every climate's wet
 days, fronts moving with the prevailing wind, mud after rain, forecasts by skill and signs, rain soaking with and
 without a cloak, daylight and moonlight levels, night vision by race, a sealed cellar, a torch burning out and the eyes
@@ -169,3 +178,8 @@ its spoiler button, and a reload.
 Crooked Mug; the Life screen shows the home, the job and the mood; a suggested routine is kept; a letter goes to Tobin
 by carrier; a day of routine works a shift, builds wages and delivers the letter; the Town tab shows the town's ways
 and the notice board; a goal is added; a reload keeps it all.
+
+`tests/browser/st-fantasy.spec.ts` is the Phase 10 check (`fantasy N` lines; the stub answers the decider with a spell
+cast on `fantasy 2`): Wenna teaches Glow, a cast from chat leaves an echo, the Magic screen lists and casts it, a
+research project is started, the player swears to Aurel and prays, a crypt costs sanity and the Mind tab shows it, the
+Crafts screen lists the stew everyone knows, and a reload keeps it all.

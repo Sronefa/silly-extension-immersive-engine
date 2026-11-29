@@ -45,6 +45,13 @@ import { slug } from './systems/tracker/delta';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
 import { createTracker, stateInWords, turnPatches } from './systems/tracker';
 import type { Delta, Fix } from './systems/tracker/delta';
+import type { Components, Research } from './systems/magic';
+import { castSpell, godOf, incoherence, meditationRoll, prayerRoll, researchStep, spellCost } from './systems/magic';
+import { craftGrade, craftPatches, experiment, planCraft, potionPatches } from './systems/crafting';
+import { playAuto } from './systems/minigames/framework';
+import { skillTier as skillTierOf0 } from './systems/body/skills';
+import { itemId, makeItem } from './systems/inventory/make';
+import { stowLocation } from './systems/inventory/actions';
 
 export type AppStatus = 'starting' | 'no-chat' | 'loading' | 'ready' | 'error';
 
@@ -786,6 +793,154 @@ export class EngineApp {
       { type: 'thread.close', payload: { id: t.id, status: 'dropped', epilogue: `${world.player.name || 'You'} let "${t.title}" go.`.slice(0, 400), changes: whatChanged(world, t) } },
       { type: 'player.action', payload: { text: `decided to let "${t.title}" go` } },
     ]);
+  }
+
+  /* ---------- fantasy depth (W6): magic, faith, the mind, crafting ---------- */
+
+  /** Cast a known spell from the Magic screen (Sense Magic, a light, a ward). The narrator hears the outcome once. */
+  cast(spellId: string, target = ''): { error: string | null; text: string } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', text: '' };
+    const spell = world.magic.grimoire[spellId];
+    if (!spell) return { error: 'You do not know that spell.', text: '' };
+    const r = castSpell(world, { spell, target }, mathRandom);
+    if (r.impossible) return { error: `You cannot cast ${spell.name}: ${r.impossible}.`, text: '' };
+    const text = r.facts.join(' ');
+    const error = this.act([{ type: 'clock.advance', payload: { seconds: Math.max(1, r.seconds) } }, ...r.patches, { type: 'player.action', payload: { text: `cast ${spell.name}${target ? ` on ${target}` : ''}: ${r.grade} (${text})`.slice(0, 200) } }]);
+    return { error, text };
+  }
+
+  /** Start (or replace) a research project: a draft of components, from nothing, a known spell, or two merged. */
+  startResearch(name: string, draft: Components, baseId: string | null, mergeId: string | null): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const why = incoherence(draft);
+    if (why) return `That makes no sense: ${why}.`;
+    const research: Research = { id: `r-${slug(name || 'spell')}-${world.magic.seq + 1}`.slice(0, 80), name: (name.trim() || 'Untitled spell').slice(0, 80), baseId, mergeId, draft, progress: 0, hours: 0, attempts: 0, notes: [], since: world.clock.seconds };
+    return this.act([{ type: 'magic.research.set', payload: { research } }]);
+  }
+
+  /** One sitting of research (hours at the desk): time, mana and fatigue for a step toward the spell. */
+  research(hours: number): { error: string | null; note: string; grade: string | null } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', note: '', grade: null };
+    const r = researchStep(world, Math.max(0.5, Math.min(8, hours)), mathRandom);
+    if ('error' in r) return { error: r.error, note: '', grade: null };
+    const name = world.magic.research!.name;
+    const error = this.act([...r.patches, { type: 'player.action', payload: { text: `spent ${formatDuration(Math.round(r.hours * 3600))} researching a spell (${name}): ${r.note}${r.progress >= 1 ? ' The spell is finished.' : ''}`.slice(0, 200) } }]);
+    return { error, note: r.note, grade: r.grade };
+  }
+
+  dropResearch(): string | null {
+    return this.act([{ type: 'magic.research.set', payload: { research: null } }]);
+  }
+
+  /** Choose a god (once, for life). */
+  worship(godId: string, godName: string): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    if (world.faith.god) return 'You can never change your god.';
+    return this.act([{ type: 'faith.set', payload: { god: godId, godName, favor: 25 } }, { type: 'player.action', payload: { text: `swore themself to ${godName}, for life` } }]);
+  }
+
+  pray(minutes: number, ritual: boolean): { error: string | null; grade: string | null } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', grade: null };
+    if (!world.faith.god) return { error: 'You have no god to pray to.', grade: null };
+    if (world.faith.cutOff) return { error: 'Your god has turned away from you for good.', grade: null };
+    const r = prayerRoll(world, minutes, ritual, mathRandom);
+    const error = this.act([...r.patches, { type: 'player.action', payload: { text: `${ritual ? 'held a ritual' : 'prayed'} to ${godOf(world)?.name ?? 'their god'} for ${minutes} minutes` } }]);
+    return { error, grade: r.grade };
+  }
+
+  meditate(minutes: number): { error: string | null; grade: string | null } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', grade: null };
+    if (world.body.status !== 'awake') return { error: `You are ${world.body.status}.`, grade: null };
+    const r = meditationRoll(world, minutes, mathRandom);
+    const error = this.act([...r.patches, { type: 'player.action', payload: { text: `meditated for ${minutes} minutes` } }]);
+    return { error, grade: r.grade };
+  }
+
+  /** "Is it real?" from the Mind tab: test what they last perceived. */
+  testReality(): { error: string | null; text: string } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', text: '' };
+    const r = playAuto(world, 'is-it-real', { target: 'what they see' }, mathRandom);
+    if (!r.ok) return { error: r.reason, text: '' };
+    const text = r.facts.slice(0, 1).join(' ');
+    return { error: this.act([...r.patches, { type: 'player.action', payload: { text: `tested whether it was real: ${text}`.slice(0, 200) } }]), text };
+  }
+
+  setMarkUnreal(on: boolean): string | null {
+    return this.act([{ type: 'psyche.config', payload: { markUnreal: on } }]);
+  }
+
+  /** Scribe a scroll of a known spell: an hour, the spell's mana, an Arcana check; one use, no mana to read. */
+  scribe(spellId: string): { error: string | null; text: string } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', text: '' };
+    const sp = world.magic.grimoire[spellId];
+    if (!sp) return { error: 'You do not know that spell.', text: '' };
+    const cost = spellCost(world, sp).mana;
+    if (cost > world.magic.mana) return { error: 'Not enough mana to bind the spell into a scroll.', text: '' };
+    const ok = mathRandom.next() < 0.35 + skillTierOf0(world.body, 'arcana') * 0.1;
+    const patches: Patch[] = [{ type: 'clock.advance', payload: { seconds: 3600 } }, { type: 'magic.mana', payload: { delta: -cost, at: null, spend: true } }, { type: 'body.skill.use', payload: { skill: 'arcana', difficulty: 'normal', success: ok, teacher: false } }];
+    if (ok) {
+      const it = makeItem(world, itemId(world, `scroll of ${sp.name}`), 'scroll', { at: 'place', placeId: null }, { name: `scroll of ${sp.name}`.slice(0, 80), description: `holds ${sp.name}; read it to cast without mana` });
+      it.tags = [...it.tags, `spell:${sp.id}`].slice(0, 12);
+      it.loc = stowLocation(world, it);
+      patches.push({ type: 'item.add', payload: it });
+    }
+    const text = ok ? `The runes hold: a scroll of ${sp.name}.` : 'A rune slips and the scroll is spoiled; the mana is gone.';
+    return { error: this.act([...patches, { type: 'player.action', payload: { text: `spent an hour scribing a scroll of ${sp.name}: ${ok ? 'it worked' : 'it failed'}` } }]), text };
+  }
+
+  /** Recharge an anti-magic restraint someone else wears or that lies here (never your own). */
+  recharge(itemId: string): string | null {
+    const world = this.timeline?.world;
+    const it = world?.items[itemId];
+    if (!world || !it) return 'Nothing to recharge.';
+    if (!it.tags.includes('anti-magic')) return `${it.name} holds no anti-magic charge.`;
+    if (it.loc.at === 'worn') return 'You cannot recharge what you wear yourself.';
+    if (world.magic.mana < 15) return 'Not enough mana (it takes 15).';
+    return this.act([{ type: 'magic.mana', payload: { delta: -15, at: null, spend: true } }, { type: 'item.update', payload: { id: it.id, changes: { uses: 7 } } }, { type: 'clock.advance', payload: { seconds: 600 } }, { type: 'player.action', payload: { text: `recharged ${it.name}` } }]);
+  }
+
+  /** Make something from a recipe (auto-resolved by skill; a master lands just below their best). */
+  craft(recipeId: string): { error: string | null; text: string } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', text: '' };
+    if (world.body.status !== 'awake') return { error: `You are ${world.body.status}.`, text: '' };
+    const plan = planCraft(world, recipeId);
+    if (plan.why) return { error: plan.why, text: '' };
+    const grade = craftGrade(world, plan, mathRandom, true);
+    const r = craftPatches(world, plan, grade);
+    const text = r.facts.join(' ');
+    return { error: this.act([...r.patches, { type: 'player.action', payload: { text: `worked at making ${plan.recipe.name}: ${text}`.slice(0, 200) } }]), text };
+  }
+
+  /** Try materials together to find a new recipe. */
+  experiment(itemIds: string[]): { error: string | null; text: string } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', text: '' };
+    const r = experiment(world, itemIds, mathRandom);
+    if (r.patches.length === 0) return { error: r.text, text: '' };
+    return { error: this.act([...r.patches, { type: 'player.action', payload: { text: `experimented with ${itemIds.map((id) => world.items[id]?.name ?? '').filter(Boolean).join(' and ')}: ${r.text}`.slice(0, 200) } }]), text: r.text };
+  }
+
+  drinkPotion(itemId: string): string | null {
+    const world = this.timeline?.world;
+    const it = world?.items[itemId];
+    if (!world || !it) return 'Nothing to drink.';
+    const r = potionPatches(world, it);
+    if ('error' in r) return r.error;
+    return this.act([...r.patches, { type: 'player.action', payload: { text: r.text } }]);
+  }
+
+  /** The spicy module's own settings: hard limits, prose length, the fertility tracker. */
+  setSpicy(changes: { hardLimits?: string[]; prose?: 'short' | 'medium' | 'long'; fertility?: boolean }): string | null {
+    return this.act([{ type: 'spicy.config', payload: changes }]);
   }
 
   /* ---------- everyday life (W5) ---------- */

@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { EngineApp } from '../../app';
 import type { Visibility } from '../../systems/tracker';
 import {
@@ -16,6 +17,7 @@ import {
   weekdayIndex,
 } from '../../systems/time';
 import { capitalize } from '../../systems/tracker';
+import { PROSE, SPICY, spicyState } from '../../systems/modules/spicy';
 import { Sheet } from '../Drawer';
 import { BackstageMinds } from './BackstageMinds';
 import { BackstageDirector } from './BackstageDirector';
@@ -109,6 +111,32 @@ export function CalendarSheet({ app }: { app: EngineApp }) {
 const VIS_LABEL: Record<Visibility, string> = { shown: 'Shown', hidden: 'Hidden', off: 'Off' };
 
 /** Field visibility: shown, hidden (tracked and told to the narrator, not displayed) or off. */
+function SpicySettings({ app }: { app: EngineApp }) {
+  const world = app.world.value!;
+  const s = spicyState(world);
+  const [limits, setLimits] = useState(s.hardLimits.join(', '));
+  return (
+    <section class="iee-card" data-testid="iee-spicy-settings">
+      <h3>Intimacy settings</h3>
+      <p class="iee-muted">Adults only, willing only. Your hard limits are never crossed.</p>
+      <label class="iee-field">
+        <span>Hard limits (comma separated)</span>
+        <input type="text" maxLength={600} value={limits} onInput={(e) => setLimits(e.currentTarget.value)} onBlur={() => app.setSpicy({ hardLimits: limits.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20) })} data-testid="iee-spicy-limits" />
+      </label>
+      <div class="iee-seg" role="radiogroup" aria-label="Scene length">
+        {PROSE.map((p) => (
+          <button key={p} type="button" role="radio" aria-checked={s.prose === p} class={s.prose === p ? 'is-on' : ''} onClick={() => app.setSpicy({ prose: p })} data-testid={`iee-spicy-prose-${p}`}>
+            {p === 'short' ? 'Short' : p === 'medium' ? 'Medium' : 'Long'}
+          </button>
+        ))}
+      </div>
+      <label class="iee-check">
+        <input type="checkbox" checked={s.fertility} onChange={(e) => app.setSpicy({ fertility: e.currentTarget.checked })} data-testid="iee-spicy-fertility" /> Track fertility and pregnancy
+      </label>
+    </section>
+  );
+}
+
 export function FieldsSheet({ app }: { app: EngineApp }) {
   const ctx = app.context();
   return (
@@ -163,6 +191,7 @@ export function FieldsSheet({ app }: { app: EngineApp }) {
           ))}
         <p class="iee-muted">Optional modules keep ticking when on, but the narrator only hears about them when they matter.</p>
       </section>
+      {app.world.value?.tracker.modules[SPICY]?.enabled === true && <SpicySettings app={app} />}
       <section class="iee-card">
         <h3>Tracking</h3>
         <label class="iee-check">

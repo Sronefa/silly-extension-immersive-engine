@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Patch, World } from '../../src/core';
-import { applyPatches, createWorld, migrateWorld, Timeline } from '../../src/core';
+import { applyPatches, createWorld, migrateWorld, Timeline, WORLD_SCHEMA_VERSION } from '../../src/core';
 import { newWound } from '../../src/systems/body/physiology';
 import type { Candidate } from '../../src/systems/director';
 import { aiCandidates, beatsDue, directorRun, engineCandidates, lastChance, mortalDanger, pressurePoints, scoreCandidates } from '../../src/systems/director';
@@ -297,7 +297,7 @@ describe('the v8 to v9 migration', () => {
     delete v8.director;
     const { world, migrated } = migrateWorld(v8);
     expect(migrated).toBe(true);
-    expect(world.schemaVersion).toBe(10);
+    expect(world.schemaVersion).toBe(WORLD_SCHEMA_VERSION);
     expect(world.threads.list).toEqual({});
     expect(world.director.config.preset).toBe('chronicler');
     expect(world.director.budget).toBe(1);

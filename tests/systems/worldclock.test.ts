@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Patch, World } from '../../src/core';
-import { createWorld, migrateWorld, Timeline } from '../../src/core';
+import { createWorld, migrateWorld, Timeline, WORLD_SCHEMA_VERSION } from '../../src/core';
 import { makeItem } from '../../src/systems/inventory';
 import { lightView, sunAltitude } from '../../src/systems/light';
 import { calendarFor, moonState, toSeconds } from '../../src/systems/time';
@@ -445,7 +445,7 @@ describe('the v6 to v7 migration', () => {
     const v6 = { ...old, schemaVersion: 6, settings: { calendarId: 'fantasy', latitude: 30 } };
     const { world, migrated } = migrateWorld(v6);
     expect(migrated).toBe(true);
-    expect(world.schemaVersion).toBe(10);
+    expect(world.schemaVersion).toBe(WORLD_SCHEMA_VERSION);
     expect(world.weather.climate).toBe('desert');
     expect(world.travel.journey).toBeNull();
     expect(world.geo.sites).toEqual({});

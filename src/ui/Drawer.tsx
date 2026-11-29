@@ -42,6 +42,8 @@ const ICONS: Record<string, ComponentChildren> = {
   backstage: <path d="M4 5h16v14H4zM4 9h16M8 13l2 2-2 2M13 17h3" />,
   map: <path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2zM9 4.5v13M15 6.5v13" />,
   life: <path d="M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5" />,
+  magic: <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9zM5 15l.7 1.3L7 17l-1.3.7L5 19l-.7-1.3L3 17l1.3-.7z" />,
+  crafts: <path d="M14 4l6 6-3 3-6-6zM11 7l-8 8 6 6 8-8M7 17l-2 2" />,
   threads: <path d="M6 3v18M6 5c4 0 4 3 8 3s4-2 4-2v8s0 2-4 2-4-3-8-3M14 8v8" />,
   society: (
     <>
@@ -58,6 +60,8 @@ const TILES: { id: SheetId; label: string }[] = [
   { id: 'map', label: 'Map' },
   { id: 'threads', label: 'Threads' },
   { id: 'life', label: 'Life' },
+  { id: 'magic', label: 'Magic' },
+  { id: 'crafts', label: 'Crafts' },
   { id: 'society', label: 'Money' },
   { id: 'studio', label: 'Pictures' },
   { id: 'creator', label: 'New character' },

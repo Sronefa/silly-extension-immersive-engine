@@ -3,7 +3,25 @@
 A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
 
-> Status: **Phase 9 (everyday life and the living world).** A new Life screen (Today, Home and work, People,
+> Status: **Phase 10 (fantasy depth).** Two new screens, Magic and Crafts. Magic is component spells (essence,
+> form, effect, power, extras) with costs the engine works out from your inner mana pool and your feel for each
+> essence; no overcasting. Spells are learned in the story, from a teacher or a scroll, or researched from the Magic
+> screen (new, modified or two merged). Casting from chat goes through the rules like any other attempt: bound hands,
+> a gag or charged anti-magic cuffs stop it, jamming zones smother it, wild magic twists it, a backfire hurts by
+> essence. Sense Magic reads spells and zones by skill; Unweave cancels a spell you know at a steep cost. Enchantments
+> fade by the day; scrolls cast without mana. Dark magic costs sanity and is a crime where it is seen; divine magic
+> spends Favor with one god for life, whose tenets you keep or break (eight original gods, or your own). Sanity
+> follows a ladder from sound to madness, with whispers, nightmares, hallucinations the narrator presents as real,
+> compulsions the engine plays for you, and lasting trauma; a Mind tab tests "is it real?". Stealth (sneaking,
+> graded pickpocketing with a later "someone noticed", eavesdropping, sleight of hand) runs on light, cover, size,
+> clothes and armour. Crafting and cooking use real materials, a station and tools, give quality, flaws and virtues,
+> and let a master skip the work; foraging can pick a lookalike. Endurance holds (arm wrestling, drinking, resisting
+> interrogation or a compulsion, staying awake, holding on) and mind games (prayer, meditation, dream walking) join
+> the mini games. Tiny and giant characters get realistic dangers and ownership rules. The optional spicy module
+> (off by default) enforces adults only, willing only and your hard limits, with its own prose length. Still to
+> come: hands-on touch screens for the new mini games, stealth on the iso map, and rune tracing for scrolls.
+>
+> Phase 9 (everyday life and the living world). A new Life screen (Today, Home and work, People,
 > Letters, Town). Make a place your home (owned, rented, a lodging) with a pantry, a bed, a lock and tidiness that
 > slips; take work from the story or the town notice board and it runs on a schedule, with shifts, standing, wages
 > to collect, promotion or the sack. Set a daily routine and let an hour, a day or a week pass: meals, sleep, work
