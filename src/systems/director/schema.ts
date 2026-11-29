@@ -41,7 +41,7 @@ export const DirectorConfigSchema = z.object({
 });
 export type DirectorConfig = z.infer<typeof DirectorConfigSchema>;
 
-export const PRESSURE_KINDS = ['debt', 'wanted', 'war', 'shortage', 'grudge', 'promise', 'thread', 'stalled', 'deadline', 'faction', 'secret', 'danger', 'story'] as const;
+export const PRESSURE_KINDS = ['debt', 'wanted', 'war', 'shortage', 'grudge', 'promise', 'thread', 'stalled', 'deadline', 'faction', 'secret', 'danger', 'story', 'life'] as const;
 export type PressureKind = (typeof PRESSURE_KINDS)[number];
 
 /** A tension the story set up that the world itself does not track (a slaver crew asking about strangers). */

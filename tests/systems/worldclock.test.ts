@@ -445,7 +445,7 @@ describe('the v6 to v7 migration', () => {
     const v6 = { ...old, schemaVersion: 6, settings: { calendarId: 'fantasy', latitude: 30 } };
     const { world, migrated } = migrateWorld(v6);
     expect(migrated).toBe(true);
-    expect(world.schemaVersion).toBe(9);
+    expect(world.schemaVersion).toBe(10);
     expect(world.weather.climate).toBe('desert');
     expect(world.travel.journey).toBeNull();
     expect(world.geo.sites).toEqual({});

@@ -3,6 +3,7 @@ import type { Patch } from '../../core/patch';
 import type { World } from '../../core/world';
 import { findPlace } from '../tracker/delta';
 import { PLAYER } from './schema';
+import { planLetter, unanswered } from '../life/letters';
 
 /**
  * The batched world tick for important NPCs: one hidden call moves the off-screen lives of the important
@@ -60,6 +61,7 @@ export const TickResultSchema = z.object({
         mood: Str(40).default(''),
         opinions: z.array(z.object({ about: Str(80), text: Str(200), replaces: Str(200).nullable().default(null) })).max(3).default([]).describe('Opinions formed on reflection (only for people marked REFLECT)'),
         gists: z.array(z.object({ id: Str(40), gist: Str(160) })).max(8).default([]).describe('Shorter gists for old minor memories, by memory id (only for REFLECT)'),
+        reply: Str(1200).nullable().optional().describe('Only for people marked LETTER: the letter they write back to the player, in their own voice; null if they would not answer'),
       }),
     )
     .max(TICK_BATCH)
@@ -97,6 +99,16 @@ export function tickPatches(world: Readonly<World>, plan: TickPlan, result: Tick
       const mind = world.people.minds[id];
       for (const g of p.gists) if (mind?.episodes.some((e) => e.id === g.id && !e.core) && g.gist) gists.push({ npcId: id, id: g.id, gist: g.gist });
     }
+  }
+  // Letters the player sent: the answer travels back at the same speed (W5).
+  for (const p of result?.people ?? []) {
+    if (!p.reply) continue;
+    const id = byName.get(p.name.trim().toLowerCase());
+    const letter = id ? unanswered(world, id) : null;
+    if (!id || !letter) continue;
+    const n = world.npcs[id]!;
+    const reply = planLetter(world, { to: { npcId: null, name: world.player.name || 'the player' }, from: { npcId: id, name: n.name }, text: p.reply, via: letter.via === 'hand' ? 'carrier' : letter.via, toPlayer: true, fromPlaceId: n.placeId, toPlaceId: world.life.home?.placeId ?? world.player.placeId });
+    out.push({ type: 'life.letter.reply', payload: { letterId: letter.id, reply } });
   }
   out.push({ type: 'people.ticked', payload: { npcIds: plan.npcs.map((x) => x.id), reflected: plan.night !== null, gists, night: plan.night } });
   return out;

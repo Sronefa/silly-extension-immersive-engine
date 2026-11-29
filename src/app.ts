@@ -36,6 +36,12 @@ import { startEncounter } from './systems/social/engine';
 import type { DirectorConfig } from './systems/director';
 import { aiCandidates, directorRun, lastChance, pressurePoints } from './systems/director';
 import { whatChanged } from './systems/threads';
+import type { Home, Job, LeisureKind, LetterVia, RoutineSlot, Tenure } from './systems/life';
+import { atHome, jobSkill, LEISURE, letterHere, lifeAfter, parseDays, parseHours, planLetter, planWait, seasonWork } from './systems/life';
+import type { Notice } from './systems/living';
+import { EMPLOYERS, noticeBoard } from './systems/living';
+import { formatDuration } from './systems/time';
+import { slug } from './systems/tracker/delta';
 import type { ModuleRegistry, TrackerContext, Visibility } from './systems/tracker';
 import { createTracker, stateInWords, turnPatches } from './systems/tracker';
 import type { Delta, Fix } from './systems/tracker/delta';
@@ -780,6 +786,167 @@ export class EngineApp {
       { type: 'thread.close', payload: { id: t.id, status: 'dropped', epilogue: `${world.player.name || 'You'} let "${t.title}" go.`.slice(0, 400), changes: whatChanged(world, t) } },
       { type: 'player.action', payload: { text: `decided to let "${t.title}" go` } },
     ]);
+  }
+
+  /* ---------- everyday life (W5) ---------- */
+
+  /**
+   * The wait control: let up to `hours` pass, resting or following the daily routine, and stop on the first thing
+   * worth stopping for. Returns how long passed and why it stopped (or the reason it could not wait).
+   */
+  waitFor(hours: number, routine: boolean): { error: string | null; seconds: number; reason: string | null } {
+    const world = this.timeline?.world;
+    if (!world) return { error: 'No world loaded', seconds: 0, reason: null };
+    if (world.body.status === 'dead') return { error: 'Your character is dead.', seconds: 0, reason: null };
+    if (routine && (!world.life.routine.on || world.life.routine.slots.length === 0)) return { error: 'Set a daily routine first.', seconds: 0, reason: null };
+    const plan = planWait(this.tracker, world, hours * 3600, routine);
+    if (plan.seconds <= 0) return { error: plan.reason ?? 'Time would not pass.', seconds: 0, reason: plan.reason };
+    const text = `let ${formatDuration(plan.seconds)} pass${routine ? ' following their daily routine' : ''}${plan.reason ? `, until ${plan.reason}` : ''}`;
+    const error = this.act([{ type: 'life.wait', payload: { seconds: plan.seconds, routine } }, { type: 'player.action', payload: { text: text.slice(0, 200) } }]);
+    return { error, seconds: error ? 0 : plan.seconds, reason: plan.reason };
+  }
+
+  /** Spend time on something for yourself: a book, music, a bath, the garden, chores. */
+  spend(kind: LeisureKind, hours: number, itemId: string | null = null): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const def = LEISURE[kind];
+    if (def.home && !atHome(world)) return 'You need to be at home for that.';
+    if (kind === 'read' && (!itemId || !world.items[itemId])) return 'Pick something to read.';
+    const what = kind === 'read' ? `read ${world.items[itemId!]!.name}` : def.label.toLowerCase();
+    return this.act([{ type: 'life.spend', payload: { kind, hours, itemId } }, { type: 'player.action', payload: { text: `spent ${formatDuration(Math.round(hours * 3600))} on ${what}`.slice(0, 200) } }]);
+  }
+
+  setRoutine(slots: RoutineSlot[], on: boolean): string | null {
+    return this.act([{ type: 'life.routine', payload: { slots, on } }]);
+  }
+
+  /** Make the place where the player is their home (the story agreed the rent or the price). */
+  liveHere(tenure: Tenure): string | null {
+    const world = this.timeline?.world;
+    const place = world?.player.placeId ? world.places[world.player.placeId] : undefined;
+    if (!world || !place) return 'You are nowhere in particular.';
+    const now = world.clock.seconds;
+    const prop = Object.values(world.economy.property).find((p) => p.placeId === place.id);
+    const home: Home = { placeId: place.id, name: place.name, tenure, propertyId: prop?.id ?? null, rentDueId: null, bed: tenure === 'lodging' ? 1 : 2, lock: tenure === 'lodging' ? 1 : 2, hearth: tenure !== 'lodging', pantryKcal: 0, tidy: 60, help: false, since: now, lastChores: now, lastDay: Math.floor(now / 86400) };
+    return this.act([{ type: 'life.home.set', payload: { home } }, { type: 'player.action', payload: { text: `made ${place.name} their home` } }]);
+  }
+
+  leaveHome(): string | null {
+    const h = this.timeline?.world.life.home;
+    if (!h) return 'You have no home on record.';
+    return this.act([{ type: 'life.home.set', payload: { home: null } }, { type: 'player.action', payload: { text: `gave up ${h.name} as their home` } }]);
+  }
+
+  eatFromPantry(): string | null {
+    const world = this.timeline?.world;
+    if (!world?.life.home || !atHome(world)) return 'You need to be at home.';
+    if (world.life.home.pantryKcal < 500) return 'The pantry is nearly bare.';
+    return this.act([{ type: 'body.activity', payload: { activity: 'meal' } }, { type: 'body.intake', payload: { kcal: 700, waterL: 0.4 } }, { type: 'life.pantry', payload: { kcal: -700 } }, { type: 'clock.advance', payload: { seconds: 1800 } }, { type: 'body.activity', payload: { activity: 'other' } }, { type: 'player.action', payload: { text: 'had a meal from the pantry at home' } }]);
+  }
+
+  /** Lay a carried food item up in the pantry. */
+  storeFood(itemId: string): string | null {
+    const world = this.timeline?.world;
+    const item = world?.items[itemId];
+    if (!world?.life.home || !atHome(world)) return 'You need to be at home.';
+    if (!item?.food) return 'That is not food.';
+    const kcal = Math.round(item.food.kcal * item.qty * (item.uses !== null ? Math.max(1, item.uses) : 1));
+    return this.act([{ type: 'item.remove', payload: { id: item.id } }, { type: 'life.pantry', payload: { kcal } }, { type: 'player.action', payload: { text: `put ${item.name} away in the pantry` } }]);
+  }
+
+  /** Take wages waiting from an employer (at the workplace, or with the employer present). */
+  collectPay(jobId: string): string | null {
+    const world = this.timeline?.world;
+    const j = world?.life.jobs[jobId];
+    if (!world || !j) return 'Unknown job';
+    if (j.readySg <= 0.005) return 'No wages are waiting.';
+    const there = (j.placeId !== null && this.placeWithin(world, j.placeId)) || (j.employer.npcId !== null && world.scene.present.includes(j.employer.npcId));
+    if (!there) return `You need to see ${j.employer.name} to be paid.`;
+    const local = localCurrency(world, j.placeId ?? world.player.placeId);
+    if (!local) return 'There is no money here to be paid in.';
+    const coins = changeCoins(world, j.readySg, local);
+    const sg = coins.reduce((s, c) => s + faceSg(world, c.type) * c.qty, 0);
+    if (sg <= 0) return 'Too little to pay out in coin.';
+    return this.act([{ type: 'life.job.update', payload: { id: j.id, changes: { readySg: Math.max(0, Math.round((j.readySg - sg) * 100) / 100) } } }, ...receiveCoins(world, coins), { type: 'player.action', payload: { text: `collected ${amountWords(world, sg)} in wages as ${j.title}` } }]);
+  }
+
+  quitJob(jobId: string): string | null {
+    const j = this.timeline?.world.life.jobs[jobId];
+    if (!j || j.status !== 'employed') return 'You do not work there.';
+    return this.act([{ type: 'life.job.update', payload: { id: j.id, changes: { status: 'quit' } } }, { type: 'player.action', payload: { text: `told ${j.employer.name} they are leaving the work as ${j.title}` } }]);
+  }
+
+  /** Take work offered on the notice board: the narrator plays the asking. */
+  takeBoardJob(job: NonNullable<Notice['job']>): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const now = world.clock.seconds;
+    const hours = parseHours(job.hours);
+    const j: Job = { id: `job-${slug(job.title)}-${world.life.seq + 1}`.slice(0, 80), title: job.title, employer: { npcId: null, name: job.employer }, placeId: world.player.placeId, skill: job.skill ?? jobSkill(job.title), days: parseDays(job.days, calendarFor(world).weekdays), from: hours.from, to: hours.to, wageSg: job.wageSg, payEveryDays: 7, owedSg: 0, readySg: 0, nextPayAt: now + 7 * 86400, standing: 5, shifts: 0, missed: 0, hoursToday: 0, lastShift: null, rank: 0, coworkers: [], status: 'employed', since: now, lastDay: Math.floor(now / 86400) };
+    return this.act([{ type: 'life.job.add', payload: j }, { type: 'player.action', payload: { text: `answered the notice and took work as ${job.title} for ${job.employer}` } }]);
+  }
+
+  /** Write a letter to someone; it travels at real speed and may be lost or opened on the way. */
+  sendLetter(npcId: string, text: string, via: LetterVia): string | null {
+    const world = this.timeline?.world;
+    const n = world?.npcs[npcId];
+    if (!world || !n) return 'Unknown person';
+    if (!text.trim()) return 'The letter is empty.';
+    if (world.scene.present.includes(npcId)) return `${n.name} is right here; just talk.`;
+    const letter = planLetter(world, { to: { npcId, name: n.name }, text: text.trim(), via });
+    return this.act([{ type: 'life.letter.add', payload: letter }, { type: 'player.action', payload: { text: `wrote a letter to ${n.name} and sent it off${via === 'rider' ? ' with a hired rider' : via === 'ship' ? ' by ship' : ''}` } }]);
+  }
+
+  /** Open a letter that has come: the narrator hears what it says. */
+  readLetter(letterId: string): string | null {
+    const world = this.timeline?.world;
+    const l = world?.life.letters[letterId];
+    if (!world || !l || !l.toPlayer) return 'Unknown letter';
+    if (l.state !== 'arrived') return 'That letter has not come.';
+    if (!letterHere(world, l)) return `It is waiting for you at ${l.toPlaceId ? (world.places[l.toPlaceId]?.name ?? 'home') : 'home'}.`;
+    return this.act([{ type: 'life.letter.update', payload: { id: l.id, changes: { state: 'read' } } }, { type: 'player.action', payload: { text: `read the letter from ${l.from.name}: "${l.text.slice(0, 150)}"` } }]);
+  }
+
+  /** A life goal of the player's own; it becomes a quiet personal thread. */
+  addAmbition(text: string): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const goal = text.trim().slice(0, 200);
+    if (!goal) return 'Say what you want.';
+    const patches = lifeAfter(world, { ambitions: [{ who: 'player', wants: goal, kind: 'other', status: 'open' }] }, [], 1);
+    if (patches.length === 0) return 'You already want that.';
+    return this.act([...patches, { type: 'player.action', payload: { text: `set their heart on a life goal: ${goal}`.slice(0, 200) } }]);
+  }
+
+  setAmbitionStatus(id: string, status: 'achieved' | 'abandoned'): string | null {
+    const world = this.timeline?.world;
+    const a = world?.life.ambitions[id];
+    if (!world || !a) return 'Unknown goal';
+    const patches = lifeAfter(world, { ambitions: [{ who: a.subject === 'player' ? 'player' : (world.npcs[a.subject]?.name ?? a.subject), wants: a.text, kind: a.kind, status }] }, [], 1);
+    return this.act(patches);
+  }
+
+  setHeir(heir: { npcId: string | null; name: string } | null): string | null {
+    return this.act([{ type: 'life.heir', payload: { heir } }]);
+  }
+
+  /** Read the notice board: wanted posters the player sees are known from then on. */
+  readBoard(): string | null {
+    const world = this.timeline?.world;
+    if (!world) return 'No world loaded';
+    const board = noticeBoard(world, seasonWork(world), { employer: EMPLOYERS });
+    if (board.length === 0) return 'There is no notice board here.';
+    const seen: Patch[] = board.filter((n) => n.lawNoticeId && !world.law.notices[n.lawNoticeId]?.seen).map((n) => ({ type: 'law.notice.update', payload: { id: n.lawNoticeId!, changes: { seen: true } } }));
+    return this.act([...seen, { type: 'clock.advance', payload: { seconds: 300 } }, { type: 'player.action', payload: { text: 'stopped to read the notice board' } }]);
+  }
+
+  /** Say the player will go to a wedding or funeral (the narrator plays it when the day comes). */
+  attend(eventId: string): string | null {
+    const world = this.timeline?.world;
+    const e = world?.life.events.find((x) => x.id === eventId);
+    if (!world || !e || !e.attendable) return 'Unknown gathering';
+    return this.act([{ type: 'life.event.update', payload: { id: e.id, changes: { attended: true } } }, { type: 'player.action', payload: { text: `means to be at ${e.text.replace(/\.$/, '').replace(/^The /, 'the ')}` } }]);
   }
 
   /** The player message a reply answers: the nearest user message before it, if no other reply sits between. */

@@ -11,6 +11,8 @@ import { defaultFactions, defaultNews } from '../systems/factions/schema';
 import { defaultLaw } from '../systems/law/schema';
 import { defaultDirector } from '../systems/director/schema';
 import { defaultThreads } from '../systems/threads/schema';
+import { defaultLife } from '../systems/life/schema';
+import { defaultLiving } from '../systems/living/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -76,6 +78,11 @@ export const migrations: Record<number, Migration> = {
   8: (w) => {
     const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
     return { ...w, schemaVersion: 9, threads: defaultThreads(), director: defaultDirector(clock.seconds) };
+  },
+  // 9 -> 10 (W5 everyday life and the living world): no home, jobs or letters yet; the world's animals fill in as it is seen.
+  9: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 10, life: defaultLife(clock.seconds), living: defaultLiving(clock.seconds) };
   },
 };
 

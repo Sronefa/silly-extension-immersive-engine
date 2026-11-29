@@ -897,3 +897,8 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 .iee-thread__notes { margin: 6px 0; }
 .iee-chip.is-off { opacity: 0.55; text-decoration: line-through; }
 .iee-map__thread { fill: none; stroke: var(--iee-accent, #e0b040); }
+
+/* Life sheet */
+.iee-life__slot { display: grid; grid-template-columns: 1fr 1fr 1.4fr auto; gap: 6px; align-items: end; }
+.iee-life__slot .iee-chip { margin-bottom: 4px; }
+.iee-life__job, .iee-life__goal { border-top: 1px solid var(--iee-line, rgba(127,127,127,.25)); padding-top: 6px; margin-top: 6px; }

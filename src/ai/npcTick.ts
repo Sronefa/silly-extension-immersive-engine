@@ -5,6 +5,7 @@ import type { CalendarPack } from '../systems/time';
 import { formatClockTime, formatDate } from '../systems/time';
 import { placeChain } from '../systems/tracker/views';
 import type { JobSpec } from './gateway';
+import { moodOf, moodReasons, moodWord, partnerWords, unanswered } from '../systems/life';
 
 export const NPC_TICK_MARKER = '[Immersive Engine · world tick]';
 
@@ -24,11 +25,19 @@ export function npcTickJob(world: Readonly<World>, plan: TickPlan, calendar: Cal
     const n = world.npcs[id];
     const mind = world.people.minds[id];
     if (!n || !mind) continue;
-    const marks = [live ? `AWAY (last moved on ${gapWords(now - mind.lastTick)} ago)` : '', reflect ? 'REFLECT' : ''].filter(Boolean).join(', ');
+    const letter = unanswered(world, id);
+    const marks = [live ? `AWAY (last moved on ${gapWords(now - mind.lastTick)} ago)` : '', reflect ? 'REFLECT' : '', letter ? 'LETTER' : ''].filter(Boolean).join(', ');
     const where = placeChain(world, n.placeId).map((p) => p.name).join(', in ') || 'unknown';
     const lines = [`## ${n.name} [${marks}]`, `Tier: ${n.importance}. Last known place: ${where}.`];
     if (n.description) lines.push(`Looks: ${n.description}`);
     if (n.secret) lines.push(`Secret goals: ${n.secret}`);
+    const goals = Object.values(world.life.ambitions).filter((a) => a.subject === id && a.status === 'open').map((a) => a.text);
+    if (goals.length > 0) lines.push(`Life goals (they act on these): ${goals.join('; ')}`);
+    const rec = world.life.records[id];
+    if (rec && partnerWords(rec)) lines.push(`Life: ${partnerWords(rec)}${rec.children.length ? `, ${rec.children.length} children` : ''}${rec.pregnancy ? ', expecting a child' : ''}.`);
+    const mood = moodOf(world, id);
+    if (Math.abs(mood) >= 5) lines.push(`Mood: ${moodWord(mood)} (${moodReasons(world, id, 2).join(', ')})`);
+    if (letter) lines.push(`LETTER from ${who}, received: "${letter.text}"`);
     if (mind.traits.length > 0) lines.push(`Traits: ${mind.traits.join(', ')}`);
     if (mind.routine.length > 0) lines.push(`Routine: ${mind.routine.map((s) => `${s.from}-${s.to}h ${s.activity}${s.placeId ? ` at ${world.places[s.placeId]?.name ?? '?'}` : ''}`).join('; ')}`);
     const bond = bondWords(bondOf(world, id, PLAYER), { attraction: true });
@@ -58,6 +67,7 @@ export function npcTickJob(world: Readonly<World>, plan: TickPlan, calendar: Cal
     '- AWAY: "did" lists 1 to 3 short things they did since they last moved on, in past tense; visible=true when the player could notice or hear of it. "nowAt" is a known place name or null.',
     '- REFLECT: "opinions" are lasting conclusions from the recent memories (about the player or others), "gists" shorten old minor memories by id.',
     '- mood: how they feel now.',
+    '- LETTER: "reply" is the letter they write back, in their own voice and knowledge (or null if they would not answer).',
   ].join('\n');
   return { type: 'npc-tick', schema: TickResultSchema, system: SYSTEM, prompt, maxTokens: 900, priority: 5, attempts: 2 };
 }

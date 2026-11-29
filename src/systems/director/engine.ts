@@ -9,6 +9,8 @@ import { npcLabel, placeChain } from '../tracker/views';
 import { activeThreads, bondScore, deadlineWords, stalledDays } from '../threads/engine';
 import type { Beat, BeatKind, DirectorConfig, PressureKind, Theme } from './schema';
 import { THEMES } from './schema';
+import { lifePressures } from '../life/pressures';
+import { livingPressures } from '../living';
 
 /**
  * The director's rules, all deterministic for a given world (rolls are stable per world, day and pressure), so a
@@ -147,6 +149,8 @@ export function pressurePoints(world: Readonly<World>): Pressure[] {
   }
   // What the story itself set up.
   for (const s of world.director.pressures) out.push({ id: `story:${s.id}`, kind: 'story', text: s.text, who: s.who, theme: s.theme, heat: s.heat, threadId: null });
+  // Everyday life and the living world (W5): an empty house, a boss losing patience, people's own goals, sickness, wolves.
+  for (const l of [...lifePressures(world), ...livingPressures(world)]) out.push({ id: l.id, kind: 'life', text: l.text, who: l.who, theme: l.theme, heat: l.heat, threadId: null });
   return out;
 }
 
@@ -208,6 +212,11 @@ export function engineCandidates(world: Readonly<World>, pressures: readonly Pre
       case 'secret': {
         const n = world.npcs[p.id.slice(7)];
         if (n) add(p, { kind: 'event', text: `A small slip from ${npcLabel(n)} hints at what they hide; only a sharp eye would catch it.`, cause: [p.text, 'secrets leak around the edges'], darkness: 0.2, plausibility: 0.4, coincidence: false, signs: [], inDays: 0 });
+        break;
+      }
+      case 'life': {
+        const l = [...lifePressures(world), ...livingPressures(world)].find((x) => x.id === p.id);
+        if (l) add(p, { kind: l.candidate.kind, text: l.candidate.text, cause: [p.text, l.candidate.cause], darkness: l.candidate.darkness, plausibility: l.candidate.plausibility, coincidence: false, signs: l.candidate.signs, inDays: l.candidate.inDays });
         break;
       }
       case 'story':

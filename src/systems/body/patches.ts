@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { learnFactor } from '../life/mood';
 import type { PatchDefinition } from '../../core/patch';
 import { ActionSchema } from '../../core/world';
 import { refit } from '../inventory/patches';
@@ -295,7 +296,8 @@ export const bodySkillUse: PatchDefinition<{ skill: string; difficulty: (typeof 
   payload: z.object({ skill: z.string().min(1), difficulty: z.enum(DIFFICULTIES), success: z.boolean(), teacher: z.boolean() }),
   validate: (_w, p) => (SKILLS.skills[p.skill] ? null : `Unknown skill ${p.skill}`),
   apply: (d, p) => {
-    const gain = xpGain(d.body, p.skill, p.difficulty, p.success, p.teacher);
+    // Practice teaches more in good spirits and less when miserable (W5 moodlets).
+    const gain = xpGain(d.body, p.skill, p.difficulty, p.success, p.teacher) * learnFactor(d);
     const s = (d.body.skills[p.skill] ??= { xp: 0, lastUsed: null });
     s.xp += gain;
     s.lastUsed = d.clock.seconds;

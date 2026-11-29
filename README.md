@@ -3,7 +3,20 @@
 A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
 
-> Status: **Phase 8 (story: Threads and the director).** Quests are Threads: real situations that come out of the
+> Status: **Phase 9 (everyday life and the living world).** A new Life screen (Today, Home and work, People,
+> Letters, Town). Make a place your home (owned, rented, a lodging) with a pantry, a bed, a lock and tidiness that
+> slips; take work from the story or the town notice board and it runs on a schedule, with shifts, standing, wages
+> to collect, promotion or the sack. Set a daily routine and let an hour, a day or a week pass: meals, sleep, work
+> and chores happen on their own and the wait stops for hunger, thirst, cold or pain. Moodlets ("slept in my own
+> bed", "soaked to the skin") stack into a mood that colors talk, willpower and learning. You and the people around
+> have life goals (yours become quiet threads); NPCs court, marry, have children, quarrel and die off screen, with
+> weddings and funerals you can attend, and you can name an heir. Letters travel at real speed by carrier, rider or
+> ship, can be lost or opened by someone with an interest, and people write back. The world lives too: game animals
+> and predators rise and fall, towns have market days and a daily rhythm, local customs and taboos, sicknesses that
+> go round, and places remember what happened in them. Still to come: furniture on the iso map, shifts as mini
+> games and playing on as your heir.
+>
+> Phase 8 (story: Threads and the director). Quests are Threads: real situations that come out of the
 > story (a request, an event, a rumour, a find, your own goal), never authored. The engine keeps what you know, your
 > leads, who has a stake, the agreed pay and a deadline in words; the world does not wait, so a passed deadline fails
 > the thread. Closing is light: a one-line epilogue and a short "what changed" list in the Chronicle, and each thread
