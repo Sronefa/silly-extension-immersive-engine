@@ -32,6 +32,13 @@ hairpin and remembered locks, haggling, fit and wording, the lie ledger, weapon 
 v6 migration) and `tests/host/phase5.test.ts` (the engine resolves a haggle and a climb before the narrator writes,
 the outcome lands with the reply, a swipe reuses the same outcome without a new call, the decider switch).
 
+Phase 7 adds `tests/systems/society.test.ts` (a realm's own money and weighed coin, foreign coin and the changer,
+paying with change, town prices and price memory, selling with lowballs and a fence, a loan going late to collectors,
+court and debt bondage, a tavern's till and staff, witnesses and heat, a wanted notice and the hidden prompt line, a
+death sentence carried out, legal status from the creator's words, a war shock and news that arrives late, faction
+level of detail, the v7 to v8 migration) and `tests/host/phase7.test.ts` (wages in local coin, buying and haggling
+from the market menu, a loan taken in the story and repaid from the menu, a theft with a witness).
+
 Phase 6 adds `tests/systems/worldclock.test.ts` (the same weather for the same world and time, every climate's wet
 days, fronts moving with the prevailing wind, mud after rain, forecasts by skill and signs, rain soaking with and
 without a cloak, daylight and moonlight levels, night vision by race, a sealed cellar, a torch burning out and the eyes
@@ -123,6 +130,11 @@ The stub answers the decider call (`[Immersive Engine · decider]`) per `market 
 outcome the narrator was told. It checks the haggle opens with Tam's profile and the asking price, the talk strip
 (words only, price, approach chips, walk away), that a swipe reuses the outcome without a new decider call, and that
 the climb shows in Backstage under Rolls and outcomes with its factors.
+
+`tests/browser/st-society.spec.ts` is the Phase 7 check (`society N` lines): wages are paid, Hesk the provisioner
+appears on the market strip, a ware's card is opened and bought (the narrator is told next turn), the Sell drawer
+lists offers, a loan from the story is repaid from the Money screen, the Law tab lists the realm, and a theft in
+plain sight goes on record with Hesk as witness.
 
 `tests/browser/st-travel.spec.ts` is the Phase 6 check: at an inn the innkeeper tells the way to Velmar (`road N`
 lines), the player sets off and walks on. It checks the told site, the travel strip (where to, how far in words,

@@ -110,7 +110,19 @@ const ROAD = [
 const ROAD_WALK = { reply: 'The road winds east through wet fields.', delta: { activity: 'walk', minutes: 300 } };
 const roadTurn = (n) => ROAD[n] ?? ROAD_WALK;
 
+// Phase 7: money, a loan and a theft at Harrowford market.
+const hfMarket = { name: 'Harrowford market', kind: 'market', within: 'Harrowford', nameKnown: true, knownAs: '', description: 'Stalls under striped awnings.' };
+const hesk = { name: 'Hesk', knownAs: '', nameKnown: true, description: 'a stout provisioner behind a stall of sacks', secret: '' };
+const SOCIETY = [
+  { reply: 'The caravan master counts your pay into your palm. Hesk waves you over to the stall.', delta: { activity: 'trade', minutes: 5, location: hfMarket, present: [hesk], tension: 'calm', traders: [{ who: 'Hesk', trade: 'provisioner' }], payments: [{ kind: 'wage', dir: 'received', amount: 30, coin: null, other: 'the caravan master', for: 'a week of guard work' }] } },
+  { reply: '"Four, and a tenth more when you pay me back," Hesk says.', delta: { activity: 'talk', minutes: 5, present: [hesk], loan: { dir: 'borrowed', other: 'Hesk', amount: 4, coin: null, ratePerMonth: 0.1, dueDays: 10, collateral: '' } } },
+  { reply: 'Hesk shouts "Thief!" as the apple vanishes into your sleeve.', delta: { activity: 'other', minutes: 1, present: [hesk], crimes: [{ offense: 'theft', victim: 'Hesk', what: 'an apple off the stall', hidden: false, goods: [], marked: false, evidence: [] }] } },
+];
+const societyTurn = (n) => SOCIETY[n] ?? { reply: 'The market bustles.', delta: { activity: 'talk', minutes: 2, present: [hesk] } };
+
 function delta(key) {
+  const sk = /^s(\d+)$/.exec(key);
+  if (sk) return societyTurn(Number(sk[1])).delta;
   const mk = /^m(\d+)$/.exec(key);
   if (mk) return MARKET[Number(mk[1])]?.delta ?? {};
   const rk = /^r(\d+)$/.exec(key);
@@ -259,6 +271,11 @@ function reply(body) {
     const outcome = hit ? hit.slice(hit.indexOf('[Travel, already decided')).split(']')[0] + ']' : null;
     log.main.push({ turn: null, road: Number(rn), outcome });
     return `${roadTurn(Number(rn)).reply} ⟦d:r${rn}⟧`;
+  }
+  const sn = /society (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (sn !== undefined) {
+    log.main.push({ turn: null, society: Number(sn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null });
+    return `${societyTurn(Number(sn)).reply} ⟦d:s${sn}⟧`;
   }
   const pn = /people (\d+)/.exec(text(lastUser?.content))?.[1];
   if (pn !== undefined) {

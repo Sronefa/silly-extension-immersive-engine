@@ -58,11 +58,11 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   await openSt(page);
   await page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { selectCharacterById(id: number): Promise<void> } } }).SillyTavern.getContext().selectCharacterById(0));
   const worldId = () => page.evaluate(() => (window as unknown as { ImmersiveEngine: { app: { world: { value: { id: string } | null } } } }).ImmersiveEngine.app.world.value?.id ?? null);
-  const oldId = await worldId();
   // Fresh chat so the test starts from the greeting. Wait for the switch: the old chat's world has the same place.
   const chatId = () => page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { getCurrentChatId(): string } } }).SillyTavern.getContext().getCurrentChatId());
   await expect.poll(chatId, { timeout: 20_000 }).toBeTruthy();
   const oldChat = await chatId();
+  const oldId = await worldId();
   await page.locator('#options_button').click();
   await page.locator('#option_start_new_chat').click();
   await page.locator('dialog[open] .popup-button-ok').click();
