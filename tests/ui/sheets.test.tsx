@@ -20,7 +20,7 @@ describe('sheets render', () => {
       JSON.stringify({ location: { name: 'Inn', kind: 'building', within: 'Saltmere', nameKnown: true }, present: [{ name: 'Mara', nameKnown: false, knownAs: 'the hooded woman' }, { name: 'Bram' }], tension: 'tense', mood: 'wary' });
     host.receive('A reply.');
     await app.idle();
-    for (const s of ['state', 'self', 'inventory', 'edit', 'fix', 'fields', 'calendar', 'backstage'] as const) {
+    for (const s of ['state', 'self', 'inventory', 'edit', 'fix', 'fields', 'calendar', 'backstage', 'threads', 'society', 'map'] as const) {
       show(s);
       await new Promise((r) => setTimeout(r, 0));
       expect(root.querySelector('[data-testid="iee-sheet"]')).not.toBeNull();

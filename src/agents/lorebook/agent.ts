@@ -8,6 +8,8 @@ import type { CalendarPack } from '../../systems/time';
 import { formatDate, timeOfDayWord } from '../../systems/time';
 import { findNpc, findPlace } from '../../systems/tracker/delta';
 import { placeChain } from '../../systems/tracker/views';
+import type { Thread } from '../../systems/threads';
+import { deadlineWords, STATUS_WORDS } from '../../systems/threads';
 import type { EntryRecord, EntryType, PlaceRecord, SectionChange } from './records';
 import { applySections, BOOK_SUFFIX, ENTRY_TYPES, formatEntry, parseEntry, placeRecordOf, SECTIONS } from './records';
 
@@ -86,6 +88,15 @@ export interface ActiveEntry {
   title: string;
   content: string;
   pinned: boolean;
+}
+
+/** A thread's quest entry: summary, status and leads in words (hidden truths stay in the engine). */
+export function questSections(world: Readonly<World>, t: Thread, calendar: CalendarPack): Record<string, string> {
+  const summary = `${t.goal}${t.giver ? ` Asked by ${t.giver.name}.` : ''}${t.reward ? ` Agreed: ${t.reward}.` : ''} Taken up ${formatDate(t.openedAt, calendar)}.`;
+  const word = STATUS_WORDS[t.status];
+  const status = t.status === 'active' ? `Under way${t.deadline !== null ? `; deadline ${deadlineWords(world, t)}` : ''}.` : `${word[0]!.toUpperCase()}${word.slice(1)} on ${formatDate(t.closedAt ?? t.openedAt, calendar)}. ${t.epilogue}`;
+  const leads = [...t.facts.slice(-4).map((f) => `Known: ${f.text}`), ...t.leads.filter((l) => !l.done).map((l) => `Lead: ${l.text}`)].join('\n');
+  return { Summary: summary.trim(), Status: status.trim(), Leads: leads };
 }
 
 function bookName(chatId: string, type: EntryType): string {
@@ -274,6 +285,18 @@ export class LoreService {
         if (this.chatId !== chatId) return made;
         this.log(`Scribe: new place record for ${p.name}`);
         made++;
+      }
+      // Quests: one entry per thread, its Status and Leads kept in step with the engine.
+      for (const t of Object.values(world.threads.list)) {
+        const link = `quest:${t.id}`;
+        const sections = questSections(world, t, calendar);
+        const ref = this.index.links[link];
+        if (!ref || !this.entry(ref)) {
+          await this.create('quest', { type: 'quest', title: t.title, aliases: [], updated: stamp, sections }, link);
+          if (this.chatId !== chatId) return made;
+          this.log(`Scribe: new quest entry for ${t.title}`);
+          made++;
+        } else if (await this.commit(ref, Object.entries(sections).map(([name, text]) => ({ name, text })), false, stamp)) made++;
       }
       if (made > 0) {
         this.dirty = true;

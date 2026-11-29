@@ -120,7 +120,21 @@ const SOCIETY = [
 ];
 const societyTurn = (n) => SOCIETY[n] ?? { reply: 'The market bustles.', delta: { activity: 'talk', minutes: 2, present: [hesk] } };
 
+// Phase 8: Mira's missing brother. A thread taken up, a night that lets the director act, a lead, the closing.
+const mug = { name: 'The Crooked Mug', kind: 'inn', within: 'Harrowford', nameKnown: true, knownAs: '', description: 'A low inn by the east road.' };
+const miraB = { name: 'Mira', knownAs: '', nameKnown: true, description: 'a red-haired barmaid', secret: '' };
+const BROTHER = "Mira's missing brother";
+const STORY = [
+  { reply: '"My brother Tobin never came back from the north road," Mira says. "Find him, and you have a room all winter."', delta: { activity: 'talk', minutes: 10, location: mug, present: [miraB], tension: 'calm', threads: [{ title: BROTHER, goal: 'Find Tobin, who never came back from the north road', origin: 'request', giver: 'Mira', deadlineDays: 10, deadlineText: 'the search parties stop', reward: 'a room all winter' }], tensions: [{ text: 'the men Tobin rode with were seen with smugglers', who: 'the smugglers', theme: 'crime', strength: 2 }] } },
+  { reply: 'You sleep deeply under the eaves of the Crooked Mug.', delta: { activity: 'sleep', minutes: 720, present: [] } },
+  { reply: 'A mud-spattered carter is talking loudly at the counter about a caravan that never reached Velmar.', delta: { activity: 'meal', minutes: 30, present: [miraB], threads: [{ title: BROTHER, fact: 'The caravan Tobin rode with never reached Velmar', lead: 'Ask at the caravan yard in Harrowford', leadPlace: 'The Crooked Mug' }] } },
+  { reply: 'Mira runs into her brother\'s arms, laughing and crying at once.', delta: { activity: 'talk', minutes: 20, present: [miraB], threads: [{ title: BROTHER, status: 'done', epilogue: 'Tobin came home thin but alive.' }] } },
+];
+const storyTurn = (n) => STORY[n] ?? { reply: 'The common room hums.', delta: { activity: 'talk', minutes: 2, present: [miraB] } };
+
 function delta(key) {
+  const yk = /^y(\d+)$/.exec(key);
+  if (yk) return storyTurn(Number(yk[1])).delta;
   const sk = /^s(\d+)$/.exec(key);
   if (sk) return societyTurn(Number(sk[1])).delta;
   const mk = /^m(\d+)$/.exec(key);
@@ -150,7 +164,7 @@ function delta(key) {
   };
 }
 
-const log = { main: [], map: 0, decider: 0, extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [], read: [] };
+const log = { main: [], map: 0, director: 0, decider: 0, extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [], read: [] };
 
 // Phase 4: the creator's calls (AI suggests, the cast, NPC visual profiles, the opening scene).
 const CAST_NAMES = ['Dorran Vex', 'Brenna Hale', 'Kesh', 'Ivo Marr', 'Tamsin Reed', 'Oro'];
@@ -228,6 +242,16 @@ function reply(body) {
       done: true,
     });
   }
+  if (all.includes('[Immersive Engine · director]')) {
+    log.director++;
+    const thread = /- (thread:[^:\s]+):/.exec(all)?.[1] ?? 'none';
+    return JSON.stringify({
+      events: [
+        { text: 'A carter from the north road stops at the inn with news of a caravan that never arrived.', causes: [thread], chain: ['the caravan Tobin rode with is overdue', 'carters talk at inns'], kind: 'event', theme: 'mystery', darkness: 0.2, plausibility: 0.9, coincidence: false, signs: [], inDays: 0 },
+        { text: 'A meteor strikes the inn.', causes: ['the sky'], chain: [], kind: 'event', theme: 'danger', darkness: 0.9, plausibility: 0.9 },
+      ],
+    });
+  }
   if (all.includes('[Immersive Engine · map agent]')) {
     // G4: the map agent plans a building. The taproom is the room the story already named.
     log.map++;
@@ -277,6 +301,12 @@ function reply(body) {
     log.main.push({ turn: null, society: Number(sn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null });
     return `${societyTurn(Number(sn)).reply} ⟦d:s${sn}⟧`;
   }
+  const yn = /story (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (yn !== undefined) {
+    const all2 = messages.map((m) => text(m.content));
+    log.main.push({ turn: null, story: Number(yn), state: all2.find((t) => t.includes('[Immersive Engine: the current state')) ?? null, director: all2.find((t) => t.includes('[Director:')) ?? null });
+    return `${storyTurn(Number(yn)).reply} ⟦d:y${yn}⟧`;
+  }
   const pn = /people (\d+)/.exec(text(lastUser?.content))?.[1];
   if (pn !== undefined) {
     log.main.push({ turn: null, people: Number(pn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null, lore: messages.map((m) => text(m.content)).find((t) => t.includes('[Lorebook:')) ?? null });
@@ -315,6 +345,7 @@ const server = createServer((req, res) => {
       log.main = [];
       log.extraction = 0;
       log.decider = 0;
+      log.director = 0;
       log.map = 0;
       log.fix = 0;
       log.tick = 0;

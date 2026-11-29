@@ -3,7 +3,7 @@ import type { World } from './world';
 import { WorldSchema } from './world';
 
 /** Who proposed a patch. Shown in the Backstage log. */
-export type PatchSource = 'engine' | 'extraction' | 'user' | 'ai-fix' | 'migration' | 'world-tick';
+export type PatchSource = 'engine' | 'extraction' | 'user' | 'ai-fix' | 'migration' | 'world-tick' | 'director';
 
 export interface Patch<TType extends string = string, TPayload = unknown> {
   type: TType;

@@ -15,6 +15,8 @@ import { weatherModule } from '../weather';
 import { economyModule } from '../economy';
 import { factionsModule, newsModule } from '../factions';
 import { lawModule } from '../law';
+import { threadsModule } from '../threads';
+import { directorModule } from '../director';
 import { peopleModule, placeModule, playerModule, sceneModule } from '../world';
 import type { Delta, DeltaOptions, DeltaResult, Fix } from './delta';
 import { DeltaSchema, deltaToPatches, FixSchema } from './delta';
@@ -44,6 +46,8 @@ export function createTracker(): ModuleRegistry {
     .register(lawModule)
     .register(factionsModule)
     .register(newsModule)
+    .register(threadsModule)
+    .register(directorModule)
     .register(bladderModule);
 }
 

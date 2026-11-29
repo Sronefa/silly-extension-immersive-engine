@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 
 /** Which full-screen sheet is open (null = none). */
-export type SheetId = 'state' | 'self' | 'inventory' | 'people' | 'edit' | 'fix' | 'fields' | 'calendar' | 'backstage' | 'creator' | 'studio' | 'map' | 'society';
+export type SheetId = 'state' | 'self' | 'inventory' | 'people' | 'edit' | 'fix' | 'fields' | 'calendar' | 'backstage' | 'creator' | 'studio' | 'map' | 'society' | 'threads';
 
 export const drawerOpen = signal(false);
 export const openSheet = signal<SheetId | null>(null);
