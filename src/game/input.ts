@@ -3,7 +3,7 @@
  * physical position (KeyboardEvent.code), so WASD is ZQSD on a French keyboard without any change.
  */
 
-export type GameAction = 'up' | 'down' | 'left' | 'right' | 'slow' | 'pause' | 'zoomIn' | 'zoomOut' | 'menu';
+export type GameAction = 'up' | 'down' | 'left' | 'right' | 'slow' | 'jump' | 'crouch' | 'interact' | 'pause' | 'zoomIn' | 'zoomOut' | 'menu';
 
 export const ACTIONS: { id: GameAction; label: string }[] = [
   { id: 'up', label: 'Walk up' },
@@ -11,6 +11,9 @@ export const ACTIONS: { id: GameAction; label: string }[] = [
   { id: 'left', label: 'Walk left' },
   { id: 'right', label: 'Walk right' },
   { id: 'slow', label: 'Walk slowly (hold)' },
+  { id: 'jump', label: 'Jump' },
+  { id: 'crouch', label: 'Crawl or get up' },
+  { id: 'interact', label: 'Act on what is in front' },
   { id: 'pause', label: 'Pause' },
   { id: 'zoomIn', label: 'Zoom in' },
   { id: 'zoomOut', label: 'Zoom out' },
@@ -25,7 +28,10 @@ export const DEFAULT_KEYS: KeyMap = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   slow: ['ShiftLeft', 'ShiftRight'],
-  pause: ['KeyP', 'Space'],
+  jump: ['Space'],
+  crouch: ['KeyC'],
+  interact: ['KeyE'],
+  pause: ['KeyP'],
   zoomIn: ['Equal', 'NumpadAdd'],
   zoomOut: ['Minus', 'NumpadSubtract'],
   menu: ['KeyM'],

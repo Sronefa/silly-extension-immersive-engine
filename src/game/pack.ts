@@ -65,6 +65,12 @@ export const propSchema = z.object({
   block: z.boolean().default(true),
   heightM: z.number().min(0),
   weightKg: z.number().min(0).optional(),
+  /** Seat height in meters: people can sit on it. */
+  seatM: z.number().min(0).optional(),
+  /** Free height under it (a table): small people walk under it, others crawl under to hide. */
+  clearM: z.number().min(0).default(0),
+  /** Its top can be climbed onto and stood on. */
+  climb: z.boolean().default(false),
   /** Fade it when it hides the player (tall things in front). */
   fade: z.boolean().default(false),
   light: lightSchema.optional(),
@@ -114,8 +120,13 @@ export const placeSchema = z
     heights: z.array(z.string()).min(1),
     /** Stair tiles: [row, col] and which neighbor is the lower end. */
     stairs: z.array(z.object({ at: cell, down: z.enum(['+x', '-x', '+y', '-y']) })).default([]),
-    /** Back walls only (the front is cut away): along row 0 (one per column) and along column 0 (one per row). */
-    walls: z.object({ top: z.array(z.string()), left: z.array(z.string()) }),
+    /** Back walls (the front is cut away): along row 0 (one per column) and along column 0 (one per row). */
+    walls: z.object({
+      top: z.array(z.string()),
+      left: z.array(z.string()),
+      /** Walls between rooms, on a tile's north edge ('top') or west edge ('left'). Doors in them are wall props. */
+      inner: z.array(z.object({ at: cell, side: z.enum(['top', 'left']), id: z.string() })).default([]),
+    }),
     props: z
       .array(
         z.object({
@@ -130,10 +141,60 @@ export const placeSchema = z
           wall: z.enum(['top', 'left']).optional(),
           /** Overrides for the art's painter parameters (a railing's side, a table's axis). */
           params: z.record(z.string(), z.unknown()).default({}),
+          /** A secret (hidden door, trapdoor, stash): unseen and inert until found. The id is the secret's. */
+          secret: z.string().optional(),
+          /** Doors and chests that need a key or a lockpick. */
+          locked: z.boolean().default(false),
         }),
       )
       .default([]),
     spawn: cell,
+    /** Rooms, for line of sight (a room you can't see into stays dark) and for the tracker's places. */
+    rooms: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          purpose: z.string().default(''),
+          /** Rectangles [row0, col0, row1, col1], inclusive. */
+          rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).min(1),
+          /** The tracker place this room is, when it has one. */
+          placeId: z.string().nullable().default(null),
+        }),
+      )
+      .default([]),
+    /**
+     * Ways to another storey of the same building (stairs, a trapdoor) or outside. Standing on the tile
+     * takes you there; `via` names a prop (a trapdoor) that must be open first.
+     */
+    exits: z
+      .array(
+        z.object({
+          at: cell,
+          /** Place id of the storey it leads to, or null for outside. */
+          to: z.string().nullable(),
+          /** Where you arrive there, [x, y] in meters. */
+          arrive: cell.nullable().default(null),
+          label: z.string(),
+          via: z.number().int().optional(),
+        }),
+      )
+      .default([]),
+    /** Hidden things and how hard they are to find (a check's difficulty). */
+    secrets: z
+      .array(
+        z.object({
+          id: z.string(),
+          kind: z.enum(['door', 'trapdoor', 'stash', 'peephole', 'passage']),
+          /** Tile it is on or next to. */
+          at: cell,
+          note: z.string().default(''),
+          difficulty: z.enum(['easy', 'normal', 'hard', 'extreme']).default('normal'),
+          /** What lies in a stash, in words. */
+          holds: z.string().default(''),
+        }),
+      )
+      .default([]),
     /** Highest step people can walk up, in levels. */
     maxStep: z.number().int().min(0).default(1),
     vibe: z.object({
@@ -180,7 +241,7 @@ export function placeProblems(place: PlaceDef, pack: Pack): string[] {
     if (!t) out.push(`legend '${ch}': no tile ${id}`);
     else if (t.kind !== 'floor') out.push(`legend '${ch}': ${id} is not a floor`);
   }
-  for (const id of [...place.walls.top, ...place.walls.left]) {
+  for (const id of [...place.walls.top, ...place.walls.left, ...place.walls.inner.map((w) => w.id)]) {
     if (id === '-') continue;
     const t = pack.tiles[id];
     if (!t) out.push(`wall: no tile ${id}`);
@@ -194,6 +255,16 @@ export function placeProblems(place: PlaceDef, pack: Pack): string[] {
     const [r, c] = p.at;
     if (r < 0 || c < 0 || r >= rows || c >= cols) out.push(`prop ${p.id} at [${r}, ${c}] is outside the place`);
     if (def?.onWall && !p.wall) out.push(`wall prop ${p.id} at [${r}, ${c}] needs "wall"`);
+    if (p.secret && !place.secrets.some((s) => s.id === p.secret)) out.push(`prop ${p.id} at [${r}, ${c}]: no secret ${p.secret}`);
+  }
+  for (const w of place.walls.inner) {
+    const [r, c] = w.at;
+    if (r < 0 || c < 0 || r >= rows || c >= cols) out.push(`inner wall at [${r}, ${c}] is outside the place`);
+  }
+  for (const e of place.exits) {
+    const [r, c] = e.at;
+    if (r < 0 || c < 0 || r >= rows || c >= cols) out.push(`exit "${e.label}" at [${r}, ${c}] is outside the place`);
+    if (e.via !== undefined && !place.props[e.via]) out.push(`exit "${e.label}": no prop ${e.via}`);
   }
   return out;
 }

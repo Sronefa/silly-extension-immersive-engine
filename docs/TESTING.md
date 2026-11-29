@@ -103,7 +103,19 @@ an NPC from a saved visual profile (his face replaces the silhouette in the chat
 from the drawer's Play tile, samples the frame stats, walks by tap (to the exact spot), by keyboard and by joystick,
 climbs to the gallery, pauses, switches to the lighter mode, remaps a key, leaves and reopens. For G2 it checks the
 place people's poses and sizes, puts a crimson cloak and a torch on the player through the tracker and waits for
-the chibi to repaint, and sits the player down from the menu. The cloud browser
+the chibi to repaint, and sits the player down from the menu. For G3 it taps a chair for its verb ring and sits, picks up a mug lying
+on the floor, opens the door (still open after reopening the view), jumps, takes a 4 m fall that adds a wound, and
+long presses for the describe box. `tests/game/interact.test.ts` covers verbs, climbing, hiding, pushing,
+jumping and fall harm in Node. A second test (G4) puts the player in an inn's taproom, lets the map agent plan the
+inn through the stub model, opens the game on the built inn (only the taproom in view, the building locked once
+seen), opens the door to the kitchen, searches until the keeper's stash turns up, and goes up the stairs and back
+down. `tests/agents/map-build.test.ts`, `tests/agents/map-agent.test.ts` and `tests/game/interiors.test.ts` cover
+the floor plans, the agent and the interiors in Node. A third test (G5) puts a village with an inn and a road
+with a ford on the world map, opens the game on the village (well, houses, the inn's door), goes into the inn and
+back out onto the street in front of it, and walks east until the land moves on and the map position follows.
+`tests/agents/outdoor.test.ts` covers the chunks (saved and unchanged), the village layout and doors, every kind
+of river crossing, walking the road across the ford, woods thinning near a village, and the door and edge events.
+The cloud browser
 renders WebGL in software, so its frame rate says nothing about a phone; the test checks the CPU work per frame
 (under 4 ms) instead, and the real 60 fps check happens on the phone. Unit tests for the projection, place format,
 collision, pathfinding and the place session are in `tests/game/`; `tests/game/chibi.test.ts` covers the chibi

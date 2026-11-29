@@ -75,6 +75,14 @@ export class Atlas {
     return f;
   }
 
+  /** Is the painting under a texture pixel solid (for taps that should hit the thing, not the air around it)? */
+  opaque(texture: Texture, u: number, v: number): boolean {
+    const page = this.pages.find((p) => p.texture?.source === texture.source);
+    if (!page || u < 0 || v < 0 || u >= texture.frame.width || v >= texture.frame.height) return false;
+    const a = page.ctx.getImageData(Math.floor(texture.frame.x + u), Math.floor(texture.frame.y + v), 1, 1).data[3] ?? 0;
+    return a > 40;
+  }
+
   get pageCount(): number {
     return this.pages.length;
   }

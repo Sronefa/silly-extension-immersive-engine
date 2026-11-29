@@ -52,6 +52,12 @@ export const SettingsSchema = z.object({
       maxSteps: z.number().int().min(1).max(6).default(3),
     })
     .prefault({}),
+  map: z
+    .object({
+      /** The map agent plans each building the player is in (in the background, with the model). */
+      enabled: z.boolean().default(true),
+    })
+    .prefault({}),
   images: z
     .object({
       /** auto: make missing portraits by itself; dot: show a red dot and wait for a tap; off: never ask. */
