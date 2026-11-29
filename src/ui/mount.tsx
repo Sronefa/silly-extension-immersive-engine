@@ -10,6 +10,7 @@ import { MapSheet } from './travel/MapSheet';
 import { MarketStrip } from './market/MarketStrip';
 import { SocietySheet } from './sheets/SocietySheet';
 import { ThreadsSheet } from './sheets/ThreadsSheet';
+import { LifeSheet } from './sheets/LifeSheet';
 import { TravelStrip } from './travel/TravelStrip';
 import { startLightScreen } from './travel/screen';
 import { Hud } from './Hud';
@@ -55,6 +56,8 @@ function Sheets({ app }: { app: EngineApp }) {
       return <SocietySheet app={app} />;
     case 'threads':
       return <ThreadsSheet app={app} />;
+    case 'life':
+      return <LifeSheet app={app} />;
     default:
       return null;
   }

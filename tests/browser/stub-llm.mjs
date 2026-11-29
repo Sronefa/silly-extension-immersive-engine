@@ -132,7 +132,28 @@ const STORY = [
 ];
 const storyTurn = (n) => STORY[n] ?? { reply: 'The common room hums.', delta: { activity: 'talk', minutes: 2, present: [miraB] } };
 
+// Phase 9: everyday life. A lodging and a job at the Mug, a letter to Tobin, a routine week.
+const tobinL = { name: 'Tobin', knownAs: '', nameKnown: true, description: 'Mira’s brother, a carter', secret: '' };
+const LIFE = [
+  { reply: 'Mira and her brother Tobin argue by the hearth of the Crooked Mug.', delta: { activity: 'talk', minutes: 5, location: mug, present: [miraB, tobinL], tension: 'calm' } },
+  {
+    reply: 'Mira nods. "A cot upstairs, and you serve from eight." Tobin heads off up the north road.',
+    delta: {
+      activity: 'talk',
+      minutes: 15,
+      present: [miraB],
+      home: { event: 'moved in', place: 'The Crooked Mug', tenure: 'lodging', bed: 1, lock: 1, hearth: false },
+      job: { event: 'hired', title: 'serving girl', employer: 'Mira', place: 'The Crooked Mug', days: 'every day', hours: '8 to 16', wage: null, coin: null, per: 'day' },
+      moodlets: [{ who: 'player', feeling: 'glad to have a roof and work', strength: 2, hours: 48 }],
+      ambitions: [{ who: 'player', wants: 'to save enough for a cottage', kind: 'home', status: 'open' }],
+    },
+  },
+];
+const lifeTurn = (n) => LIFE[n] ?? { reply: 'The common room hums.', delta: { activity: 'talk', minutes: 2, present: [miraB] } };
+
 function delta(key) {
+  const lk = /^l(\d+)$/.exec(key);
+  if (lk) return lifeTurn(Number(lk[1])).delta;
   const yk = /^y(\d+)$/.exec(key);
   if (yk) return storyTurn(Number(yk[1])).delta;
   const sk = /^s(\d+)$/.exec(key);
@@ -283,6 +304,11 @@ function reply(body) {
   if (sn !== undefined) {
     log.main.push({ turn: null, society: Number(sn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null });
     return `${societyTurn(Number(sn)).reply} ⟦d:s${sn}⟧`;
+  }
+  const ln = /life (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (ln !== undefined) {
+    log.main.push({ turn: null, life: Number(ln), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null });
+    return `${lifeTurn(Number(ln)).reply} ⟦d:l${ln}⟧`;
   }
   const yn = /story (\d+)/.exec(text(lastUser?.content))?.[1];
   if (yn !== undefined) {

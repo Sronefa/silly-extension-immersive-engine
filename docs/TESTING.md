@@ -48,6 +48,13 @@ tensions cooling, the darkness knob, the v8 to v9 migration) and `tests/host/pha
 the full app: a thread from Mira, the director's side call with one grounded and one refused proposal, replay on a
 swipe back, the beat told once, notes, the light closing).
 
+Phase 9 adds `tests/systems/life.test.ts` (moodlets stacking into a mood and the spirits condition, a home's pantry
+and tidiness, a job's shifts, standing, pay and firing, a routine week, leisure and reading, NPC lives with courtship,
+weddings, births and deaths, a pregnancy noticed late, letters at real speed that can be lost or opened, ecology and
+town rhythms, customs, outbreaks, the notice board, the v9 to v10 migration) and `tests/host/phase9.test.ts` (the exit
+test through the full app: a lodging, a job, a feeling and a life goal from the story, a routine kept, a letter to
+someone away, a week waited until hunger stops it, the wait kept on a swipe, quitting and leaving).
+
 Phase 6 adds `tests/systems/worldclock.test.ts` (the same weather for the same world and time, every climate's wet
 days, fronts moving with the prevailing wind, mud after rain, forecasts by skill and signs, rain soaking with and
 without a cloak, daylight and moonlight levels, night vision by race, a sealed cellar, a torch burning out and the eyes
@@ -145,3 +152,8 @@ her brother; it checks the Threads screen (under way, deadline in words), switch
 Director tab, lets a night pass so the director lets the grounded event through and refuses the other, checks the
 narrator is told it on the next reply, the new lead, the closing into the Chronicle, the Backstage director log behind
 its spoiler button, and a reload.
+
+`tests/browser/st-life.spec.ts` is the Phase 9 check (`life N` lines): the story gives a lodging and work at the
+Crooked Mug; the Life screen shows the home, the job and the mood; a suggested routine is kept; a letter goes to Tobin
+by carrier; a day of routine works a shift, builds wages and delivers the letter; the Town tab shows the town's ways
+and the notice board; a goal is added; a reload keeps it all.
