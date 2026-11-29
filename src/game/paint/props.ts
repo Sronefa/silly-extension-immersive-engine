@@ -407,7 +407,166 @@ const looseBoard: PropPainter = (p) => {
   return out;
 };
 
-export const PROPS: Record<string, PropPainter> = { tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth, bed, chest, cupboard, desk, trapdoor, looseBoard };
+
+/* ---------- outdoors ---------- */
+
+/** A ball of leaves: a dark base and lighter clumps toward the sun (up and left). */
+function foliage(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, base: string, r: () => number, clumps = 14): void {
+  ctx.fillStyle = shade(base, -0.25);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < clumps; i++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r()) * 0.75;
+    const x = cx + Math.cos(a) * rx * d;
+    const y = cy + Math.sin(a) * ry * d;
+    const lit = (cx - x) / rx + (cy - y) / ry;
+    ctx.fillStyle = jitter(shade(base, lit * 0.12), r, 0.06);
+    ctx.beginPath();
+    ctx.arc(x, y, rx * (0.28 + r() * 0.18), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = rgba(INK, 0.35);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+const treeOak: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const h = 4.2 + r() * 1.2;
+  const { ctx, out } = standing(150, h * PX_PER_M + 20, 30);
+  const { ox, oy } = out;
+  const bark = str(p, 'bark', '#5a4030');
+  const leaf = jitter(str(p, 'leaf', '#4f7a3a'), r, 0.08);
+  shadow(ctx, ox, oy, 0.9, 0.3);
+  cylinder(ctx, ox, oy, 0, 0, 0.16, 0, h * 0.5, bark);
+  const [cx, cy] = P(ox, oy, 0, 0, h * 0.68);
+  foliage(ctx, cx, cy, 58 + r() * 10, 50 + r() * 8, leaf, r, 18);
+  return out;
+};
+
+const treePine: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const h = 5 + r() * 1.5;
+  const { ctx, out } = standing(110, h * PX_PER_M + 12, 26);
+  const { ox, oy } = out;
+  const bark = str(p, 'bark', '#4e3628');
+  const leaf = jitter(str(p, 'leaf', '#2f5a3c'), r, 0.06);
+  shadow(ctx, ox, oy, 0.6, 0.3);
+  cylinder(ctx, ox, oy, 0, 0, 0.1, 0, h * 0.3, bark);
+  const [cx, base] = P(ox, oy, 0, 0, h * 0.2);
+  const [, tip] = P(ox, oy, 0, 0, h);
+  const tiers = 4;
+  for (let i = 0; i < tiers; i++) {
+    const t0 = i / tiers;
+    const y0 = base + (tip - base) * t0 * 0.85;
+    const y1 = base + (tip - base) * Math.min(1, t0 * 0.85 + 0.42);
+    const w = 44 * (1 - t0 * 0.7);
+    poly(ctx, [[cx - w, y0], [cx, y1], [cx + w, y0], [cx, y0 + 8]], shade(leaf, -0.08 + i * 0.05), rgba(INK, 0.35), 0.8);
+    poly(ctx, [[cx - w * 0.9, y0 - 1], [cx, y1 + 2], [cx - w * 0.1, y0 + 6]], rgba('#ffffff', 0.08));
+  }
+  return out;
+};
+
+const bush: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(80, 50, 24);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.45, 0.25);
+  const [cx, cy] = P(ox, oy, 0, 0, 0.45);
+  foliage(ctx, cx, cy, 28, 20, jitter(str(p, 'leaf', '#5a7f3c'), r, 0.08), r, 9);
+  return out;
+};
+
+const rock: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(80, 46, 24);
+  const { ox, oy } = out;
+  const base = jitter(str(p, 'base', '#8a867c'), r, 0.08);
+  shadow(ctx, ox, oy, 0.42, 0.28);
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI + (i / 6) * Math.PI;
+    const k = 0.75 + r() * 0.3;
+    pts.push([ox + Math.cos(a) * 26 * k, oy + 4 + Math.sin(a) * 30 * k]);
+  }
+  poly(ctx, pts, base, rgba(INK, 0.5), 0.9);
+  poly(ctx, [pts[1]!, pts[2]!, pts[3]!, [ox, oy - 4]], shade(base, 0.12));
+  poly(ctx, [pts[4]!, pts[5]!, pts[6]!, [ox + 6, oy + 2]], shade(base, -0.18));
+  return out;
+};
+
+const well: PropPainter = (p) => {
+  const { ctx, out } = standing(96, 120, 30);
+  const { ox, oy } = out;
+  const stone = str(p, 'stone', '#8f887d');
+  const wood = str(p, 'wood', '#6a4226');
+  shadow(ctx, ox, oy, 0.6, 0.3);
+  cylinder(ctx, ox, oy, 0, 0, 0.5, 0, 0.8, stone);
+  const [cx, cy] = P(ox, oy, 0, 0, 0.8);
+  ctx.fillStyle = '#141820';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 26, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const x of [-0.42, 0.42]) isoBox(ctx, ox, oy, x - 0.04, -0.04, 0.08, 0.08, 0.8, 1.3, { top: wood });
+  isoBox(ctx, ox, oy, -0.5, -0.04, 1, 0.08, 1.95, 0.08, { top: shade(wood, 0.08) });
+  // A little roof.
+  const a = P(ox, oy, -0.6, 0, 2.05);
+  const b = P(ox, oy, 0.6, 0, 2.05);
+  const t = P(ox, oy, 0, 0, 2.5);
+  poly(ctx, [[a[0], a[1] + 10], [t[0] - 2, t[1]], [t[0] + 2, t[1]], [b[0], b[1] + 10], [b[0], b[1]], [a[0], a[1]]], '#6b3b2a', rgba(INK, 0.5), 0.8);
+  return out;
+};
+
+const signpost: PropPainter = (p) => {
+  const { ctx, out } = standing(80, 96, 24);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#7a5530');
+  shadow(ctx, ox, oy, 0.2, 0.3);
+  isoBox(ctx, ox, oy, -0.05, -0.05, 0.1, 0.1, 0, 2.1, { top: wood });
+  isoBox(ctx, ox, oy, -0.45, -0.03, 0.9, 0.04, 1.75, 0.22, { top: shade(wood, 0.12) });
+  isoBox(ctx, ox, oy, -0.03, -0.4, 0.04, 0.8, 1.45, 0.2, { top: shade(wood, 0.05) });
+  return out;
+};
+
+/** A house door on the street side of a house: on the tile's back edge, facing the camera. */
+const houseDoor: PropPainter = (p) => {
+  const { ctx, out } = standing(70, 100, 26);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#5e3a22');
+  const side = str(p, 'side', '-y');
+  const q = (u: number, z: number): [number, number] => (side === '-x' ? P(ox, oy, -0.5, u, z) : P(ox, oy, u, -0.5, z));
+  const open = p.open === true;
+  poly(ctx, [q(-0.42, 0), q(-0.42, 2.1), q(0.42, 2.1), q(0.42, 0)], '#3a2c22', rgba(INK, 0.6), 1);
+  if (!open) {
+    poly(ctx, [q(-0.36, 0), q(-0.36, 1.95), q(0.36, 1.95), q(0.36, 0)], wood, rgba(INK, 0.5), 0.8);
+    ctx.strokeStyle = rgba(INK, 0.3);
+    ctx.lineWidth = 0.7;
+    for (const u of [-0.12, 0.12]) {
+      const [a, b] = [q(u, 0.05), q(u, 1.9)];
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    }
+    const [hx, hy] = q(0.24, 1);
+    ctx.fillStyle = '#c9a55a';
+    ctx.beginPath();
+    ctx.arc(hx, hy, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    poly(ctx, [q(-0.36, 0), q(-0.36, 1.95), q(0.36, 1.95), q(0.36, 0)], '#120d0a');
+  }
+  // The doorstep.
+  const st = side === '-x' ? [-0.5, -0.45, 0.25, 0.9] : [-0.45, -0.5, 0.9, 0.25];
+  isoBox(ctx, ox, oy, st[0]!, st[1]!, st[2]!, st[3]!, 0, 0.08, { top: '#8a857c' });
+  return out;
+};
+
+export const PROPS: Record<string, PropPainter> = { tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth, bed, chest, cupboard, desk, trapdoor, looseBoard, treeOak, treePine, bush, rock, well, signpost, houseDoor };
 
 /* ---------- wall props (flat on the wall, 64 wide, v down from the wall top) ---------- */
 

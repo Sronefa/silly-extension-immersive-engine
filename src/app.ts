@@ -8,6 +8,7 @@ import { deciderJob } from './ai/decider';
 import type { LoreMessage } from './agents/lorebook/agent';
 import { LoreService } from './agents/lorebook/agent';
 import { MapService } from './agents/map/agent';
+import { OutdoorService } from './agents/map/outdoor';
 import type { Patch, PatchLogEntry, PatchSource } from './core/patch';
 import { applyPatches, PatchError } from './core/patch';
 import type { LoadOutcome } from './core/persistence';
@@ -84,6 +85,8 @@ export class EngineApp {
   readonly lore: LoreService;
   /** The map agent: plans and builds buildings for the game view. */
   readonly map: MapService;
+  /** The land outdoors: chunks built from the world map for the game view. */
+  readonly outdoor: OutdoorService;
   /** Bumped whenever the lorebook container changes, so sheets re-render. */
   readonly loreVersion = signal(0);
   /** Bumped when a message's view should be redrawn (its delta or the roster changed). */
@@ -130,6 +133,7 @@ export class EngineApp {
       this.updatePrompt();
     });
     this.map = new MapService(host.bulk, (spec) => this.gateway.run(spec), this.lore);
+    this.outdoor = new OutdoorService(host.bulk);
     this.media = new MediaStore(host.bulk);
     this.studio = new ImageStudio(this);
   }

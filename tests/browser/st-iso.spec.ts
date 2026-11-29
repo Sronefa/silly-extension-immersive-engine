@@ -84,7 +84,8 @@ const pos = (page: Page) =>
 const dist = (a: Pos, b: Pos) => Math.hypot(a.x - b.x, a.y - b.y);
 
 const APP_JS = 'globalThis.ImmersiveEngine.app';
-const STREET = { id: 'iso-test-street', name: 'Harbor Street', knownAs: 'a street', nameKnown: true, kind: 'outdoors', parentId: null, description: '', firstVisited: null };
+// A fresh id each run: a street the travel engine once put on the map (a journey's start) would show the land.
+const STREET = { id: `iso-test-street-${Date.now().toString(36)}`, name: 'Harbor Street', knownAs: 'a street', nameKnown: true, kind: 'outdoors', parentId: null, description: '', firstVisited: null };
 
 /** Put the player somewhere for the test (outdoors the hand-made tavern stands in; in a building the map agent builds it). */
 async function moveTo(page: Page, places: unknown[], placeId: string) {
@@ -95,7 +96,8 @@ async function moveTo(page: Page, places: unknown[], placeId: string) {
 async function openGame(page: Page) {
   await page.evaluate(() => (window as unknown as GameWin).SillyTavern.getContext().selectCharacterById(0));
   await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
-  // Outdoors (no building to build), the game shows the hand-made tavern.
+  // The hand-made tavern, asked for by name (outdoors would otherwise show the land from the world map).
+  await page.evaluate(() => localStorage.setItem('iee:game:tavern', '1'));
   await moveTo(page, [STREET], STREET.id);
   await page.getByTestId('iee-menu').click();
   await page.getByTestId('iee-tile-play').click();
@@ -234,8 +236,16 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   const MUG = item('iso-test-mug', 'ale', 'mug of ale', { at: 'place', placeId }, { kind: 'drink' });
   expect(await page.evaluate(([m]) => (window as unknown as AppWin).ImmersiveEngine.app.act([{ type: 'item.add', payload: m }]), [MUG])).toBeNull();
   await expect.poll(() => page.evaluate(`${G}.session.items.some((i) => i.id === 'iso-test-mug')`), { timeout: 5000 }).toBe(true);
+  await page.evaluate(`${G}.session.act({ kind: 'self' }, 'stand')`);
+  await expect.poll(() => page.evaluate(`${G}.session.player.seat === null && !${G}.session.player.tween`), { timeout: 10_000 }).toBe(true);
   await page.evaluate(`${G}.session.act({ kind: 'item', id: 'iso-test-mug' }, 'pickup')`);
-  await expect.poll(() => page.evaluate(`${APP}.world.value.items['iso-test-mug'].loc.at`), { timeout: 30_000, message: 'the mug should leave the floor (a slow frame rate makes the walk long)' }).not.toBe('place');
+  try {
+    await expect.poll(() => page.evaluate(`${APP}.world.value.items['iso-test-mug'].loc.at`), { timeout: 30_000 }).not.toBe('place');
+  } catch (err) {
+    // Say why: where the player is, what they were doing, and what the game said.
+    const state = await page.evaluate(`(() => { const s = ${G}.session; const m = s.items.find((i) => i.id === 'iso-test-mug'); return JSON.stringify({ player: [s.player.x, s.player.y, s.player.pose, !!s.player.seat, !!s.player.path], pending: s.pending, mug: m && [m.x, m.y], held: ${APP}.world.value.items['iso-test-mug'].loc, toast: document.querySelector('.iee-game__toast')?.textContent ?? null, fps: ${G}.renderer.stats.fps }); })()`);
+    throw new Error(`the mug should leave the floor: ${state}`, { cause: err });
+  }
   await expect.poll(() => page.evaluate(`${G}.session.items.some((i) => i.id === 'iso-test-mug')`)).toBe(false);
 
   // The door opens, and stays open next time (saved per world).
@@ -351,6 +361,8 @@ test('the map agent plans an inn, and the game builds it: rooms, doors, stairs a
   // Open the door to the kitchen: the kitchen comes into view.
   const kitchen = rooms.indexOf('the kitchen');
   const door = (await page.evaluate(`(() => { const g = ${G}.session.grid; return g.props.find((p) => p.id === 'door-inner' && !p.hidden && [g.room[p.r * g.cols + p.c], g.room[p.wall === 'top' ? (p.r - 1) * g.cols + p.c : p.r * g.cols + p.c - 1]].includes(${kitchen})).index; })()`)) as number;
+  // Stand by it on the taproom side first (the walk there is not what this checks).
+  await page.evaluate(`(() => { const s = ${G}.session; const g = s.grid; const p = g.props[${door}]; const mine = g.room[p.r * g.cols + p.c] === s.room; if (p.wall === 'top') s.placePlayer(p.c + 0.5, mine ? p.r + 0.5 : p.r - 0.5); else s.placePlayer(mine ? p.c + 0.5 : p.c - 0.5, p.r + 0.5); })()`);
   await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${door} }, 'door')`);
   await expect.poll(() => page.evaluate(`${G}.session.visible.has(${kitchen})`), { timeout: 20_000 }).toBe(true);
 
@@ -384,5 +396,81 @@ test('the map agent plans an inn, and the game builds it: rooms, doors, stairs a
   // Put the chat back as it was.
   if (was) await page.evaluate(`${APP_JS}.act([{ type: 'player.move', payload: { placeId: '${was}' } }])`);
   await page.evaluate(`${APP_JS}.act([{ type: 'place.remove', payload: { id: '${TAP.id}' } }, { type: 'place.remove', payload: { id: '${INN.id}' } }])`);
+  expect(errors).toEqual([]);
+});
+
+test('walks the land outdoors: a village from the world map, in and out of a house, and on along the road', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Immersive Engine|pixi/i.test(m.text())) errors.push(m.text());
+  });
+  await openSt(page);
+  await page.evaluate(() => (window as unknown as GameWin).SillyTavern.getContext().selectCharacterById(0));
+  await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  const G = 'globalThis.ImmersiveEngine.game';
+  const place = (id: string, name: string, kind: string, parentId: string | null) => ({ id, name, knownAs: '', nameKnown: true, kind, parentId, description: '', firstVisited: null });
+  const VIL = place('iso-test-saltmere', 'Saltmere', 'settlement', null);
+  const LANTERN = place('iso-test-lantern', 'The Drowned Lantern', 'building', VIL.id);
+  const KELP = place('iso-test-kelp', 'Kelp Point', 'settlement', null);
+  const known = { level: 'seen', bx: 0, by: 0, r: 0, source: 'seen', at: 0 };
+  // Far from anything else on this chat's map.
+  const site = (placeId: string, x: number, terrain: string) => ({ placeId, x, y: 900, altM: 40, terrain, climate: null, coast: false, walled: false, known: { ...known, bx: x, by: 900 } });
+  const was = (await page.evaluate(`({ place: ${APP_JS}.world.value.player.placeId, pos: ${APP_JS}.world.value.geo.pos })`)) as { place: string | null; pos: { x: number; y: number } };
+  await moveTo(page, [VIL, LANTERN, KELP], VIL.id);
+  const why = await page.evaluate(
+    ([a, b, crossing]) =>
+      (window as unknown as AppWin).ImmersiveEngine.app.act([
+        { type: 'geo.site', payload: a },
+        { type: 'geo.site', payload: b },
+        { type: 'geo.route', payload: { id: 'iso-test-road', a: (a as { placeId: string }).placeId, b: (b as { placeId: string }).placeId, km: 1.3, kind: 'road', terrain: 'farmland', crossing, pass: false, known: { level: 'seen', source: 'seen', at: 0 } } },
+        { type: 'geo.pos', payload: { x: 900, y: 900 } },
+      ]),
+    [site(VIL.id, 900, 'farmland'), site(KELP.id, 901.2, 'forest'), { kind: 'ford', state: 'intact', since: null, at: 0.5, water: 'the Wend' }] as const,
+  );
+  expect(why).toBeNull();
+
+  await page.getByTestId('iee-menu').click();
+  await page.getByTestId('iee-tile-play').click();
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game-place')).toHaveText('Saltmere');
+  expect(await page.evaluate(`${G}.session.grid.props.some((p) => p.id === 'well')`)).toBe(true);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/iso-village-phone.png' });
+
+  // The inn's door: go in, and the tracker has the player inside.
+  const door = (await page.evaluate(`(() => { const p = ${G}.session.grid.props.find((p) => p.id === 'house-door' && p.params.building === '${LANTERN.id}'); return { index: p.index, r: p.r, c: p.c }; })()`)) as { index: number; r: number; c: number };
+  await page.evaluate(`${G}.session.placePlayer(${door.c + 0.5}, ${door.r + 0.9})`);
+  await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${door.index} }, 'enter')`);
+  await expect(page.getByTestId('iee-game-place')).toHaveText('The Drowned Lantern, ground floor', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  expect(await page.evaluate(`${APP_JS}.world.value.player.placeId`)).toBe(LANTERN.id);
+
+  // Out through the street door: back on the street, in front of the inn.
+  const street = (await page.evaluate(`${G}.session.grid.props.find((p) => p.id === 'door').index`)) as number;
+  await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${street} }, 'leave')`);
+  await expect(page.getByTestId('iee-game-place')).toHaveText('Saltmere', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  expect(await page.evaluate(`${APP_JS}.world.value.player.placeId`)).toBe(VIL.id);
+  const front = (await page.evaluate(`(() => { const s = ${G}.session; const p = s.grid.props.find((p) => p.id === 'house-door' && p.params.building === '${LANTERN.id}'); return Math.hypot(s.player.x - p.c - 0.5, s.player.y - p.r - 0.5); })()`)) as number;
+  expect(front).toBeLessThan(1.5);
+
+  // Walk east along the road: the land on screen moves on, and the map position with it.
+  const first = (await page.evaluate(`${G}.session.place.id`)) as string;
+  const goal = (await page.evaluate(`(() => { const s = ${G}.session; const g = s.grid; for (let c = g.cols - 9; c > g.cols - 13; c--) for (let r = 0; r < g.rows; r++) { const i = r * g.cols + c; if (g.walk[i] && g.level[i] === 0 && s.walkTo(c + 0.5, r + 0.5)) return [c, r]; } return null; })()`)) as [number, number] | null;
+  expect(goal).not.toBeNull();
+  await expect.poll(() => page.evaluate(`${G}?.session.place.id`), { timeout: 60_000 }).not.toBe(first);
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  const pos = (await page.evaluate(`${APP_JS}.world.value.geo.pos`)) as { x: number; y: number };
+  expect(pos.x).toBeGreaterThan(900.01);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/iso-country-phone.png' });
+  await page.getByTestId('iee-game-leave').click();
+
+  // Put the chat back as it was.
+  await page.evaluate(`${APP_JS}.act([{ type: 'geo.pos', payload: { x: ${was.pos.x}, y: ${was.pos.y} } }])`);
+  if (was.place) await page.evaluate(`${APP_JS}.act([{ type: 'player.move', payload: { placeId: '${was.place}' } }])`);
+  await page.evaluate(`${APP_JS}.act([{ type: 'place.remove', payload: { id: '${LANTERN.id}' } }, { type: 'place.remove', payload: { id: '${VIL.id}' } }, { type: 'place.remove', payload: { id: '${KELP.id}' } }])`);
   expect(errors).toEqual([]);
 });

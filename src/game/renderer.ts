@@ -13,7 +13,7 @@ import { FRAME, frameIndex, paintShadow } from './chibi/paint';
 import { ChibiSheet } from './chibi/sheet';
 import { PROPS, WALL_PROPS, doorway, paintFire, paintLightBlob, paintMarker } from './paint/props';
 import type { Edges } from './paint/tiles';
-import { FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
+import { EDGE_FLOORS, FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
 import { S, hashString } from './paint/util';
 import type { Actor, MoveInput, PlaceSession, Target } from './session';
 import { sizeZoom } from './session';
@@ -39,6 +39,8 @@ const INNER_WALL_M = 2.6;
 const DIM = 0x4a5064;
 /** Standing props that look different open (others keep one painting). */
 const OPEN_ART = new Set(['trapdoor', 'chest']);
+/** Props painted in three variants by spot, so a wood or a row of barrels does not repeat. */
+const VARIED = new Set(['barrel', 'crate', 'tree-oak', 'tree-pine', 'tree-palm', 'bush', 'reeds', 'rock']);
 
 interface Light {
   /** The room it is in (-1 for none): a light in a room out of view is not drawn. */
@@ -147,6 +149,8 @@ export class IsoRenderer {
   private marker: Sprite | null = null;
   private bounds = { x: 0, y: 0, w: 1, h: 1 };
   private cam = { x: 0, y: 0 };
+  /** Big places (the land outdoors): the view last culled, so sprites off screen are not drawn. */
+  private culledAt: { x: number; y: number; z: number; w: number; h: number } | null = null;
   /** Zoom from the player's body size, multiplied with the player's own zoom. */
   private sizeK = 1;
 
@@ -252,7 +256,10 @@ export class IsoRenderer {
     if (stair) return `stairs:${id}:${level}:${stair}`;
     const same = (rr: number, cc: number) => inside(g, rr, cc) && g.floor[rr * g.cols + cc] === id;
     const voidAt = (rr: number, cc: number) => !inside(g, rr, cc) || g.floor[rr * g.cols + cc] === null;
-    const edges: Edges = { n: !same(r - 1, c), s: !same(r + 1, c), w: !same(r, c - 1), e: !same(r, c + 1) };
+    // Only rugs and mats paint their borders; other floors run on, which keeps the atlas small outdoors.
+    const art0 = def.art;
+    const edged = 'paint' in art0 && EDGE_FLOORS.has(art0.paint);
+    const edges: Edges = edged ? { n: !same(r - 1, c), s: !same(r + 1, c), w: !same(r, c - 1), e: !same(r, c + 1) } : { n: false, s: false, w: false, e: false };
     const mask = `${+edges.n}${+edges.s}${+edges.w}${+edges.e}`;
     const variant = hashString(`${r},${c}`) % 4;
     const eL = voidAt(r + 1, c);
@@ -409,7 +416,7 @@ export class IsoRenderer {
 
   private propKey(id: string, params: Record<string, unknown>, at: [number, number], inner = false): string {
     // Barrels and crates vary a little per spot; everything else shares one painting per parameter set.
-    const vary = id === 'barrel' || id === 'crate' ? `:${(at[0] * 31 + at[1]) % 3}` : '';
+    const vary = VARIED.has(id) ? `:${(at[0] * 31 + at[1] * 17) % 3}` : '';
     return `prop:${id}:${JSON.stringify(params)}${vary}${inner ? ':inner' : ''}`;
   }
 
@@ -659,6 +666,7 @@ export class IsoRenderer {
     this.world.scale.set(z);
     this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z));
     this.updateFade(ps);
+    this.cull(w, h, z);
     this.updateMarker();
     if (this.fire) {
       const f = Math.floor(this.time * 12) % FIRE_FRAMES;
@@ -666,6 +674,32 @@ export class IsoRenderer {
     }
     if (this.quality === 'full') this.updateEmbers(dt);
     this.renderLights();
+  }
+
+  /** Outdoors thousands of tiles and trees: only those on screen are drawn. Interiors are small and skip it. */
+  private cull(w: number, h: number, z: number): void {
+    const g = this.session.grid;
+    if (g.rows * g.cols < 2000) return;
+    const x0 = -this.world.x / z;
+    const y0 = -this.world.y / z;
+    const last = this.culledAt;
+    if (last && Math.abs(last.x - x0) < 24 && Math.abs(last.y - y0) < 24 && last.z === z && last.w === w && last.h === h) return;
+    this.culledAt = { x: x0, y: y0, z, w, h };
+    const m = 160;
+    const vx0 = x0 - m;
+    const vy0 = y0 - m;
+    const vx1 = x0 + w / z + m;
+    const vy1 = y0 + h / z + m;
+    for (const layer of [this.ground, this.sorted]) {
+      for (const c of layer.children) {
+        if (!(c instanceof Sprite)) continue;
+        const sw = Math.abs(c.width);
+        const sh = Math.abs(c.height);
+        const sx = c.x - c.anchor.x * sw;
+        const sy = c.y - c.anchor.y * sh;
+        c.renderable = sx < vx1 && sx + sw > vx0 && sy < vy1 && sy + sh > vy0;
+      }
+    }
   }
 
   /** How a room shows: in view, remembered (dim), or never seen (not drawn). */

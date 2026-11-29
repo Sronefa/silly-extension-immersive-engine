@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import packJson from '../../packs/fantasy/iso/pack.json';
 import tavernJson from '../../packs/fantasy/iso/places/tavern.json';
 import type { ChibiSpec, Pose } from './chibi/spec';
@@ -39,8 +39,17 @@ export interface GameBridge {
   /** Where things were left in a place (a storey) last time (per world). */
   loadLayout(placeId: string): Promise<Partial<PlaceLayout> | null>;
   saveLayout(placeId: string, layout: PlaceLayout): void;
-  /** The building the player is in, from the map agent (null outdoors, where the hand-made tavern stands in). */
-  place(): Promise<GameBuilding | null>;
+  /**
+   * Where the player is: the building from the map agent, or the land outdoors around them. Null when the
+   * world map does not know the place yet (the hand-made tavern stands in).
+   */
+  place(): Promise<GameBuilding | GameOutdoor | null>;
+  /** Go in through a house door outdoors: the tracker moves the player into the building. */
+  enter(buildingId: string): Promise<GameBuilding | null>;
+  /** Step out of a building's street door onto the street (null when it has no street on the map). */
+  leave(buildingId: string): Promise<GameOutdoor | null>;
+  /** Outdoors: the player walked on to a new spot (global [row, col] in tiles); the land around it. */
+  walked(at: [number, number]): Promise<GameOutdoor | null>;
   /** The player has seen the building: the map agent locks it so it never changes. */
   seen(buildingId: string): void;
   /** The player walked into a room that is a tracker place. */
@@ -53,8 +62,18 @@ export interface GameBridge {
   watch(onChange: () => void): () => void;
 }
 
+/** The land outdoors around the player: one place for a window of chunks, and where it lies on the map. */
+export interface GameOutdoor {
+  kind: 'outdoor';
+  place: unknown;
+  /** Global [row, col] of the window's first tile. */
+  origin: [number, number];
+  start: [number, number];
+}
+
 /** A building as the map agent built it: one place per storey, and where to start. */
 export interface GameBuilding {
+  kind?: 'building';
   buildingId: string;
   name: string;
   storeys: unknown[];
@@ -68,6 +87,8 @@ interface Scene {
   def: PlaceDef;
   arrive: [number, number] | null;
   buildingId: string | null;
+  /** Outdoors: where the window lies on the map (global [row, col] of its first tile). */
+  origin: [number, number] | null;
   /** Bumped on every change of storey, so the view is built again even for the same storey. */
   n: number;
 }
@@ -240,28 +261,36 @@ function togglePause(h: GameHandle | null) {
   if (h) h.session.paused = paused.value;
 }
 
-/** Loads the building (or the hand-made tavern outdoors), then shows one storey at a time. */
+/** Loads the building or the land outdoors (or the hand-made tavern), then shows one storey or window at a time. */
 function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
   const [scene, setScene] = useState<Scene | null>(null);
+  const pack = useMemo(() => parsePack(packJson), []);
+  const bridge = opts.bridge;
+  const building = (b: GameBuilding, n: number): Scene => {
+    const storeys = b.storeys.map((d) => parsePlace(d, pack));
+    const def = storeys[b.start.storey] ?? storeys[0]!;
+    bridge?.seen(b.buildingId);
+    return { pack, storeys, def, arrive: b.start.at, buildingId: b.buildingId, origin: null, n };
+  };
+  const outdoor = (o: GameOutdoor, n: number): Scene => {
+    const def = parsePlace(o.place, pack);
+    return { pack, storeys: [def], def, arrive: o.start, buildingId: null, origin: o.origin, n };
+  };
   useEffect(() => {
     let gone = false;
-    const pack = parsePack(packJson);
     const tavern = (): Scene => {
       const def = parsePlace(tavernJson, pack);
-      return { pack, storeys: [def], def, arrive: null, buildingId: null, n: 0 };
+      return { pack, storeys: [def], def, arrive: null, buildingId: null, origin: null, n: 0 };
     };
     void (async () => {
       let next: Scene;
       try {
-        const b = opts.bridge ? await opts.bridge.place() : null;
-        if (b && b.storeys.length) {
-          const storeys = b.storeys.map((d) => parsePlace(d, pack));
-          const def = storeys[b.start.storey] ?? storeys[0]!;
-          next = { pack, storeys, def, arrive: b.start.at, buildingId: b.buildingId, n: 0 };
-          opts.bridge!.seen(b.buildingId);
-        } else next = tavern();
+        const b = bridge ? await bridge.place() : null;
+        if (b && b.kind === 'outdoor') next = outdoor(b, 0);
+        else if (b && b.storeys.length) next = building(b, 0);
+        else next = tavern();
       } catch (err) {
-        console.warn('[Immersive Engine] the building could not be built; showing the tavern', err);
+        console.warn('[Immersive Engine] the place could not be built; showing the tavern', err);
         next = tavern();
       }
       if (!gone) setScene(next);
@@ -277,16 +306,68 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
       </div>
     );
   }
+  /** Swap the scene for one that loads later (a building, the street, the next stretch of land). */
+  const swap = (load: () => Promise<Scene | null>, fail: string) => {
+    status.value = 'loading';
+    void load()
+      .then((next) => {
+        if (next) setScene(next);
+        else {
+          status.value = 'ready';
+          showToast(fail);
+        }
+      })
+      .catch((err) => {
+        console.warn('[Immersive Engine] could not change place', err);
+        status.value = 'ready';
+        showToast(fail);
+      });
+  };
   const exit = (to: string | null, arrive: [number, number] | null, label: string) => {
-    const def = to ? scene.storeys.find((d) => d.id === to) : undefined;
-    if (!def) return showToast(to === null ? 'The street outside comes with the outdoor maps.' : `The way ${label} leads nowhere yet.`);
+    if (to?.startsWith('building:') && bridge) {
+      const id = to.slice('building:'.length);
+      return swap(async () => {
+        const b = await bridge.enter(id);
+        return b && b.storeys.length ? building({ ...b, start: { storey: 0, at: null } }, scene.n + 1) : null;
+      }, 'The door will not open.');
+    }
+    if (to === null) {
+      if (!bridge || !scene.buildingId) return showToast('The street outside is not on the map yet.');
+      const id = scene.buildingId;
+      return swap(async () => {
+        const o = await bridge.leave(id);
+        return o ? outdoor(o, scene.n + 1) : null;
+      }, 'The street outside is not on the map yet.');
+    }
+    const def = scene.storeys.find((d) => d.id === to);
+    if (!def) return showToast(`The way ${label} leads nowhere yet.`);
     status.value = 'loading';
     setScene({ ...scene, def, arrive, n: scene.n + 1 });
   };
-  return <PlaceView key={`${scene.def.id}:${scene.n}`} opts={opts} close={close} scene={scene} onExit={exit} />;
+  const moved = (x: number, y: number) => {
+    if (!bridge || !scene.origin) return;
+    const at: [number, number] = [scene.origin[0] + y, scene.origin[1] + x];
+    swap(async () => {
+      const o = await bridge.walked(at);
+      return o ? outdoor(o, scene.n + 1) : null;
+    }, 'The land ahead is not on the map yet.');
+  };
+  return <PlaceView key={`${scene.def.id}:${scene.n}`} opts={opts} close={close} scene={scene} onExit={exit} onEdge={moved} />;
 }
 
-function PlaceView({ opts, close, scene, onExit }: { opts: GameOptions; close: () => void; scene: Scene; onExit: (to: string | null, arrive: [number, number] | null, label: string) => void }) {
+function PlaceView({
+  opts,
+  close,
+  scene,
+  onExit,
+  onEdge,
+}: {
+  opts: GameOptions;
+  close: () => void;
+  scene: Scene;
+  onExit: (to: string | null, arrive: [number, number] | null, label: string) => void;
+  onEdge: (x: number, y: number) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<GameHandle | null>(null);
   const stick = useRef({ dx: 0, dy: 0 });
@@ -298,6 +379,9 @@ function PlaceView({ opts, close, scene, onExit }: { opts: GameOptions; close: (
     const place = scene.def;
     const session = new PlaceSession(place, pack, { name: opts.playerName, spec: opts.player ?? undefined });
     if (scene.arrive) session.placePlayer(scene.arrive[0], scene.arrive[1]);
+    // Outdoors the land on screen moves on before the player reaches its edge.
+    const outside = scene.origin !== null;
+    if (outside) session.edgeMargin = 12;
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
     const bridge = opts.bridge;
     let layoutSpots: Record<string, [number, number]> = {};
@@ -312,20 +396,21 @@ function PlaceView({ opts, close, scene, onExit }: { opts: GameOptions; close: (
     const saveLayout = () => {
       if (!bridge) return;
       if (saveTimer) clearTimeout(saveTimer);
+      if (outside) return;
       saveTimer = setTimeout(() => bridge.saveLayout(place.id, session.layout()), 400);
     };
     session.onEvent = (e: GameEvent) => {
       if (e.type === 'exit') {
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = null;
-        bridge?.saveLayout(place.id, session.layout());
+        if (!outside) bridge?.saveLayout(place.id, session.layout());
         return onExit(e.to, e.arrive, e.label);
       }
+      if (e.type === 'edge') return onEdge(e.x, e.y);
       onGameEvent(e, session, bridge, saveLayout);
     };
     const unwatchWorld = bridge?.watch(syncWorld);
-    void bridge
-      ?.loadLayout(place.id)
+    void (outside ? Promise.resolve(null) : (bridge?.loadLayout(place.id) ?? Promise.resolve(null)))
       .then((l) => {
         if (disposed || !l) return;
         session.applyLayout(l);

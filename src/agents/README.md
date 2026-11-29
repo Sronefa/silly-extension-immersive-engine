@@ -13,3 +13,13 @@ a sketch at once (never a loading screen), asks the model (job `map-plan`) in th
 and lets the model's plan replace the sketch only while the player has not seen it; once seen, a building is
 locked. It reads the lorebook's place record (Identity, Layout, Atmosphere, People, Secrets) and writes back
 Built and the secrets it placed. Buildings are stored per world in host bulk storage (`iee:map:<world>:<building>`).
+
+Outdoors (G5, `outdoor.ts`, `OutdoorService`): the land in 24 m chunks, 1 tile = 1 m, map km times 1000 (north up
+the map). Ground follows the nearest sites' terrain with soft, noisy borders and blended height (grass and copses,
+fields in hedged parcels, woods that thin within about 500 m of a village, hills and mountains with rock and
+pines, swamp mud and pools, sand, snow, jungle). Roads, tracks and paths wind between their sites (cobbled near
+towns); a river crosses a road where the map puts its crossing, as a bridge, a ford, a ferry landing or deep
+water when the bridge is gone. Settlements get streets, a square with a well, houses with doors facing the
+camera, and signposts where roads leave; the story's buildings in a settlement get a house each (nearest the
+square first), the rest are locked. Chunks are saved once built (`iee:chunk:<world>:<cx>:<cy>`), so land the
+player has seen never changes.

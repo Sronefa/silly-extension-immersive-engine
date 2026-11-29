@@ -2,13 +2,23 @@ import { effect } from '@preact/signals';
 import type { EngineApp } from '../app';
 import type * as Game from '../game';
 import { dropAction, pickUpAction } from '../systems/inventory/actions';
+import { OutdoorService } from '../agents/map/outdoor';
 import { mathRandom } from '../core/rng';
+import { siteOf } from '../systems/travel/geo';
 import { isSuccess } from '../systems/mechanics/grades';
 import { rating, resolveCheck } from '../systems/mechanics/resolve';
 
 type GameModule = typeof Game;
 let loading: Promise<GameModule> | null = null;
 let close: (() => void) | null = null;
+
+function tavernAsked(): boolean {
+  try {
+    return globalThis.localStorage?.getItem('iee:game:tavern') === '1';
+  } catch {
+    return false;
+  }
+}
 
 /** A rating (about -2 for weak and untrained .. +3 for strong and expert) as a factor around 1. */
 const factor = (v: number) => Math.max(0.5, Math.min(1.6, 1 + (v + 0.5) * 0.15));
@@ -61,7 +71,44 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     },
     async place() {
       const w = world();
-      return w ? app.map.place(w) : null;
+      if (!w) return null;
+      // The hand-made tavern on request (tests and demos of the G1-G3 features): localStorage iee:game:tavern = 1.
+      if (tavernAsked()) return null;
+      if (OutdoorService.outdoors(w)) return app.outdoor.window(w);
+      return app.map.place(w);
+    },
+    async enter(buildingId) {
+      const w = world();
+      if (!w || !w.places[buildingId]) return null;
+      // Where the door is on the map is where the player now is.
+      const door = app.outdoor.doorOf(w, buildingId);
+      const patches: unknown[] = [{ type: 'player.move', payload: { placeId: buildingId } }];
+      if (door) patches.push({ type: 'geo.pos', payload: { x: door[1] / 1000, y: -door[0] / 1000 } });
+      const why = app.act(patches as never);
+      if (why) console.warn('[Immersive Engine] going in not tracked:', why);
+      const now = world();
+      return now ? app.map.place(now) : null;
+    },
+    async leave(buildingId) {
+      const w = world();
+      if (!w) return null;
+      const door = app.outdoor.doorOf(w, buildingId);
+      const site = siteOf(w, buildingId);
+      if (!door || !site) return null;
+      const why = app.act([
+        { type: 'player.move', payload: { placeId: site.placeId } },
+        { type: 'geo.pos', payload: { x: door[1] / 1000, y: -door[0] / 1000 } },
+      ] as never);
+      if (why) console.warn('[Immersive Engine] stepping out not tracked:', why);
+      const now = world();
+      return now ? app.outdoor.window(now, door) : null;
+    },
+    async walked(at) {
+      const w = world();
+      if (!w) return null;
+      const why = app.act([{ type: 'geo.pos', payload: { x: at[1] / 1000, y: -at[0] / 1000 } }] as never);
+      if (why) console.warn('[Immersive Engine] walking not tracked:', why);
+      return app.outdoor.window(world() ?? w, at);
     },
     seen(buildingId) {
       const w = world();

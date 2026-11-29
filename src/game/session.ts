@@ -118,6 +118,8 @@ export type GameEvent =
   | { type: 'exit'; to: string | null; arrive: [number, number] | null; label: string }
   /** Walked into another room (index into the place's rooms). */
   | { type: 'room'; index: number }
+  /** Outdoors: the player walked near the edge of the land on screen, so the map should move on. */
+  | { type: 'edge'; x: number; y: number }
   /** Searching: the hidden things near enough to be found, each with how hard it is. */
   | { type: 'search'; secrets: { id: string; kind: string; difficulty: string }[] };
 
@@ -189,6 +191,8 @@ const VERB_WORDS: [RegExp, string][] = [
   [/^hide (under|behind)$/, 'hide'],
   [/^climb( over| on| onto)?$/, 'climb'],
   [/^(open|close)$/, 'door'],
+  [/^(go in|go inside|enter)$/, 'enter'],
+  [/^(go out|go outside|leave)$/, 'leave'],
 ];
 
 /** How much a body of this size can shove, in kg (an average adult moves about 80 kg of furniture). */
@@ -229,6 +233,9 @@ export class PlaceSession {
   /** The tile the player was on, to notice stepping onto an exit. */
   private tileKey = -1;
   private lockedSaid = 0;
+  /** Outdoors: how near the edge of the land (m) the player may walk before an 'edge' event; 0 = never. */
+  edgeMargin = 0;
+  private edgeSaid = false;
 
   constructor(
     readonly place: PlaceDef,
@@ -254,6 +261,7 @@ export class PlaceSession {
     p.z = surfaceAt(this.grid, x, y);
     p.ground = p.z;
     p.path = null;
+    this.edgeSaid = false;
     this.tileKey = this.tileIndex(p);
     // Only what is seen from where the player arrives counts as seen (not the storey's default spawn).
     this.seen.clear();
@@ -362,6 +370,11 @@ export class PlaceSession {
     if (k === this.tileKey) return;
     this.tileKey = k;
     this.refreshSight();
+    const m = this.edgeMargin;
+    if (m > 0 && !this.edgeSaid && !p.air && (p.x < m || p.y < m || p.x > this.grid.cols - m || p.y > this.grid.rows - m)) {
+      this.edgeSaid = true;
+      this.onEvent({ type: 'edge', x: p.x, y: p.y });
+    }
     if (p.air || p.tween || k < 0) return;
     const r = Math.floor(k / this.grid.cols);
     const c = k % this.grid.cols;
@@ -550,7 +563,10 @@ export class PlaceSession {
 
   /** The name a target goes by. */
   nameOf(t: Target): string {
-    if (t.kind === 'prop') return this.grid.props[t.index]?.def.name ?? 'thing';
+    if (t.kind === 'prop') {
+      const pr = this.grid.props[t.index];
+      return typeof pr?.params.label === 'string' ? pr.params.label : (pr?.def.name ?? 'thing');
+    }
     if (t.kind === 'actor') return this.actors.find((a) => a.id === t.id)?.name ?? 'someone';
     if (t.kind === 'item') return this.items.find((i) => i.id === t.id)?.name ?? 'thing';
     if (t.kind === 'self') return this.player.name;
@@ -786,6 +802,15 @@ export class PlaceSession {
         this.refreshSight();
         this.onEvent({ type: 'layout' });
         return;
+      case 'enter': {
+        // A house door outdoors: the story's buildings open onto their own floor plans.
+        if (pr.locked || typeof pr.params.building !== 'string') return this.onEvent({ type: 'say', text: `The ${pr.def.name} is shut fast. Nobody answers.` });
+        this.stop();
+        return this.onEvent({ type: 'exit', to: `building:${pr.params.building}`, arrive: null, label: 'inside' });
+      }
+      case 'leave':
+        this.stop();
+        return this.onEvent({ type: 'exit', to: null, arrive: null, label: 'outside' });
       case 'sit':
       case 'lie': {
         const seat = pr.def.seatM ?? (pr.def.climb ? pr.def.heightM : null);

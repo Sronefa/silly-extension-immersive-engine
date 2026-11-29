@@ -45,7 +45,15 @@ in them, `rooms` (unseen rooms are not drawn, rooms seen before stay dim, people
 are hidden), `exits` (stairs up, a stair hole or a trapdoor down: one storey is shown at a time) and `secrets`
 (hidden doors, trapdoors, stashes, peepholes, found by **Search** on the self ring, a Perception check). Walking
 into a closed door opens it; a locked one says so. Walls between rooms are painted lower than back walls and fade
-when they hide the player. Outdoors (no building), the hand-made tavern stands in until the outdoor maps (G5).
+when they hide the player.
+
+Outdoors (G5): when the player is in a settlement or open country that is on the world map, the game shows the
+land around them (`src/agents/map/outdoor.ts`): a window of 3 x 3 chunks of 24 m, built from the map's sites,
+roads, rivers and crossings, and moved on (`edge` event) when the player comes within 12 m of its edge, which
+also moves the player's map position. A house door's **Go in** enters the story's building (the tracker moves the
+player inside); the street door's **Go outside** steps back out in front of it. Big places only draw the sprites
+on screen. The hand-made tavern stays as a fallback where the map knows nothing yet, or on request (localStorage
+`iee:game:tavern` = `1`, used by the G1-G3 browser test). Roofs are flat blocks for now.
 
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
