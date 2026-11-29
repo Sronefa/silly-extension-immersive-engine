@@ -28,7 +28,7 @@ export function favorWord(favor: number, cutOff: boolean): string {
   if (favor >= 85) return 'held close, a favourite';
   if (favor >= 65) return 'in good favour';
   if (favor >= 40) return 'noticed';
-  if (favor >= 20) return 'barely remembered';
+  if (favor >= 20) return 'a face among many';
   if (favor > 0) return 'nearly forgotten';
   return 'without favour';
 }

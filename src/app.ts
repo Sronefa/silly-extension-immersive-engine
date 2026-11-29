@@ -840,7 +840,7 @@ export class EngineApp {
     const world = this.timeline?.world;
     if (!world) return 'No world loaded';
     if (world.faith.god) return 'You can never change your god.';
-    return this.act([{ type: 'faith.set', payload: { god: godId, godName, favor: 15 } }, { type: 'player.action', payload: { text: `swore themself to ${godName}, for life` } }]);
+    return this.act([{ type: 'faith.set', payload: { god: godId, godName, favor: 25 } }, { type: 'player.action', payload: { text: `swore themself to ${godName}, for life` } }]);
   }
 
   pray(minutes: number, ritual: boolean): { error: string | null; grade: string | null } {

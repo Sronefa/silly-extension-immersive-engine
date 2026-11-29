@@ -34,7 +34,7 @@ function Spells({ app, world, run }: TabProps) {
     <>
       <div class="iee-card" data-testid="iee-magic-mana">
         <h3>Mana: {manaWord(m.mana, m.maxMana)}</h3>
-        <p class="iee-muted">{affinities.length ? affinities.map(([e, v]) => `${MAGIC.essences[e]?.name ?? e} ${AFFINITY_WORDS[v]}`).join(' · ') : 'No feel for any essence yet.'}</p>
+        <p class="iee-muted">{affinities.length ? `Feel for ${affinities.map(([e, v]) => `${MAGIC.essences[e]?.name ?? e}: ${AFFINITY_WORDS[v]}`).join(' · ')}` : 'No feel for any essence yet.'}</p>
         {zones.map((z) => (
           <p key={z.id} class="iee-hud__warning">
             {ZONE_WORDS[z.kind]}
@@ -57,7 +57,7 @@ function Spells({ app, world, run }: TabProps) {
                     <span class="iee-muted"> · {componentWords(s)}</span>
                   </p>
                   <p class="iee-muted">
-                    {manaShareWord(c.mana, m.maxMana)}
+                    Costs {manaShareWord(c.mana, m.maxMana)} of your mana
                     {c.sanity > 0 ? ' · costs sanity' : ''}
                     {c.favor > 0 ? ' · asks Favor' : ''}
                   </p>

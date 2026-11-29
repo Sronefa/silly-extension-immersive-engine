@@ -151,7 +151,20 @@ const LIFE = [
 ];
 const lifeTurn = (n) => LIFE[n] ?? { reply: 'The common room hums.', delta: { activity: 'talk', minutes: 2, present: [miraB] } };
 
+// Phase 10: fantasy depth. Wenna teaches a small light in her tower; the player casts it; a crypt shakes the mind.
+const towerF = { name: 'Wenna’s tower', kind: 'building', within: 'Harrowford', nameKnown: true, knownAs: '', description: 'A crooked stone tower full of books and a cold hearth.' };
+const wennaF = { name: 'Wenna', knownAs: '', nameKnown: true, description: 'an old hedge-witch', secret: '' };
+const FANTASY = [
+  { reply: 'Wenna’s tower smells of dust and candle smoke.', delta: { activity: 'talk', minutes: 5, location: towerF, present: [wennaF], tension: 'calm' } },
+  { reply: 'Wenna shows you the shape of a small light between her fingers.', delta: { activity: 'talk', minutes: 60, present: [wennaF], spellLearned: { name: 'Glow', essence: 'light', effect: 'light', form: 'touch', from: 'Wenna' } } },
+  { reply: 'A soft light blooms on the tip of your staff.', delta: { activity: 'talk', minutes: 2, present: [wennaF] }, decision: { kind: 'spell', what: 'cast Glow on my staff', spell: { name: 'Glow', target: 'my staff' } } },
+  { reply: 'In the crypt below, a dead man sits up.', delta: { activity: 'talk', minutes: 5, present: [wennaF], horror: { what: 'saw a dead man sit up in the crypt', severity: 3 } } },
+];
+const fantasyTurn = (n) => FANTASY[n] ?? { reply: 'Candles gutter.', delta: { activity: 'talk', minutes: 2, present: [wennaF] } };
+
 function delta(key) {
+  const fk = /^f(\d+)$/.exec(key);
+  if (fk) return fantasyTurn(Number(fk[1])).delta;
   const lk = /^l(\d+)$/.exec(key);
   if (lk) return lifeTurn(Number(lk[1])).delta;
   const yk = /^y(\d+)$/.exec(key);
@@ -293,6 +306,8 @@ function reply(body) {
   if (all.includes('[Immersive Engine · decider]')) {
     log.decider++;
     const mn = /market (\d+)/.exec(all.split('writes:').at(-1) ?? '')?.[1];
+    const fn = /fantasy (\d+)/.exec(all.split('writes:').at(-1) ?? '')?.[1];
+    if (fn !== undefined) return JSON.stringify(fantasyTurn(Number(fn)).decision ?? { kind: 'none' });
     return JSON.stringify(mn !== undefined ? (MARKET[Number(mn)]?.decision ?? { kind: 'none' }) : { kind: 'none' });
   }
   if (all.includes('[Immersive Engine · state extraction]')) {
@@ -321,6 +336,12 @@ function reply(body) {
   if (sn !== undefined) {
     log.main.push({ turn: null, society: Number(sn), state: messages.map((m) => text(m.content)).find((t) => t.includes('[Immersive Engine: the current state')) ?? null });
     return `${societyTurn(Number(sn)).reply} ⟦d:s${sn}⟧`;
+  }
+  const fn = /fantasy (\d+)/.exec(text(lastUser?.content))?.[1];
+  if (fn !== undefined) {
+    const all3 = messages.map((m) => text(m.content));
+    log.main.push({ turn: null, fantasy: Number(fn), state: all3.find((t) => t.includes('[Immersive Engine: the current state')) ?? null, outcome: all3.find((t) => t.includes('ENGINE')) ?? null });
+    return `${fantasyTurn(Number(fn)).reply} ⟦d:f${fn}⟧`;
   }
   const ln = /life (\d+)/.exec(text(lastUser?.content))?.[1];
   if (ln !== undefined) {

@@ -72,6 +72,7 @@ function Experiment({ app, world, run }: TabProps) {
     <div class="iee-card" data-testid="iee-crafts-try">
       <h3>Try things together</h3>
       <p class="iee-muted">Pick two to four things you carry. It takes time and may spoil them.</p>
+      {items.length === 0 && <p class="iee-muted">You carry nothing to try.</p>}
       <div class="iee-talk__chips">
         {items.map((i) => (
           <button type="button" key={i.id} class={`iee-chip${picked.includes(i.id) ? ' is-on' : ''}`} onClick={() => toggle(i.id)} data-testid="iee-crafts-try-item">
