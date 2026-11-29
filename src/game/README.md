@@ -4,6 +4,8 @@ Isometric game module (track G). Loaded on demand from the drawer's **Play** til
 painted art never slow SillyTavern's startup (`dist/chunks/`).
 
 G1: renderer, movement and one hand-made place. G2: layered chibis driven by the look builder and the tracker.
+G3: interactions and body physics (verb ring, push, hide, climb, sit, doors, floor items, jumps and falls).
+G4: interiors built by the map agent (`src/agents/map/`): rooms, walls and doors between them, storeys, secrets.
 
 | File | What it does |
 | --- | --- |
@@ -11,8 +13,10 @@ G1: renderer, movement and one hand-made place. G2: layered chibis driven by the
 | `pack.ts` | Open pack and place format (zod): tiles and props with material data and art |
 | `grid.ts` | A place compiled for play: floor, heights, stairs as ramps, blocking props |
 | `nav.ts` | Free movement with sliding collision and step height, A* plus path straightening |
-| `session.ts` | Live place state: player, people (stand, routine, follow), pause. Pure logic, tested in Node |
-| `paint/` | Painters for the painted look (floors, walls, props), drawn once at 2x |
+| `physics.ts` | Body physics scaled by size: step up and hop down, climb onto props, crawl under them, jump, fall harm |
+| `session.ts` | Live place state: player, people (stand, routine, follow), pause, verbs and their effects, floor items, saved layout. Pure logic, tested in Node |
+| `paint/` | Painters for the painted look (floors, walls, props, open doors), drawn once at 2x |
+| `paint/items.ts` | Small paintings of items lying on the floor, shaped by the chibi item shapes or the item kind |
 | `chibi/spec.ts` | What a chibi looks like as data (body, rig, clothes by layer, held items, restraints, condition, emotion), from the creator's words |
 | `chibi/fromWorld.ts` | The player's chibi from tracked state: locked look, body, worn and held items, wounds, wet, mud, mood |
 | `chibi/paint.ts` | Layered painter: 16 frames (front/back; still, 4 walk, sit, kneel, lie) for 7 body rigs |
@@ -27,6 +31,29 @@ Places and packs live in `packs/fantasy/iso/`. People in a place are written in 
 color words and item templates to painted shapes, so mods can add both. Size runs from 10 cm to 5 m: the
 camera comes closer for a small body and the pace slows with leg length. Art is either a built-in painter with parameters or an
 image file (`src`, `anchor`, `scale`), so mods can add tiles without code.
+
+Interactions (G3): tap a prop, person or item for a ring of verbs that fit it, or long press for a free-text
+description that goes to the story. Prop data drives the verbs: `verbs` from the pack, plus `seatM` (sit),
+`clearM` (crawl or walk under it), `climb` and `block`; words the engine has no action for (`knock`, `tap`)
+go to the story as the player's action. A push needs strength for the prop's weight, and tracked strength and
+athletics scale pushing and jumping. Falls hurt by height for the body's size (a 10 cm person shrugs off 4 m) and
+add a wound to the tracker. Pushed furniture, open doors and where dropped items lie are saved per world in
+host bulk storage (`game-layout:<world>:<place>`), so things stay where they fell.
+
+Interiors (G4): a place can have walls between rooms (`walls.inner`, on a tile's north or west edge) with doors
+in them, `rooms` (unseen rooms are not drawn, rooms seen before stay dim, people and items in rooms out of view
+are hidden), `exits` (stairs up, a stair hole or a trapdoor down: one storey is shown at a time) and `secrets`
+(hidden doors, trapdoors, stashes, peepholes, found by **Search** on the self ring, a Perception check). Walking
+into a closed door opens it; a locked one says so. Walls between rooms are painted lower than back walls and fade
+when they hide the player.
+
+Outdoors (G5): when the player is in a settlement or open country that is on the world map, the game shows the
+land around them (`src/agents/map/outdoor.ts`): a window of 3 x 3 chunks of 24 m, built from the map's sites,
+roads, rivers and crossings, and moved on (`edge` event) when the player comes within 12 m of its edge, which
+also moves the player's map position. A house door's **Go in** enters the story's building (the tracker moves the
+player inside); the street door's **Go outside** steps back out in front of it. Big places only draw the sprites
+on screen. The hand-made tavern stays as a fallback where the map knows nothing yet, or on request (localStorage
+`iee:game:tavern` = `1`, used by the G1-G3 browser test). Roofs are flat blocks for now.
 
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**

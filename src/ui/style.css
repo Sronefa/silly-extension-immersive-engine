@@ -511,6 +511,32 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); pointer-events: none;
 }
 .iee-game__scrim { position: absolute; inset: 0; }
+.iee-game__ringscrim { position: absolute; inset: 0; }
+.iee-game__ringname {
+  position: absolute; transform: translate(-50%, -50%); max-width: 110px; padding: 4px 10px; border-radius: 10px;
+  background: rgba(18, 13, 20, 0.85); border: 1px solid var(--g-line); font-size: 0.8em; text-align: center; pointer-events: none;
+}
+.iee-game__verb {
+  position: absolute; transform: translate(-50%, -50%); min-width: 64px; max-width: 104px; min-height: 40px; padding: 6px 10px;
+  border-radius: 20px; background: var(--g-glass); border: 1px solid var(--g-line); color: inherit; font-size: 0.82em; line-height: 1.15;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.iee-game__jump {
+  position: absolute; right: calc(env(safe-area-inset-right, 0px) + 26px); bottom: calc(env(safe-area-inset-bottom, 0px) + 46px);
+  width: 64px; height: 64px; border-radius: 50%; font-size: 1.6em; color: inherit;
+  background: radial-gradient(circle, rgba(255, 240, 210, 0.1), rgba(255, 240, 210, 0.2)); border: 1px solid var(--g-line); touch-action: manipulation;
+}
+.iee-game__describe {
+  position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%);
+  width: min(400px, calc(100vw - 32px)); padding: 10px; border-radius: 16px; background: rgba(18, 13, 20, 0.94); border: 1px solid var(--g-line);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.iee-game__describe textarea {
+  width: 100%; box-sizing: border-box; resize: none; font: inherit; color: inherit; padding: 8px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid var(--g-line);
+}
+.iee-game__row { display: flex; gap: 8px; justify-content: flex-end; }
+.iee-game__row .iee-game__tile { width: auto; height: 40px; padding: 0 18px; flex-direction: row; }
 .iee-game__drawer {
   position: absolute; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 56px);
   display: grid; grid-template-columns: repeat(2, 84px); gap: 8px;

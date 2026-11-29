@@ -220,8 +220,30 @@ function stoneSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   }
 }
 
-export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat };
-export const SIDES: Record<string, SidePainter> = { planksSide, stoneSide };
+/** The top of a staircase going down: a dark well with the first steps showing. */
+function stairHole(ctx: Ctx, p: Params): void {
+  const base = str(p, 'base', '#8f5f37');
+  const dark = str(p, 'dark', '#2a1a10');
+  const light = str(p, 'light', '#b07c4e');
+  ctx.fillStyle = dark;
+  ctx.fillRect(0, 0, 64, 64);
+  for (let k = 0; k < 4; k++) {
+    const v = 4 + k * 15;
+    const g = ctx.createLinearGradient(0, v, 0, v + 11);
+    g.addColorStop(0, mix(base, light, 0.3 - k * 0.08));
+    g.addColorStop(1, shade(base, -0.25 - k * 0.15));
+    ctx.fillStyle = g;
+    ctx.globalAlpha = 1 - k * 0.22;
+    ctx.fillRect(4, v, 56, 10);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = rgba(INK, 0.7);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 62, 62);
+}
+
+
+export const SIDES: Record<string, SidePainter> = { planksSide, stoneSide, earthSide, rockSide, plasterSide };
 
 function timberWall(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const plaster = str(p, 'plaster', '#d8c7a3');
@@ -338,6 +360,214 @@ function stoneWall(ctx: Ctx, p: Params, r: () => number, h: number): void {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, h);
 }
+
+/* ---------- outdoors (G5) ---------- */
+
+/** Speckles of a few shades over a base: grass, sand, snow and dirt all start like this. */
+function speckle(ctx: Ctx, r: () => number, base: string, light: string, dark: string, n: number, size = 1.6): void {
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 64, 64);
+  for (let k = 0; k < n; k++) {
+    ctx.fillStyle = rgba(r() < 0.5 ? light : dark, 0.25 + r() * 0.3);
+    ctx.fillRect(r() * 64, r() * 64, size * (0.6 + r()), size * (0.6 + r()));
+  }
+}
+
+function grass(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#5f8a3a');
+  const light = str(p, 'light', '#86b04e');
+  const dark = str(p, 'dark', '#3e6526');
+  speckle(ctx, r, base, light, dark, 160);
+  ctx.strokeStyle = rgba(light, 0.6);
+  ctx.lineWidth = 0.8;
+  for (let k = 0; k < 26; k++) {
+    const x = r() * 64;
+    const y = r() * 64;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (r() - 0.5) * 3, y - 2 - r() * 3);
+    ctx.stroke();
+  }
+  if (r() < 0.3) {
+    ctx.fillStyle = pick2(r, ['#f2e27a', '#ffffff', '#d98ad0']);
+    for (let k = 0; k < 3; k++) ctx.fillRect(r() * 60, r() * 60, 2, 2);
+  }
+}
+
+function pick2(r: () => number, xs: string[]): string {
+  return xs[Math.floor(r() * xs.length)]!;
+}
+
+function dirt(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#8a6a44');
+  speckle(ctx, r, base, shade(base, 0.18), shade(base, -0.25), 140, 1.4);
+  // Wheel ruts and pebbles.
+  ctx.strokeStyle = rgba(shade(base, -0.3), 0.45);
+  ctx.lineWidth = 2;
+  for (const y of [20, 44]) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + (r() - 0.5) * 3);
+    ctx.lineTo(64, y + (r() - 0.5) * 3);
+    ctx.stroke();
+  }
+  for (let k = 0; k < 6; k++) {
+    ctx.fillStyle = rgba('#b8b0a0', 0.8);
+    ctx.beginPath();
+    ctx.ellipse(r() * 64, r() * 64, 1.4, 1, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function cobble(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#8b867c');
+  const dark = str(p, 'dark', '#4d4a45');
+  ctx.fillStyle = dark;
+  ctx.fillRect(0, 0, 64, 64);
+  for (let y = 0; y < 64; y += 10) {
+    for (let x = (y / 10) % 2 ? -5 : 0; x < 64; x += 10) {
+      ctx.fillStyle = jitter(base, r, 0.12);
+      ctx.beginPath();
+      ctx.roundRect(x + 1, y + 1, 8.4, 8.4, 3);
+      ctx.fill();
+    }
+  }
+}
+
+function sand(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#d8c08a');
+  speckle(ctx, r, base, shade(base, 0.15), shade(base, -0.15), 120, 1.2);
+  ctx.strokeStyle = rgba(shade(base, -0.2), 0.3);
+  ctx.lineWidth = 0.8;
+  for (let k = 0; k < 4; k++) {
+    const y = 8 + k * 15 + r() * 4;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(20, y - 3, 40, y + 3, 64, y);
+    ctx.stroke();
+  }
+}
+
+function snow(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#e8eef4');
+  speckle(ctx, r, base, '#ffffff', '#b8c4d4', 90, 2);
+}
+
+function mud(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#5a4630');
+  speckle(ctx, r, base, shade(base, 0.2), shade(base, -0.3), 120, 2);
+  ctx.fillStyle = rgba('#7a8a9a', 0.3);
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath();
+    ctx.ellipse(r() * 64, r() * 64, 6 + r() * 5, 3 + r() * 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function field(ctx: Ctx, p: Params, r: () => number): void {
+  const soil = str(p, 'soil', '#6e5034');
+  const crop = str(p, 'crop', '#b8a040');
+  ctx.fillStyle = soil;
+  ctx.fillRect(0, 0, 64, 64);
+  for (let x = 4; x < 64; x += 8) {
+    ctx.strokeStyle = jitter(crop, r, 0.1);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 64);
+    ctx.stroke();
+    ctx.fillStyle = rgba(shade(crop, 0.25), 0.7);
+    for (let y = 2; y < 64; y += 5) ctx.fillRect(x - 1 + (r() - 0.5) * 2, y, 2, 2);
+  }
+}
+
+function water(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#2f5f86');
+  const light = str(p, 'light', '#7fb0d0');
+  const g = ctx.createLinearGradient(0, 0, 64, 64);
+  g.addColorStop(0, shade(base, 0.08));
+  g.addColorStop(1, shade(base, -0.1));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.strokeStyle = rgba(light, 0.55);
+  ctx.lineWidth = 1;
+  for (let k = 0; k < 5; k++) {
+    const x = r() * 54;
+    const y = r() * 60;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + 5, y - 2, x + 10, y);
+    ctx.stroke();
+  }
+  if (p.shallow) {
+    ctx.fillStyle = rgba('#b8a070', 0.35);
+    for (let k = 0; k < 8; k++) ctx.fillRect(r() * 64, r() * 64, 3, 2);
+  }
+}
+
+function roof(ctx: Ctx, p: Params, r: () => number): void {
+  const base = str(p, 'base', '#a8884a');
+  const dark = str(p, 'dark', '#6e5428');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.strokeStyle = rgba(dark, 0.6);
+  ctx.lineWidth = 0.8;
+  for (let k = 0; k < 60; k++) {
+    const x = r() * 64;
+    const y = r() * 64;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 1, y + 6);
+    ctx.stroke();
+  }
+  for (const y of [16, 32, 48]) {
+    ctx.fillStyle = rgba(dark, 0.5);
+    ctx.fillRect(0, y, 64, 1.4);
+  }
+}
+
+function earthSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  const base = str(p, 'base', '#6e5034');
+  const top = str(p, 'top', '#5f8a3a');
+  speckle(ctx, r, base, shade(base, 0.15), shade(base, -0.25), Math.ceil(h * 2), 2);
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, 64, Math.min(4, h));
+}
+
+function rockSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  stoneWall(ctx, { base: str(p, 'base', '#7d7a74'), dark: str(p, 'dark', '#4f4b47'), light: '#a09a90' }, r, h);
+}
+
+/** A house wall seen from outside: plaster in timber framing, and a small window now and then. */
+function plasterSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  const plaster = str(p, 'plaster', '#dccba6');
+  const timber = str(p, 'timber', '#5b3a22');
+  ctx.fillStyle = plaster;
+  ctx.fillRect(0, 0, 64, h);
+  ctx.fillStyle = timber;
+  ctx.fillRect(0, 0, 64, 4);
+  ctx.fillRect(0, h - 6, 64, 6);
+  ctx.fillRect(0, 0, 3, h);
+  if (h > 60 && r() < 0.5) {
+    const wy = h * 0.35;
+    ctx.fillStyle = '#2a3346';
+    ctx.fillRect(22, wy, 20, 18);
+    ctx.fillStyle = timber;
+    ctx.fillRect(21, wy - 2, 22, 2);
+    ctx.fillRect(21, wy + 18, 22, 3);
+    ctx.fillRect(31, wy, 2, 18);
+  } else {
+    ctx.strokeStyle = timber;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(6, h - 6);
+    ctx.lineTo(60, 6);
+    ctx.stroke();
+  }
+}
+
+export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat, stairHole, grass, dirt, cobble, sand, snow, mud, field, water, roof };
+/** Floors that draw their own borders from the edge mask (others get one painting per variant). */
+export const EDGE_FLOORS = new Set(['rug', 'doormat']);
 
 export const WALLS: Record<string, WallPainter> = { wallTimber: timberWall, wallStone: stoneWall };
 

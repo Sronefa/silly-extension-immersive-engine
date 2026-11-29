@@ -185,7 +185,7 @@ function delta(key) {
   };
 }
 
-const log = { main: [], director: 0, decider: 0, extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [], read: [] };
+const log = { main: [], map: 0, director: 0, decider: 0, extraction: 0, fix: 0, tick: 0, lore: 0, creator: { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 }, images: [], read: [] };
 
 // Phase 4: the creator's calls (AI suggests, the cast, NPC visual profiles, the opening scene).
 const CAST_NAMES = ['Dorran Vex', 'Brenna Hale', 'Kesh', 'Ivo Marr', 'Tamsin Reed', 'Oro'];
@@ -273,6 +273,23 @@ function reply(body) {
       ],
     });
   }
+  if (all.includes('[Immersive Engine · map agent]')) {
+    // G4: the map agent plans a building. The taproom is the room the story already named.
+    log.map++;
+    return JSON.stringify({
+      kind: 'inn',
+      wealth: 'modest',
+      style: 'timber',
+      storeys: [
+        { name: 'Ground floor', rooms: [{ name: 'the taproom', purpose: 'common room', size: 'large', light: 'bright', users: 'drinkers', storage: 'ale' }, { name: 'the kitchen', purpose: 'kitchen', size: 'medium' }, { name: 'the pantry', purpose: 'storeroom', size: 'small', light: 'dark' }] },
+        { name: 'Upper floor', rooms: [{ name: 'the landing', purpose: 'corridor', size: 'small' }, { name: 'guest room', purpose: 'guest room', size: 'medium' }, { name: "the keeper's room", purpose: 'bedroom', size: 'medium' }] },
+      ],
+      cellar: [],
+      links: [{ a: 'the taproom', b: 'the kitchen' }],
+      entrance: 'the taproom',
+      secrets: [{ kind: 'stash', room: 'the taproom', note: 'The keeper hides the night takings.', holds: 'a purse of 30 silver', difficulty: 'easy' }],
+    });
+  }
   if (all.includes('[Immersive Engine · decider]')) {
     log.decider++;
     const mn = /market (\d+)/.exec(all.split('writes:').at(-1) ?? '')?.[1];
@@ -355,6 +372,7 @@ const server = createServer((req, res) => {
       log.extraction = 0;
       log.decider = 0;
       log.director = 0;
+      log.map = 0;
       log.fix = 0;
       log.tick = 0;
       log.lore = 0;
