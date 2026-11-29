@@ -15,6 +15,7 @@ import { finalSkills, knobChoices, potentialAttributes, startHeight, startOf, tr
 import { appearanceText, buildFor, massFor } from './look';
 import type { ConditionSeed, PersonSeed, PlaceSeed } from './packs';
 import { LOOKS, OPTIONS, roleOf } from './packs';
+import { magicInitPatches } from '../magic/engine';
 import type { Draft } from './schema';
 
 /**
@@ -99,6 +100,8 @@ export function buildCharacter(world: Readonly<World>, draft: Draft, cast: (Cast
   const trained = trainedAttributes(draft);
   const potential = potentialAttributes(draft);
   for (const a of ATTRIBUTES) patches.push({ type: 'body.attribute', payload: { attribute: a, trained: trained[a], potential: potential[a] } });
+  // Magic and faith (W6): the path, affinities, the pool, the first spells and the god.
+  patches.push(...magicInitPatches(world, draft, trained.willpower));
   for (const [skill, tier] of Object.entries(finalSkills(draft))) {
     const xp = SKILLS.tiers[tier]?.xp ?? 0;
     patches.push({ type: 'body.skill.set', payload: { skill, xp: xp + 1 } });

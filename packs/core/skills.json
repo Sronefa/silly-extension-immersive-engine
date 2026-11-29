@@ -49,6 +49,10 @@
     "shields": { "name": "Shields", "attr": "strength", "aliases": ["shield", "blocking"] },
     "tailoring": { "name": "Tailoring", "attr": "dexterity", "aliases": ["sewing", "mending"] },
     "smithing": { "name": "Smithing", "attr": "strength", "aliases": ["blacksmithing", "forge"] },
-    "carpentry": { "name": "Carpentry", "attr": "dexterity", "aliases": ["woodwork", "woodworking"] }
+    "carpentry": { "name": "Carpentry", "attr": "dexterity", "aliases": ["woodwork", "woodworking"] },
+    "spellcraft": { "name": "Spellcraft", "attr": "willpower", "aliases": ["casting", "spellcasting", "sorcery", "magic"] },
+    "arcana": { "name": "Arcana", "attr": "intellect", "aliases": ["magical theory", "spell research", "runes", "sensing magic"] },
+    "devotion": { "name": "Devotion", "attr": "willpower", "aliases": ["prayer", "meditation", "ritual", "worship"] },
+    "alchemy": { "name": "Alchemy", "attr": "intellect", "aliases": ["potions", "potion brewing", "distilling"] }
   }
 }

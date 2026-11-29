@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Patch, World } from '../../src/core';
-import { createWorld, migrateWorld, Timeline } from '../../src/core';
+import { createWorld, migrateWorld, Timeline, WORLD_SCHEMA_VERSION } from '../../src/core';
 import { buyPatches, changePatches, ECON, localCurrency, payPlan, purse, purseWorth, readCoin, sellPatches, sellQuote, stockOf, townPrice, waresOf } from '../../src/systems/economy';
 import { factionsTick, realmFaction } from '../../src/systems/factions';
 import { makeItem } from '../../src/systems/inventory';
@@ -354,7 +354,7 @@ describe('the v7 to v8 migration', () => {
     delete v7.news;
     const { world, migrated } = migrateWorld(v7);
     expect(migrated).toBe(true);
-    expect(world.schemaVersion).toBe(10);
+    expect(world.schemaVersion).toBe(WORLD_SCHEMA_VERSION);
     expect(world.economy.home).toBeNull();
     expect(world.law.status.kind).toBe('free');
   });

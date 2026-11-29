@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Patch, World } from '../../src/core';
-import { applyPatches, createWorld, migrateWorld, Timeline } from '../../src/core';
+import { applyPatches, createWorld, migrateWorld, Timeline, WORLD_SCHEMA_VERSION } from '../../src/core';
 import { engineCandidates, pressurePoints } from '../../src/systems/director';
 import { makeItem } from '../../src/systems/inventory';
 import type { Home, Job } from '../../src/systems/life';
@@ -361,7 +361,7 @@ describe('the v9 to v10 migration', () => {
     delete w.living;
     w.schemaVersion = 9;
     const { world } = migrateWorld(w);
-    expect(world.schemaVersion).toBe(10);
+    expect(world.schemaVersion).toBe(WORLD_SCHEMA_VERSION);
     expect(world.life).toMatchObject({ home: null, jobs: {}, routine: { slots: [], on: false } });
     expect(world.living.areas).toEqual({});
   });

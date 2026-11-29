@@ -13,6 +13,9 @@ import { defaultDirector } from '../systems/director/schema';
 import { defaultThreads } from '../systems/threads/schema';
 import { defaultLife } from '../systems/life/schema';
 import { defaultLiving } from '../systems/living/schema';
+import { defaultFaith, defaultMagic, defaultPsyche } from '../systems/magic/schema';
+import { defaultCrafting } from '../systems/crafting/schema';
+import { defaultStealth } from '../systems/stealth/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -83,6 +86,12 @@ export const migrations: Record<number, Migration> = {
   9: (w) => {
     const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
     return { ...w, schemaVersion: 10, life: defaultLife(clock.seconds), living: defaultLiving(clock.seconds) };
+  },
+  // 10 -> 11 (W6 fantasy depth): magic, faith and the mind, stealth and crafting arrive. A character made in the creator
+  // gets the magic it chose when the world is next opened (magic.init stays false until then).
+  10: (w) => {
+    const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
+    return { ...w, schemaVersion: 11, magic: defaultMagic(clock.seconds), faith: defaultFaith(clock.seconds), psyche: defaultPsyche(clock.seconds), stealth: defaultStealth(), crafting: defaultCrafting() };
   },
 };
 

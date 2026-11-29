@@ -1,0 +1,197 @@
+{
+  "_about": "Fantasy magic (W6): essences, spell components and their cost weights, starter spells, the pantheon with tenets, the sanity ladder and enchantment fading. Numbers drive the engine; the narrator only ever hears words.",
+  "essences": {
+    "fire": { "name": "fire", "words": "heat, flame, burning", "backfire": "burn" },
+    "water": { "name": "water", "words": "water, tide, mist", "backfire": "drench" },
+    "earth": { "name": "earth", "words": "stone, soil, weight", "backfire": "bruise" },
+    "air": { "name": "air", "words": "wind, breath, lightness", "backfire": "breathless" },
+    "frost": { "name": "frost", "words": "cold, ice, stillness", "backfire": "chill" },
+    "lightning": { "name": "lightning", "words": "sparks, thunder, speed", "backfire": "burn" },
+    "life": { "name": "life", "words": "growth, healing, blood", "backfire": "fever" },
+    "mind": { "name": "mind", "words": "thought, will, memory", "backfire": "migraine" },
+    "illusion": { "name": "illusion", "words": "light that lies, glamour, false sound", "backfire": "migraine" },
+    "light": { "name": "light", "words": "radiance, clarity, sight", "backfire": "blind" },
+    "raw": { "name": "raw mana", "words": "pure, shapeless mana", "backfire": "drain" },
+    "dark": { "name": "dark", "words": "rot, hunger, the space between", "backfire": "sanity" },
+    "divine": { "name": "divine", "words": "the god's own power", "backfire": "favor" }
+  },
+  "forms": {
+    "self": { "name": "on yourself", "cost": 0.8, "difficulty": 0 },
+    "touch": { "name": "by touch", "cost": 1, "difficulty": 0.1 },
+    "bolt": { "name": "a bolt", "cost": 1.2, "difficulty": 0.3 },
+    "cone": { "name": "a cone", "cost": 1.4, "difficulty": 0.35 },
+    "burst": { "name": "a burst", "cost": 1.6, "difficulty": 0.45 },
+    "zone": { "name": "a lasting zone", "cost": 2, "difficulty": 0.5 },
+    "item": { "name": "into an object", "cost": 1.8, "difficulty": 0.55 }
+  },
+  "effects": {
+    "harm": { "name": "harm", "cost": 1.2, "difficulty": 0.2, "offensive": true },
+    "heal": { "name": "heal", "cost": 1.4, "difficulty": 0.35 },
+    "shield": { "name": "shield", "cost": 1, "difficulty": 0.2 },
+    "move": { "name": "move", "cost": 1, "difficulty": 0.15 },
+    "reveal": { "name": "reveal", "cost": 0.6, "difficulty": 0.1 },
+    "cloak": { "name": "hide", "cost": 1.1, "difficulty": 0.3 },
+    "bind": { "name": "bind", "cost": 1.3, "difficulty": 0.4, "offensive": true },
+    "charm": { "name": "sway", "cost": 1.3, "difficulty": 0.45 },
+    "illusion": { "name": "deceive the senses", "cost": 1, "difficulty": 0.3 },
+    "light": { "name": "give light", "cost": 0.4, "difficulty": 0 },
+    "warm": { "name": "warm", "cost": 0.5, "difficulty": 0 },
+    "dazzle": { "name": "dazzle", "cost": 0.9, "difficulty": 0.2, "offensive": true },
+    "shape": { "name": "shape", "cost": 1.5, "difficulty": 0.5 },
+    "nullify": { "name": "nullify magic", "cost": 1.5, "difficulty": 0.5 },
+    "curse": { "name": "curse", "cost": 2.2, "difficulty": 0.7, "offensive": true },
+    "cleanse": { "name": "cleanse", "cost": 1.2, "difficulty": 0.3 }
+  },
+  "extras": {
+    "quick": { "name": "quick", "cost": 1.3, "difficulty": 0.25, "time": 0.5 },
+    "silent": { "name": "without words", "cost": 1.15, "difficulty": 0.3, "time": 1 },
+    "still": { "name": "without gestures", "cost": 1.15, "difficulty": 0.3, "time": 1 },
+    "lasting": { "name": "lasting", "cost": 1.5, "difficulty": 0.2, "time": 1.3 },
+    "precise": { "name": "precise", "cost": 1.2, "difficulty": 0.2, "time": 1.2 },
+    "subtle": { "name": "quiet to those who sense magic", "cost": 1.25, "difficulty": 0.35, "time": 1.2 }
+  },
+  "incoherent": [
+    ["heal", "harm"],
+    ["self", "bolt"],
+    ["self", "cone"],
+    ["reveal", "zone"],
+    ["cleanse", "curse"]
+  ],
+  "spells": {
+    "sense-magic": { "name": "Sense Magic", "essence": "raw", "form": "self", "effect": "reveal", "power": 1, "rangeM": 20, "areaM": 0, "durationS": 60, "extras": [], "about": "Feel for magic nearby. Cheap; how much it tells grows with skill." },
+    "mana-bolt": { "name": "Mana Bolt", "essence": "raw", "form": "bolt", "effect": "harm", "power": 3, "rangeM": 20, "areaM": 0, "durationS": 0, "extras": [], "about": "A blunt shove of raw mana. Wasteful." },
+    "disrupt": { "name": "Disrupt Mana", "essence": "raw", "form": "zone", "effect": "nullify", "power": 3, "rangeM": 0, "areaM": 6, "durationS": 600, "extras": [], "about": "Pour disruptive mana into a space so no one can cast inside it while you hold it." },
+    "dispel": { "name": "Unweave", "essence": "raw", "form": "touch", "effect": "nullify", "power": 3, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Cancel one spell you know how to cast. Costs more than the spell itself." },
+    "spark": { "name": "Spark", "essence": "fire", "form": "touch", "effect": "warm", "power": 1, "rangeM": 1, "areaM": 0, "durationS": 5, "extras": [], "about": "Light a fire or a pipe." },
+    "firebolt": { "name": "Firebolt", "essence": "fire", "form": "bolt", "effect": "harm", "power": 4, "rangeM": 25, "areaM": 0, "durationS": 0, "extras": [], "about": "A streak of flame." },
+    "purify": { "name": "Purify Water", "essence": "water", "form": "touch", "effect": "cleanse", "power": 1, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Make a skin of water safe to drink." },
+    "mist": { "name": "Mist", "essence": "water", "form": "burst", "effect": "cloak", "power": 2, "rangeM": 10, "areaM": 6, "durationS": 300, "extras": [], "about": "A bank of fog." },
+    "stoneskin": { "name": "Stoneskin", "essence": "earth", "form": "self", "effect": "shield", "power": 3, "rangeM": 0, "areaM": 0, "durationS": 600, "extras": [], "about": "Skin hard as weathered stone for a while." },
+    "tremor": { "name": "Tremor", "essence": "earth", "form": "burst", "effect": "move", "power": 3, "rangeM": 10, "areaM": 4, "durationS": 0, "extras": [], "about": "Make the ground buck." },
+    "gust": { "name": "Gust", "essence": "air", "form": "cone", "effect": "move", "power": 2, "rangeM": 8, "areaM": 0, "durationS": 0, "extras": [], "about": "A shove of wind." },
+    "featherfall": { "name": "Featherfall", "essence": "air", "form": "self", "effect": "move", "power": 2, "rangeM": 0, "areaM": 0, "durationS": 30, "extras": ["quick"], "about": "Fall slowly." },
+    "chill-touch": { "name": "Chill Touch", "essence": "frost", "form": "touch", "effect": "harm", "power": 2, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Numbing cold through a touch." },
+    "frost-ward": { "name": "Frost Ward", "essence": "frost", "form": "self", "effect": "shield", "power": 2, "rangeM": 0, "areaM": 0, "durationS": 1800, "extras": [], "about": "Turn away heat and flame." },
+    "shock": { "name": "Shock", "essence": "lightning", "form": "touch", "effect": "harm", "power": 3, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": ["quick"], "about": "A crack of lightning from the hand." },
+    "mend": { "name": "Mend Flesh", "essence": "life", "form": "touch", "effect": "heal", "power": 3, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Close a wound faster than nature would." },
+    "grow": { "name": "Quicken Growth", "essence": "life", "form": "touch", "effect": "shape", "power": 2, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Hurry a plant along." },
+    "calm": { "name": "Calm", "essence": "mind", "form": "touch", "effect": "charm", "power": 2, "rangeM": 1, "areaM": 0, "durationS": 600, "extras": [], "about": "Settle a frightened mind, or a beast." },
+    "read-thoughts": { "name": "Surface Thoughts", "essence": "mind", "form": "touch", "effect": "reveal", "power": 4, "rangeM": 1, "areaM": 0, "durationS": 30, "extras": [], "about": "Hear what someone is thinking right now." },
+    "minor-illusion": { "name": "Minor Illusion", "essence": "illusion", "form": "burst", "effect": "illusion", "power": 2, "rangeM": 15, "areaM": 2, "durationS": 120, "extras": [], "about": "A false sound or a small false sight." },
+    "veil": { "name": "Veil", "essence": "illusion", "form": "self", "effect": "cloak", "power": 3, "rangeM": 0, "areaM": 0, "durationS": 300, "extras": ["silent"], "about": "Light slides around you." },
+    "glow": { "name": "Glow", "essence": "light", "form": "self", "effect": "light", "power": 1, "rangeM": 0, "areaM": 0, "durationS": 3600, "extras": ["lasting"], "about": "A soft light that follows you." },
+    "flash": { "name": "Flash", "essence": "light", "form": "burst", "effect": "dazzle", "power": 3, "rangeM": 10, "areaM": 4, "durationS": 0, "extras": ["quick"], "about": "A blinding burst." },
+    "drain-life": { "name": "Drain Life", "essence": "dark", "school": "necromancy", "form": "touch", "effect": "harm", "power": 5, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Pull the life out of someone into yourself." },
+    "raise-dead": { "name": "Raise the Dead", "essence": "dark", "school": "necromancy", "form": "touch", "effect": "shape", "power": 6, "rangeM": 1, "areaM": 0, "durationS": 3600, "extras": [], "about": "Make a corpse stand and obey for an hour." },
+    "dread": { "name": "Whispering Dread", "essence": "dark", "school": "eldritch", "form": "burst", "effect": "charm", "power": 4, "rangeM": 10, "areaM": 5, "durationS": 120, "extras": [], "about": "Let something from between the stars whisper to everyone near." },
+    "blessing": { "name": "Blessing", "essence": "divine", "form": "touch", "effect": "shield", "power": 2, "rangeM": 1, "areaM": 0, "durationS": 3600, "extras": [], "about": "Your god's hand on someone for an hour." },
+    "laying-hands": { "name": "Laying on of Hands", "essence": "divine", "form": "touch", "effect": "heal", "power": 4, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Heal through prayer." },
+    "cleansing": { "name": "Holy Cleansing", "essence": "divine", "form": "touch", "effect": "cleanse", "power": 4, "rangeM": 1, "areaM": 0, "durationS": 0, "extras": [], "about": "Wash madness and taint from a mind." },
+    "smite": { "name": "Smite", "essence": "divine", "form": "bolt", "effect": "harm", "power": 4, "rangeM": 20, "areaM": 0, "durationS": 0, "extras": [], "about": "Your god's anger, aimed." }
+  },
+  "starters": {
+    "none": [],
+    "arcane": ["sense-magic"],
+    "raw": ["sense-magic", "mana-bolt", "disrupt"],
+    "dark": ["sense-magic", "drain-life", "dread"],
+    "divine": ["blessing", "laying-hands"]
+  },
+  "essenceStarters": {
+    "fire": ["spark", "firebolt"],
+    "water": ["purify", "mist"],
+    "earth": ["stoneskin", "tremor"],
+    "air": ["gust", "featherfall"],
+    "frost": ["chill-touch", "frost-ward"],
+    "lightning": ["shock"],
+    "life": ["mend", "grow"],
+    "mind": ["calm", "read-thoughts"],
+    "illusion": ["minor-illusion", "veil"],
+    "light": ["glow", "flash"]
+  },
+  "darkExempt": ["demon", "vampire", "goblin"],
+  "sanity": [
+    { "from": 80, "stage": "sound", "words": "clear-headed" },
+    { "from": 60, "stage": "whispers", "words": "hearing faint whispers at the edge of hearing" },
+    { "from": 40, "stage": "nightmares", "words": "haunted by nightmares, jumpy" },
+    { "from": 25, "stage": "hallucinations", "words": "seeing and hearing things that are not there" },
+    { "from": 10, "stage": "compulsions", "words": "driven by urges that are not their own" },
+    { "from": 0, "stage": "madness", "words": "slipping into lasting madness" }
+  ],
+  "madness": ["a fear of mirrors", "talks to someone who is not there", "counts everything twice", "cannot bear to be touched", "hears the stars", "believes they are already dead"],
+  "compulsions": ["touch every doorframe before passing through", "whisper the name of the thing that speaks to them", "carve a sign into the nearest wood", "stare into the dark until it stares back", "give away something they own", "walk toward the nearest grave"],
+  "enchant": { "fadePerDay": 0.08, "holdsCharge": 0.3 },
+  "gods": {
+    "aurel": {
+      "name": "Aurel",
+      "title": "the Dawnfather",
+      "domains": ["the sun", "law", "oaths"],
+      "temperament": "stern",
+      "keep": ["keep every oath you swear", "greet the dawn with a prayer", "speak truly before a judge"],
+      "forbid": ["breaking an oath", "dark magic", "lying under oath"],
+      "voice": "measured, like a judge reading a verdict"
+    },
+    "maren": {
+      "name": "Maren",
+      "title": "of the Tides",
+      "domains": ["the sea", "travel", "luck"],
+      "temperament": "capricious",
+      "keep": ["pour a drop into the water before a journey", "share your luck at dice", "never curse the weather"],
+      "forbid": ["refusing a drowning stranger", "killing a seabird", "boasting of luck"],
+      "voice": "laughing, like surf on shingle"
+    },
+    "hollen": {
+      "name": "Hollen",
+      "title": "the Hearthmother",
+      "domains": ["home", "harvest", "healing"],
+      "temperament": "kind",
+      "keep": ["share bread with a guest", "tend the sick", "keep a fire for the cold"],
+      "forbid": ["turning a guest out into the night", "poisoning food", "letting a child go hungry"],
+      "voice": "warm, tired and fond"
+    },
+    "vask": {
+      "name": "Vask",
+      "title": "the Iron Wolf",
+      "domains": ["war", "strength", "the hunt"],
+      "temperament": "harsh",
+      "keep": ["never flee a fair fight", "honour a fallen foe", "train every day"],
+      "forbid": ["cowardice", "killing one who yields", "striking from behind in a duel"],
+      "voice": "a growl like a sergeant on a cold morning"
+    },
+    "seruna": {
+      "name": "Seruna",
+      "title": "the Veiled",
+      "domains": ["night", "secrets", "dreams", "death"],
+      "temperament": "manipulative",
+      "keep": ["keep the secrets given to you", "honour the dead", "pray after dusk"],
+      "forbid": ["robbing graves", "telling her mysteries to the unsworn", "waking the dead"],
+      "voice": "soft, close to the ear, always a little amused"
+    },
+    "ochre-king": {
+      "name": "The Ochre King",
+      "title": "Lord of Coin",
+      "domains": ["gold", "trade", "contracts"],
+      "temperament": "manipulative",
+      "keep": ["tithe a tenth of what you gain", "honour every contract to the letter", "never give for nothing"],
+      "forbid": ["breaking a contract", "charity without a price", "debasing coin"],
+      "voice": "pleasant, like a merchant who already knows your price"
+    },
+    "thornmother": {
+      "name": "The Thornmother",
+      "title": "of the Deep Wood",
+      "domains": ["the wild", "beasts", "rot and growth"],
+      "temperament": "cruel",
+      "keep": ["take only what you need from the wild", "return the dead to the earth", "leave the first fruit"],
+      "forbid": ["burning a forest", "caging a wild beast", "wasting a kill"],
+      "voice": "creaking wood and buzzing flies"
+    },
+    "kaelith": {
+      "name": "Kaelith",
+      "title": "the Chained Flame",
+      "domains": ["fire", "passion", "conquest"],
+      "temperament": "cruel",
+      "keep": ["burn an offering every day", "obey the flame-priests", "show no mercy to the god's enemies"],
+      "forbid": ["putting out a sacred fire", "mercy to the god's enemies", "doubting the flame"],
+      "voice": "a roar inside the skull, owning and hungry"
+    }
+  }
+}

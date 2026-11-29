@@ -11,6 +11,8 @@ import { MarketStrip } from './market/MarketStrip';
 import { SocietySheet } from './sheets/SocietySheet';
 import { ThreadsSheet } from './sheets/ThreadsSheet';
 import { LifeSheet } from './sheets/LifeSheet';
+import { MagicSheet } from './sheets/MagicSheet';
+import { CraftsSheet } from './sheets/CraftsSheet';
 import { TravelStrip } from './travel/TravelStrip';
 import { startLightScreen } from './travel/screen';
 import { Hud } from './Hud';
@@ -58,6 +60,10 @@ function Sheets({ app }: { app: EngineApp }) {
       return <ThreadsSheet app={app} />;
     case 'life':
       return <LifeSheet app={app} />;
+    case 'magic':
+      return <MagicSheet app={app} />;
+    case 'crafts':
+      return <CraftsSheet app={app} />;
     default:
       return null;
   }

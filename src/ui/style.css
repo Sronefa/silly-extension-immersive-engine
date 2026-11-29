@@ -902,3 +902,15 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 .iee-life__slot { display: grid; grid-template-columns: 1fr 1fr 1.4fr auto; gap: 6px; align-items: end; }
 .iee-life__slot .iee-chip { margin-bottom: 4px; }
 .iee-life__job, .iee-life__goal { border-top: 1px solid var(--iee-line, rgba(127,127,127,.25)); padding-top: 6px; margin-top: 6px; }
+
+/* Magic and Crafts sheets (W6) */
+.iee-magic__spell {
+  padding: 8px 0;
+  border-top: 1px solid var(--iee-line, rgba(127, 127, 127, 0.25));
+}
+.iee-magic__spell:first-of-type {
+  border-top: 0;
+}
+.iee-magic__spell p {
+  margin: 2px 0;
+}

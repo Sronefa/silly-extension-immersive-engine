@@ -117,6 +117,7 @@
     { "id": "secret", "name": "A secret", "about": "Something you hide. The narrator knows; the world does not.", "kind": "text", "cost": 0 },
     { "id": "dream", "name": "Recurring dream", "about": "The same dream, again and again.", "kind": "text", "cost": 0 },
     { "id": "senses", "name": "Unusual sense", "about": "A sense others lack.", "kind": "pick", "options": ["senses lies", "sees spirits", "smells fear", "feels magic nearby", "perfect pitch", "perfect sense of direction", "hears heartbeats"], "cost": 3 },
+    { "id": "prophecy", "name": "Gift of prophecy", "about": "Some of your dreams show things that are really coming.", "kind": "pick", "options": ["true dreams", "visions in still water", "omens in birds and smoke"], "cost": 3 },
     { "id": "signature", "name": "Mana signature", "about": "How your magic looks, smells or feels to those who can sense it.", "kind": "text", "cost": 0 },
     { "id": "metabolism", "name": "Metabolism", "about": "How fast your body burns food.", "kind": "pick", "options": ["slow", "fast"], "cost": 0 },
     { "id": "heirloom", "name": "Heirloom", "about": "Something old that was passed to you.", "kind": "pick", "options": ["a silver ring", "a locket", "an old blade", "a battered book", "a strange map", "a carved charm"], "cost": 1 },

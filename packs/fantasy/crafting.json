@@ -1,0 +1,47 @@
+{
+  "_about": "Crafting recipes (W6). Inputs name an item template or a tag with a count; stations are found in the place's words or among carried items; known: true recipes everyone with the trade knows. Quality runs -2 shoddy .. 2 masterwork; flaws and virtues mark the result.",
+  "stations": {
+    "forge": { "name": "a forge and anvil", "place": "forge|smithy|smithing|anvil|blacksmith", "items": [] },
+    "fire": { "name": "a fire or a hearth", "place": "hearth|kitchen|fire|inn|tavern|camp|cottage|home|house", "items": ["torch", "tinderbox", "lantern"] },
+    "bench": { "name": "a table or a bench", "place": "room|inn|tavern|house|home|cottage|shop|workshop|kitchen|study|library|temple", "items": [] }
+  },
+  "recipes": {
+    "knife": { "name": "a knife", "game": "smithing", "skill": "smithing", "station": "forge", "tools": ["hammer"], "inputs": [{ "of": "iron-bar", "qty": 1 }, { "of": "charcoal", "qty": 1 }], "output": "knife", "minutes": 120, "difficulty": "normal", "known": true },
+    "dagger": { "name": "a dagger", "game": "smithing", "skill": "smithing", "station": "forge", "tools": ["hammer"], "inputs": [{ "of": "iron-bar", "qty": 2 }, { "of": "charcoal", "qty": 1 }], "output": "dagger", "minutes": 240, "difficulty": "hard", "known": false },
+    "horseshoe": { "name": "horseshoes", "game": "smithing", "skill": "smithing", "station": "forge", "tools": ["hammer"], "inputs": [{ "of": "iron-bar", "qty": 1 }, { "of": "charcoal", "qty": 1 }], "output": "horseshoe", "qty": 4, "minutes": 90, "difficulty": "easy", "known": true },
+    "stew": { "name": "a stew", "game": "cooking", "skill": "cooking", "station": "fire", "tools": ["cookware"], "inputs": [{ "of": "#meat|#fish|#vegetable", "qty": 1 }, { "of": "#vegetable|#grain", "qty": 1 }], "output": "stew", "qty": 3, "minutes": 60, "difficulty": "easy", "known": true },
+    "roast": { "name": "roast meat or fish", "game": "cooking", "skill": "cooking", "station": "fire", "tools": [], "inputs": [{ "of": "#meat|#fish", "qty": 1 }], "output": "roast", "minutes": 40, "difficulty": "easy", "known": true },
+    "bread": { "name": "bread", "game": "cooking", "skill": "cooking", "station": "fire", "tools": [], "inputs": [{ "of": "flour", "qty": 1 }], "output": "bread", "minutes": 90, "difficulty": "normal", "known": true },
+    "travel-cakes": { "name": "honey travel cakes", "game": "cooking", "skill": "cooking", "station": "fire", "tools": [], "inputs": [{ "of": "flour", "qty": 1 }, { "of": "honey", "qty": 1 }], "output": "travel-cakes", "minutes": 60, "difficulty": "normal", "known": false },
+    "healing-draught": { "name": "a healing draught", "game": "alchemy", "skill": "alchemy", "station": "fire", "tools": ["alchemy-tool"], "inputs": [{ "of": "redleaf", "qty": 2 }, { "of": "vial", "qty": 1 }], "output": "healing-draught", "minutes": 90, "difficulty": "normal", "known": false },
+    "sleeping-draught": { "name": "a sleeping draught", "game": "alchemy", "skill": "alchemy", "station": "fire", "tools": ["alchemy-tool"], "inputs": [{ "of": "moonmoss", "qty": 2 }, { "of": "vial", "qty": 1 }], "output": "sleeping-draught", "minutes": 60, "difficulty": "normal", "known": false },
+    "purging-tonic": { "name": "a purging tonic", "game": "alchemy", "skill": "alchemy", "station": "fire", "tools": ["alchemy-tool"], "inputs": [{ "of": "bitterroot", "qty": 1 }, { "of": "vial", "qty": 1 }], "output": "purging-tonic", "minutes": 45, "difficulty": "easy", "known": false },
+    "warming-draught": { "name": "a warming draught", "game": "alchemy", "skill": "alchemy", "station": "fire", "tools": ["alchemy-tool"], "inputs": [{ "of": "emberroot", "qty": 1 }, { "of": "honey", "qty": 1 }, { "of": "vial", "qty": 1 }], "output": "warming-draught", "minutes": 60, "difficulty": "normal", "known": false },
+    "healing-salve": { "name": "a healing salve", "game": "alchemy", "skill": "herbalism", "station": "bench", "tools": [], "inputs": [{ "of": "redleaf", "qty": 1 }, { "of": "honey", "qty": 1 }], "output": "healing-salve", "minutes": 40, "difficulty": "easy", "known": true },
+    "bandages": { "name": "bandages", "game": "tailoring", "skill": "tailoring", "station": "bench", "tools": [], "inputs": [{ "of": "linen-cloth", "qty": 1 }], "output": "bandages", "minutes": 20, "difficulty": "trivial", "known": true },
+    "arrows": { "name": "arrows", "game": "fletching", "skill": "carpentry", "station": "bench", "tools": ["blade"], "inputs": [{ "of": "wood-shafts", "qty": 1 }, { "of": "feathers", "qty": 1 }], "output": "arrows", "qty": 6, "minutes": 60, "difficulty": "normal", "known": true }
+  },
+  "virtues": {
+    "smithing": ["perfectly balanced", "a keen, even edge", "a fine temper", "a maker's mark worth showing"],
+    "cooking": ["rich and well seasoned", "smells wonderful", "hearty"],
+    "alchemy": ["unusually potent", "clear as spring water", "keeps a long time"],
+    "tailoring": ["neat, tight stitching"],
+    "fletching": ["true-flying"]
+  },
+  "flaws": {
+    "smithing": ["a hairline crack", "an uneven edge", "a soft, poorly tempered spot", "a crooked tang"],
+    "cooking": ["a little burnt", "bland", "too salty"],
+    "alchemy": ["cloudy and weak", "bitter enough to gag on", "spoils quickly"],
+    "tailoring": ["loose stitching"],
+    "fletching": ["wobbles in flight"]
+  },
+  "forage": {
+    "forest": ["berries", "redleaf", "moonmoss", "ghostcap", "bitterroot"],
+    "farmland": ["berries", "redleaf", "bitterroot"],
+    "hills": ["redleaf", "emberroot", "bitterroot"],
+    "mountains": ["emberroot", "bitterroot"],
+    "marsh": ["moonmoss", "ghostcap"],
+    "default": ["berries", "redleaf"]
+  },
+  "lookalikes": { "moonmoss": "ghostcap", "redleaf": "ghostcap" }
+}

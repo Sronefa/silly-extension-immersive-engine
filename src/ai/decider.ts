@@ -13,7 +13,7 @@ const SYSTEM = [
   'Most messages need nothing (kind "none"): talk, looking around, moving, ordinary actions that cannot fail.',
   'Use "check" for an attempt that can fail and matters (climbing, sneaking, forcing, spotting, healing, riding).',
   'Use "minigame" when a listed mini game fits. Use "social" when the player tries to get something out of a person by talking: a price, a favour, a lie believed, a threat obeyed.',
-  'Use "fight" for an attack. Never decide the outcome yourself; you only tag it.',
+  'Use "fight" for an attack. Use "spell" when the player casts magic (a known spell, raw mana, unweaving a spell, reading a scroll). Never decide the outcome yourself; you only tag it.',
   'Answer with one JSON object and nothing else.',
 ].join(' ');
 
@@ -48,12 +48,14 @@ export function deciderJob(input: DeciderInput): JobSpec<Decision> {
   lines.push(`Skills: ${Object.keys(SKILLS.skills).join(', ')}.`);
   lines.push(`Mini games: ${miniGames().map((g) => `${g.id} (${g.triggers.slice(0, 4).join(', ')})`).join('; ') || 'none'}.`);
   lines.push(`Social games: ${SOCIAL_GAMES.join(', ')}. Approaches: ${APPROACHES.join(', ')}.`);
+  const spells = Object.values(world.magic.grimoire).map((s) => s.name);
+  if (spells.length > 0 || world.magic.path === 'raw') lines.push(`Spells the player knows: ${spells.join(', ') || 'none'}${world.magic.path === 'raw' ? ' (they can also shape raw mana freely)' : ''}.`);
   lines.push('');
   if (input.before.trim()) lines.push('The story just before:', input.before.trim().slice(-1200), '');
   lines.push(`${who} writes:`, input.message.trim().slice(0, 1500), '');
   if (input.approach) lines.push(`The player marked this line's approach as "${input.approach}".`);
   lines.push(
-    'Fields: kind; what (the attempt, a few words); for check: skill (an id above), attribute, difficulty, modifiers (real circumstances, -2..2), hands, sight; for minigame: game and difficulty; for social: social { npc, game, goal, approach, fit, wording, offer, asked, item, currency, playerSells, objection, lie, insult, leave }.',
+    'Fields: kind; what (the attempt, a few words); for check: skill (an id above), attribute, difficulty, modifiers (real circumstances, -2..2), hands, sight; for minigame: game and difficulty; for social: social { npc, game, goal, approach, fit, wording, offer, asked, item, currency, playerSells, objection, lie, insult, leave }; for spell: spell { name, target, counter, essence, effect, form, power, scroll }.',
     'fit and wording judge the line itself: does this approach suit this person now, and is it well put?',
     profiled.length > 0 ? `Known people: ${profiled.join(', ')}. For anyone else spoken to in a social move, also give "profile": how they can be reached (wants, fears, values, soft, walls, greed, courage, compassion, wariness 0..1, patience 2..12).` : 'For a social move, also give "profile": how the person spoken to can be reached (wants, fears, values, soft, walls, greed, courage, compassion, wariness 0..1, patience 2..12).',
   );
