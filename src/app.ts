@@ -8,6 +8,8 @@ import { deciderJob } from './ai/decider';
 import { directorJob } from './ai/director';
 import type { LoreMessage } from './agents/lorebook/agent';
 import { LoreService } from './agents/lorebook/agent';
+import { MapService } from './agents/map/agent';
+import { OutdoorService } from './agents/map/outdoor';
 import type { Patch, PatchLogEntry, PatchSource } from './core/patch';
 import { applyPatches, PatchError } from './core/patch';
 import type { LoadOutcome } from './core/persistence';
@@ -87,6 +89,10 @@ export class EngineApp {
   readonly notes = signal<string[]>([]);
   /** The lorebook agent of the open chat. */
   readonly lore: LoreService;
+  /** The map agent: plans and builds buildings for the game view. */
+  readonly map: MapService;
+  /** The land outdoors: chunks built from the world map for the game view. */
+  readonly outdoor: OutdoorService;
   /** Bumped whenever the lorebook container changes, so sheets re-render. */
   readonly loreVersion = signal(0);
   /** Bumped when a message's view should be redrawn (its delta or the roster changed). */
@@ -132,6 +138,8 @@ export class EngineApp {
       this.loreVersion.value++;
       this.updatePrompt();
     });
+    this.map = new MapService(host.bulk, (spec) => this.gateway.run(spec), this.lore);
+    this.outdoor = new OutdoorService(host.bulk);
     this.media = new MediaStore(host.bulk);
     this.studio = new ImageStudio(this);
   }
@@ -227,6 +235,18 @@ export class EngineApp {
     if (this.loreAgain) {
       this.loreAgain = false;
       await this.loreTurn(chatId);
+    }
+  }
+
+  /** The map agent's background turn: make sure the player's building is planned before anyone opens the map. */
+  private async mapTurn(chatId: string): Promise<void> {
+    const s = this.settings.value;
+    const world = this.timeline?.world;
+    if (!s.map.enabled || !world || this.host.getChatId() !== chatId) return;
+    try {
+      await this.map.ensure(world);
+    } catch (error) {
+      console.warn(LOG, 'Map agent failed', error);
     }
   }
 
@@ -637,7 +657,7 @@ export class EngineApp {
     this.viewVersion.value++;
     this.updatePrompt();
     this.scheduleSave();
-    void this.loreTurn(chatId);
+    void this.loreTurn(chatId).then(() => this.mapTurn(chatId));
   }
 
   /**

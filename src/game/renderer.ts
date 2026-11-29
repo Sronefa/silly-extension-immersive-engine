@@ -1,17 +1,21 @@
-import { Application, Container, Graphics, RenderTexture, Sprite, UPDATE_PRIORITY } from 'pixi.js';
+import { Application, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import type { Frame } from './atlas';
 import { Atlas } from './atlas';
-import { inside, levelOf, surfaceAt, tileOf } from './grid';
+import type { PlacedProp } from './grid';
+import { inside, isInner, levelOf, roomAt, surfaceAt, tileOf } from './grid';
+import { supportAt } from './physics';
+import { floorShape, paintFloorItem } from './paint/items';
+import { CHIBI, colorFromWords, garmentLook } from './chibi/spec';
 import type { Vec2 } from './iso';
 import { LEVEL_M, LEVEL_PX, PX_PER_M, TILE_H, TILE_W, toScreen, toWorld } from './iso';
 import type { LightDef, Pack, PlaceDef } from './pack';
 import { FRAME, frameIndex, paintShadow } from './chibi/paint';
 import { ChibiSheet } from './chibi/sheet';
-import { PROPS, WALL_PROPS, paintFire, paintLightBlob, paintMarker } from './paint/props';
+import { PROPS, WALL_PROPS, doorway, paintFire, paintLightBlob, paintMarker } from './paint/props';
 import type { Edges } from './paint/tiles';
-import { FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
+import { EDGE_FLOORS, FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
 import { S, hashString } from './paint/util';
-import type { Actor, MoveInput, PlaceSession } from './session';
+import type { Actor, MoveInput, PlaceSession, Target } from './session';
 import { sizeZoom } from './session';
 
 export type Quality = 'full' | 'light';
@@ -29,8 +33,18 @@ export interface FrameStats {
 
 const FIRE_FRAMES = 6;
 const WALL_KEY = -1_000_000;
+/** Walls between rooms are painted lower than the back walls, so they hide less of the room behind. */
+const INNER_WALL_M = 2.6;
+/** Tint of a room seen before but not in view now (remembered, dim). */
+const DIM = 0x4a5064;
+/** Standing props that look different open (others keep one painting). */
+const OPEN_ART = new Set(['trapdoor', 'chest']);
+/** Props painted in three variants by spot, so a wood or a row of barrels does not repeat. */
+const VARIED = new Set(['barrel', 'crate', 'tree-oak', 'tree-pine', 'tree-palm', 'bush', 'reeds', 'rock']);
 
 interface Light {
+  /** The room it is in (-1 for none): a light in a room out of view is not drawn. */
+  room: number;
   def: LightDef;
   at: Vec2;
   sprite: Sprite;
@@ -50,6 +64,27 @@ interface ActorView {
   painted: Actor['spec'];
 }
 
+
+interface PropView {
+  prop: PlacedProp;
+  sprite: Sprite;
+  /** Painted flat on a back wall. */
+  flat: boolean;
+  light: Light | null;
+  keys: { closed: string; open: string };
+  open: boolean;
+  slide: { from: Vec2; to: Vec2; t: number } | null;
+  /** A door between rooms: its wall piece (a plain wall while the door is a secret, a doorway once found). */
+  wall: { sprite: Sprite; plain: string; doorway: string } | null;
+  /** The rooms it shows in (its own, and for something on a wall between rooms the one on the other side too). */
+  rooms: number[];
+}
+
+/** Anything drawn that belongs to rooms, for the dark of rooms out of view. */
+interface Fogged {
+  sprite: Sprite;
+  rooms: number[];
+}
 
 interface Fader {
   sprite: Sprite;
@@ -99,14 +134,23 @@ export class IsoRenderer {
   private lightSprite: Sprite | null = null;
   private readonly atlas = new Atlas();
   private readonly actors: ActorView[] = [];
+  private readonly props: PropView[] = [];
+  private itemViews: { id: string; sprite: Sprite }[] = [];
+  private readonly itemTextures = new Map<string, Frame>();
+  private itemsVersion = -1;
+  private propsVersion = -1;
   private readonly lights: Light[] = [];
   private readonly faders: Fader[] = [];
+  private readonly fogged: Fogged[] = [];
+  private roomsVersion = -1;
   private fire: { sprite: Sprite; frames: Frame[] } | null = null;
   private embers: { s: Sprite; life: number; vx: number; vy: number }[] = [];
   private emberOrigin: Vec2 | null = null;
   private marker: Sprite | null = null;
   private bounds = { x: 0, y: 0, w: 1, h: 1 };
   private cam = { x: 0, y: 0 };
+  /** Big places (the land outdoors): the view last culled, so sprites off screen are not drawn. */
+  private culledAt: { x: number; y: number; z: number; w: number; h: number } | null = null;
   /** Zoom from the player's body size, multiplied with the player's own zoom. */
   private sizeK = 1;
 
@@ -212,7 +256,10 @@ export class IsoRenderer {
     if (stair) return `stairs:${id}:${level}:${stair}`;
     const same = (rr: number, cc: number) => inside(g, rr, cc) && g.floor[rr * g.cols + cc] === id;
     const voidAt = (rr: number, cc: number) => !inside(g, rr, cc) || g.floor[rr * g.cols + cc] === null;
-    const edges: Edges = { n: !same(r - 1, c), s: !same(r + 1, c), w: !same(r, c - 1), e: !same(r, c + 1) };
+    // Only rugs and mats paint their borders; other floors run on, which keeps the atlas small outdoors.
+    const art0 = def.art;
+    const edged = 'paint' in art0 && EDGE_FLOORS.has(art0.paint);
+    const edges: Edges = edged ? { n: !same(r - 1, c), s: !same(r + 1, c), w: !same(r, c - 1), e: !same(r, c + 1) } : { n: false, s: false, w: false, e: false };
     const mask = `${+edges.n}${+edges.s}${+edges.w}${+edges.e}`;
     const variant = hashString(`${r},${c}`) % 4;
     const eL = voidAt(r + 1, c);
@@ -257,18 +304,32 @@ export class IsoRenderer {
     const walls = this.place.walls;
     walls.top.forEach((id, c) => this.addWall(id, 'top', c));
     walls.left.forEach((id, r) => this.addWall(id, 'left', r));
-    for (const p of this.place.props) {
-      const def = this.pack.props[p.id]!;
+    for (const w of walls.inner) {
+      this.addWall(w.id, w.side, w.side === 'top' ? w.at[1] : w.at[0], true);
+      this.addWall(w.id, w.side, 0, true, true);
+    }
+    for (const pr of g.props) {
+      const def = pr.def;
       const art = def.art;
       if (!('paint' in art)) continue;
+      const p = this.place.props[pr.index]!;
       const params = { ...art.params, ...p.params };
-      const k = this.propKey(p.id, params, p.at);
+      const inner = isInner(g, pr);
+      const k = this.propKey(p.id, params, p.at, inner);
+      const opens = def.verbs.includes('open');
       if (def.onWall && WALL_PROPS[art.paint]) {
         const painter = WALL_PROPS[art.paint]!;
-        a.add(k, () => paintWall(null, {}, 3.4, p.wall ?? 'top', hashString(k), painter, params));
+        const h = inner ? INNER_WALL_M : 3.4;
+        a.add(k, () => paintWall(null, {}, h, p.wall ?? 'top', hashString(k), painter, params));
+        // Things that open (doors) get their open painting too.
+        if (opens) {
+          const ko = this.propKey(p.id, { ...params, open: true }, p.at, inner);
+          a.add(ko, () => paintWall(null, {}, h, p.wall ?? 'top', hashString(k), painter, { ...params, open: true }));
+        }
       } else if (PROPS[art.paint]) {
         const painter = PROPS[art.paint]!;
         a.add(k, () => painter(params, hashString(k)));
+        if (opens && OPEN_ART.has(art.paint)) a.add(this.propKey(p.id, { ...params, open: true }, p.at), () => painter({ ...params, open: true }, hashString(k)));
       }
     }
     a.add('shadow', paintShadow);
@@ -279,19 +340,110 @@ export class IsoRenderer {
     this.stats.atlasPages = a.pageCount;
   }
 
-  private propKey(id: string, params: Record<string, unknown>, at: [number, number]): string {
-    // Barrels and crates vary a little per spot; everything else shares one painting per parameter set.
-    const vary = id === 'barrel' || id === 'crate' ? `:${(at[0] * 31 + at[1]) % 3}` : '';
-    return `prop:${id}:${JSON.stringify(params)}${vary}`;
+  /** Where a prop's sprite goes and its sort key, from where the prop is now (pushed furniture moves). */
+  private propPlacement(v: PropView): { pos: Vec2; lightAt: Vec2 | null } {
+    const pr = v.prop;
+    const def = pr.def;
+    const s = v.sprite;
+    const level = levelOf(this.session.grid, pr.r, pr.c);
+    let pos: Vec2;
+    let lightAt: Vec2 | null;
+    if (v.flat) {
+      pos = toScreen(pr.c, pr.r, 0);
+      const inner = isInner(this.session.grid, pr);
+      s.zIndex = inner ? key(pr.r, pr.c, 0, pr.r + pr.c + 0.5) + 5 : WALL_KEY + (pr.wall === 'left' ? pr.r : pr.c) * 10 + 5;
+      const mid = pr.wall === 'left' ? { x: pr.c + 0.35, y: pr.r + 0.5 } : { x: pr.c + 0.5, y: pr.r + 0.35 };
+      lightAt = toScreen(mid.x, mid.y, (def.light?.heightM ?? def.heightM) / LEVEL_M);
+    } else {
+      const x = pr.c + 0.5 + pr.offset[0];
+      const y = pr.r + 0.5 + pr.offset[1];
+      pos = toScreen(x, y, level);
+      // Things along a tile's front edge sort in front of people standing on that tile.
+      const side = pr.params.side ?? (def.art as { params?: Record<string, unknown> }).params?.side;
+      const d = x + y + (side === '+y' || side === '+x' ? 0.45 : side === '-y' || side === '-x' ? -0.45 : 0);
+      s.zIndex = key(pr.r, pr.c, 300, d);
+      const anchor = this.atlas.get(v.keys.closed).anchors?.light;
+      lightAt = anchor ? { x: pos.x + anchor.x, y: pos.y + anchor.y } : toScreen(x, y, level + (def.light?.heightM ?? def.heightM) / LEVEL_M);
+    }
+    s.position.set(pos.x, pos.y);
+    return { pos, lightAt };
   }
 
-  private addWall(id: string, side: 'top' | 'left', index: number): void {
+  private setPropTexture(v: PropView): void {
+    const k = v.open ? v.keys.open : v.keys.closed;
+    if (this.atlas.has(k)) v.sprite.texture = this.atlas.get(k).texture;
+  }
+
+  /** Pushed furniture slides to its new tile; doors swing open or shut. */
+  private syncProps(dt: number): void {
+    if (this.propsVersion !== this.session.propsVersion) {
+      this.propsVersion = this.session.propsVersion;
+      for (const v of this.props) {
+        if (v.open !== v.prop.open) {
+          v.open = v.prop.open;
+          this.setPropTexture(v);
+        }
+        if (v.sprite.visible === v.prop.hidden) {
+          // A secret was found: it shows, and a hidden door's wall becomes a doorway.
+          v.sprite.visible = !v.prop.hidden;
+          if (v.wall) v.wall.sprite.texture = this.atlas.get(v.prop.hidden ? v.wall.plain : v.wall.doorway).texture;
+          this.roomsVersion = -1;
+        }
+        const from = { x: v.sprite.x, y: v.sprite.y };
+        const { pos, lightAt } = this.propPlacement(v);
+        if (Math.hypot(pos.x - from.x, pos.y - from.y) > 0.5) {
+          v.slide = { from, to: pos, t: 0 };
+          v.sprite.position.set(from.x, from.y);
+        }
+        if (v.light && lightAt) this.moveLight(v.light, lightAt);
+      }
+    }
+    for (const v of this.props) {
+      if (!v.slide) continue;
+      v.slide.t = Math.min(1, v.slide.t + dt / 0.45);
+      const k = 1 - (1 - v.slide.t) ** 2;
+      v.sprite.position.set(v.slide.from.x + (v.slide.to.x - v.slide.from.x) * k, v.slide.from.y + (v.slide.to.y - v.slide.from.y) * k);
+      if (v.slide.t >= 1) v.slide = null;
+    }
+  }
+
+  private moveLight(l: Light, at: Vec2): void {
+    l.at = at;
+    l.sprite.position.set(at.x, at.y + 12);
+    l.glow?.position.set(at.x, at.y);
+    this.lightsDirty = true;
+  }
+
+  private propKey(id: string, params: Record<string, unknown>, at: [number, number], inner = false): string {
+    // Barrels and crates vary a little per spot; everything else shares one painting per parameter set.
+    const vary = VARIED.has(id) ? `:${(at[0] * 31 + at[1] * 17) % 3}` : '';
+    return `prop:${id}:${JSON.stringify(params)}${vary}${inner ? ':inner' : ''}`;
+  }
+
+  private wallKey(id: string, side: 'top' | 'left', index: number, inner = false, door = false): string {
+    return `${inner ? 'iwall' : 'wall'}:${id}:${side}:${door ? 'door' : index % 3}`;
+  }
+
+  private addWall(id: string, side: 'top' | 'left', index: number, inner = false, door = false): void {
     if (id === '-') return;
     const def = this.pack.tiles[id]!;
     const art = def.art;
     const painter = 'paint' in art ? WALLS[art.paint] : undefined;
-    const k = `wall:${id}:${side}:${index % 3}`;
-    this.atlas.add(k, () => paintWall(painter ?? WALLS.wallTimber!, 'paint' in art ? art.params : {}, def.heightM ?? 3.4, side, hashString(k)));
+    const k = this.wallKey(id, side, index, inner, door);
+    // Walls between rooms have no windows (they look onto another room, not outside).
+    const params = 'paint' in art ? { ...art.params, ...(inner ? { window: false } : {}) } : {};
+    const h = inner ? Math.min(def.heightM ?? 3.4, INNER_WALL_M) : (def.heightM ?? 3.4);
+    this.atlas.add(k, () => paintWall(painter ?? WALLS.wallTimber!, params, h, side, hashString(k), door ? doorway : undefined));
+  }
+
+  /** Rooms a tile and, for an edge, the tile on its other side belong to. */
+  private roomsOf(r: number, c: number, side?: 'top' | 'left'): number[] {
+    const g = this.session.grid;
+    if (!inside(g, r, c)) return [];
+    const out = [g.room[r * g.cols + c]!];
+    if (side === 'top' && r > 0) out.push(g.room[(r - 1) * g.cols + c]!);
+    if (side === 'left' && c > 0) out.push(g.room[r * g.cols + c - 1]!);
+    return out;
   }
 
   /* ---------- building the scene ---------- */
@@ -317,6 +469,7 @@ export class IsoRenderer {
         const p = toScreen(c + 0.5, r + 0.5, 0);
         s.position.set(p.x, p.y);
         const level = g.level[r * g.cols + c]!;
+        if (this.place.rooms.length) this.fogged.push({ sprite: s, rooms: [g.room[r * g.cols + c]!] });
         if (level > 0 || g.stair[r * g.cols + c]) {
           s.zIndex = key(r, c, 0, r + c + 1);
           this.sorted.addChild(s);
@@ -335,6 +488,7 @@ export class IsoRenderer {
       s.position.set(p.x, p.y);
       s.zIndex = WALL_KEY + c * 10;
       this.sorted.addChild(s);
+      if (this.place.rooms.length) this.fogged.push({ sprite: s, rooms: this.roomsOf(0, c) });
     });
     walls.left.forEach((id, r) => {
       if (id === '-') return;
@@ -343,51 +497,71 @@ export class IsoRenderer {
       s.position.set(p.x, p.y);
       s.zIndex = WALL_KEY + r * 10;
       this.sorted.addChild(s);
+      if (this.place.rooms.length) this.fogged.push({ sprite: s, rooms: this.roomsOf(r, 0) });
     });
-    for (const p of this.place.props) {
-      const def = this.pack.props[p.id]!;
+    // Walls between rooms. A door's piece of wall is drawn with the door (a doorway, or plain while secret).
+    const doorEdges = new Map<string, PlacedProp>();
+    for (const pr of g.props) if (pr.wall && isInner(g, pr) && pr.def.verbs.includes('open')) doorEdges.set(`${pr.wall}:${pr.r}:${pr.c}`, pr);
+    const innerWalls = new Map<string, Sprite>();
+    for (const w of walls.inner) {
+      const [r, c] = w.at;
+      const hasDoor = doorEdges.get(`${w.side}:${r}:${c}`);
+      const k = this.wallKey(w.id, w.side, w.side === 'top' ? c : r, true);
+      const s = frameSprite(this.atlas.get(hasDoor && !hasDoor.hidden ? this.wallKey(w.id, w.side, 0, true, true) : k));
+      const p = toScreen(c, r, levelOf(g, r, c));
+      s.position.set(p.x, p.y);
+      s.zIndex = key(r, c, 0, r + c + 0.5);
+      this.sorted.addChild(s);
+      this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
+      this.fogged.push({ sprite: s, rooms: this.roomsOf(r, c, w.side) });
+      innerWalls.set(`${w.side}:${r}:${c}`, s);
+      if (hasDoor) innerWalls.set(`door:${hasDoor.index}`, s);
+    }
+    for (const pr of g.props) {
+      const def = pr.def;
       const art = def.art;
       if (!('paint' in art)) continue;
-      const params = { ...art.params, ...p.params };
-      const k = this.propKey(p.id, params, p.at);
-      const [r, c] = p.at;
-      const level = levelOf(g, r, c);
-      const flat = def.onWall && !!WALL_PROPS[art.paint];
-      const s = frameSprite(this.atlas.get(k));
-      let pos: Vec2;
-      let lightAt: Vec2 | null;
-      if (flat) {
-        pos = p.wall === 'left' ? toScreen(0, r, 0) : toScreen(c, 0, 0);
-        s.zIndex = WALL_KEY + (p.wall === 'left' ? r : c) * 10 + 5;
-        const mid = p.wall === 'left' ? { x: 0.35, y: r + 0.5 } : { x: c + 0.5, y: 0.35 };
-        lightAt = toScreen(mid.x, mid.y, (def.light?.heightM ?? def.heightM) / LEVEL_M);
-      } else {
-        const x = c + 0.5 + p.offset[0];
-        const y = r + 0.5 + p.offset[1];
-        pos = toScreen(x, y, level);
-        // Things along a tile's front edge sort in front of people standing on that tile.
-        const side = params.side;
-        const d = x + y + (side === '+y' || side === '+x' ? 0.45 : side === '-y' || side === '-x' ? -0.45 : 0);
-        s.zIndex = key(r, c, 300, d);
-        const f = this.atlas.get(k);
-        const anchor = f.anchors?.light;
-        lightAt = anchor ? { x: pos.x + anchor.x, y: pos.y + anchor.y } : toScreen(x, y, level + (def.light?.heightM ?? def.heightM) / LEVEL_M);
-        if (art.paint === 'hearth' && f.anchors?.fire) {
-          const frames = Array.from({ length: FIRE_FRAMES }, (_, i) => this.atlas.get(`fire:${i}`));
-          const fs = frameSprite(frames[0]!);
-          fs.position.set(pos.x + f.anchors.fire.x, pos.y + f.anchors.fire.y);
-          fs.zIndex = s.zIndex + 1;
-          this.sorted.addChild(fs);
-          this.fire = { sprite: fs, frames };
-          this.emberOrigin = { x: fs.x, y: fs.y - 10 };
-        }
+      const params = { ...art.params, ...pr.params };
+      const at = this.place.props[pr.index]!.at;
+      const inner = isInner(g, pr);
+      const k = this.propKey(pr.id, params, at, inner);
+      const flat = !!pr.wall && !!WALL_PROPS[art.paint];
+      const f = this.atlas.get(k);
+      const s = frameSprite(f);
+      const ws = innerWalls.get(`door:${pr.index}`);
+      const wallId = walls.inner.find((w) => w.side === pr.wall && w.at[0] === pr.r && w.at[1] === pr.c)?.id;
+      const view: PropView = {
+        prop: pr,
+        sprite: s,
+        flat,
+        light: null,
+        keys: { closed: k, open: this.propKey(pr.id, { ...params, open: true }, at, inner) },
+        open: pr.open,
+        slide: null,
+        wall: ws && wallId && pr.wall ? { sprite: ws, plain: this.wallKey(wallId, pr.wall, pr.wall === 'top' ? pr.c : pr.r, true), doorway: this.wallKey(wallId, pr.wall, 0, true, true) } : null,
+        // A door shows from both rooms; a lamp or a picture hangs on one face, its own room's.
+        rooms: this.roomsOf(pr.r, pr.c, pr.wall && inner && ws ? pr.wall : undefined),
+      };
+      s.visible = !pr.hidden;
+      if (inner) this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
+      const { pos, lightAt } = this.propPlacement(view);
+      if (!flat && art.paint === 'hearth' && f.anchors?.fire) {
+        const frames = Array.from({ length: FIRE_FRAMES }, (_, i) => this.atlas.get(`fire:${i}`));
+        const fs = frameSprite(frames[0]!);
+        fs.position.set(pos.x + f.anchors.fire.x, pos.y + f.anchors.fire.y);
+        fs.zIndex = s.zIndex + 1;
+        this.sorted.addChild(fs);
+        this.fire = { sprite: fs, frames };
+        this.emberOrigin = { x: fs.x, y: fs.y - 10 };
       }
-      if (p.flip) s.scale.x *= -1;
-      s.position.set(pos.x, pos.y);
+      if (pr.flip) s.scale.x *= -1;
       this.sorted.addChild(s);
       if (def.fade) this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
-      if (def.light && lightAt) this.addLight(def.light, lightAt);
+      if (def.light && lightAt) view.light = this.addLight(def.light, lightAt, view.rooms[0] ?? -1);
+      if (view.open) this.setPropTexture(view);
+      this.props.push(view);
     }
+    this.propsVersion = this.session.propsVersion;
     for (const actor of this.session.everyone) {
       const root = new Container();
       const shadow = frameSprite(this.atlas.get('shadow'));
@@ -413,7 +587,7 @@ export class IsoRenderer {
     this.stats.sprites = this.ground.children.length + this.sorted.children.length + this.glows.children.length;
   }
 
-  private addLight(def: LightDef, at: Vec2): void {
+  private addLight(def: LightDef, at: Vec2, room = -1): Light {
     const blob = this.atlas.get('blob');
     const sprite = frameSprite(blob);
     sprite.anchor.set(0.5);
@@ -437,7 +611,9 @@ export class IsoRenderer {
       glow.alpha = 0.35 * def.intensity;
       this.glows.addChild(glow);
     }
-    this.lights.push({ def, at, sprite, glow, phase: Math.random() * 10, baseScale });
+    const light = { room, def, at, sprite, glow, phase: Math.random() * 10, baseScale };
+    this.lights.push(light);
+    return light;
   }
 
   private buildLightMap(): void {
@@ -472,6 +648,9 @@ export class IsoRenderer {
     this.time += dt;
     this.session.update(dt, this.input());
     const p = this.session.player;
+    this.syncProps(dt);
+    this.syncItems();
+    this.syncFog();
     for (const v of this.actors) this.syncActor(v, dt);
     // Camera: follow the player softly; aim a little above the feet.
     const ps = toScreen(p.x, p.y, p.z);
@@ -487,6 +666,7 @@ export class IsoRenderer {
     this.world.scale.set(z);
     this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z));
     this.updateFade(ps);
+    this.cull(w, h, z);
     this.updateMarker();
     if (this.fire) {
       const f = Math.floor(this.time * 12) % FIRE_FRAMES;
@@ -494,6 +674,75 @@ export class IsoRenderer {
     }
     if (this.quality === 'full') this.updateEmbers(dt);
     this.renderLights();
+  }
+
+  /** Outdoors thousands of tiles and trees: only those on screen are drawn. Interiors are small and skip it. */
+  private cull(w: number, h: number, z: number): void {
+    const g = this.session.grid;
+    if (g.rows * g.cols < 2000) return;
+    const x0 = -this.world.x / z;
+    const y0 = -this.world.y / z;
+    const last = this.culledAt;
+    if (last && Math.abs(last.x - x0) < 24 && Math.abs(last.y - y0) < 24 && last.z === z && last.w === w && last.h === h) return;
+    this.culledAt = { x: x0, y: y0, z, w, h };
+    const m = 160;
+    const vx0 = x0 - m;
+    const vy0 = y0 - m;
+    const vx1 = x0 + w / z + m;
+    const vy1 = y0 + h / z + m;
+    for (const layer of [this.ground, this.sorted]) {
+      for (const c of layer.children) {
+        if (!(c instanceof Sprite)) continue;
+        const sw = Math.abs(c.width);
+        const sh = Math.abs(c.height);
+        const sx = c.x - c.anchor.x * sw;
+        const sy = c.y - c.anchor.y * sh;
+        c.renderable = sx < vx1 && sx + sw > vx0 && sy < vy1 && sy + sh > vy0;
+      }
+    }
+  }
+
+  /** How a room shows: in view, remembered (dim), or never seen (not drawn). */
+  private roomState(rooms: number[]): 0 | 1 | 2 {
+    const s = this.session;
+    let best: 0 | 1 | 2 = 0;
+    for (const r of rooms) {
+      if (r < 0 || s.visible.has(r)) return 2;
+      if (s.seen.has(r)) best = 1;
+    }
+    return best;
+  }
+
+  private shows(x: number, y: number): boolean {
+    if (!this.place.rooms.length) return true;
+    const r = roomAt(this.session.grid, x, y);
+    return r < 0 || this.session.visible.has(r);
+  }
+
+  /** Rooms out of view go dark: remembered ones dim, unseen ones are not drawn at all. */
+  private syncFog(): void {
+    if (!this.place.rooms.length || this.roomsVersion === this.session.roomsVersion) return;
+    this.roomsVersion = this.session.roomsVersion;
+    const apply = (sp: Sprite, st: 0 | 1 | 2, hidden = false) => {
+      sp.visible = st > 0 && !hidden;
+      sp.tint = st === 2 ? 0xffffff : DIM;
+    };
+    for (const f of this.fogged) apply(f.sprite, this.roomState(f.rooms));
+    for (const v of this.props) {
+      const st = this.roomState(v.rooms);
+      apply(v.sprite, st, v.prop.hidden);
+    }
+    for (const l of this.lights) {
+      const on = l.room < 0 || this.session.visible.has(l.room);
+      l.sprite.visible = on;
+      if (l.glow) l.glow.visible = on;
+    }
+    if (this.fire) this.fire.sprite.visible = this.props.find((v) => v.prop.def.art && 'paint' in v.prop.def.art && v.prop.def.art.paint === 'hearth')?.sprite.visible ?? true;
+    for (const it of this.itemViews) {
+      const item = this.session.items.find((i) => i.id === it.id);
+      it.sprite.visible = !item || this.shows(item.x, item.y);
+    }
+    this.lightsDirty = true;
   }
 
   private syncActor(v: ActorView, _dt: number): void {
@@ -511,11 +760,88 @@ export class IsoRenderer {
     v.body.scale.set(flip / S, breathe / S);
     const s = toScreen(a.x, a.y, a.z);
     v.root.position.set(s.x, s.y);
-    // Shadow stays on the ground under the feet.
-    const ground = surfaceAt(this.session.grid, a.x, a.y);
+    // Shadow stays on what is under the feet (the floor, or a table top).
+    const ground = a === this.session.player ? supportAt(this.session.grid, a, a.x, a.y, a.z + 0.2).h : surfaceAt(this.session.grid, a.x, a.y);
     v.shadow.position.set(0, ((a.z - ground) * LEVEL_PX) / v.root.scale.y);
+    v.shadow.visible = a.pose !== 'lie' || !!a.seat || a.z - ground < 0.1;
     const [r, c] = tileOf(a.x, a.y);
-    v.root.zIndex = key(r, c, 300, a.x + a.y) + 1;
+    // Under a table: drawn beneath it, so the table hides them.
+    v.root.zIndex = key(r, c, this.session.underProp(a) ? 299 : 300, a.x + a.y) + 1;
+    v.body.alpha = a.hidden ? 0.82 : 1;
+    // People in a room out of view are not seen.
+    v.root.visible = a === this.session.player || this.shows(a.x, a.y);
+  }
+
+  /** Items lying on the floor, redrawn when the list changes. */
+  private syncItems(): void {
+    if (this.itemsVersion === this.session.itemsVersion) return;
+    this.itemsVersion = this.session.itemsVersion;
+    for (const v of this.itemViews) v.sprite.destroy();
+    this.itemViews = [];
+    for (const it of this.session.items) {
+      const shape = floorShape(it.template, it.kind, CHIBI.held);
+      const color = it.kind === 'garment' ? garmentLook(it.template, it.name, []).color : colorFromWords(it.name, '#8a6a48');
+      const k = `${shape}:${color}`;
+      let tex = this.itemTextures.get(k);
+      if (!tex) {
+        const painted = paintFloorItem(shape, color);
+        tex = { texture: Texture.from(painted.canvas), ox: painted.ox, oy: painted.oy };
+        this.itemTextures.set(k, tex);
+      }
+      const sprite = frameSprite(tex);
+      const z = surfaceAt(this.session.grid, it.x, it.y);
+      const pos = toScreen(it.x, it.y, z);
+      sprite.position.set(pos.x, pos.y);
+      const [r, c] = tileOf(it.x, it.y);
+      sprite.zIndex = key(r, c, 200, it.x + it.y);
+      this.sorted.addChild(sprite);
+      sprite.visible = this.shows(it.x, it.y);
+      this.itemViews.push({ id: it.id, sprite });
+    }
+  }
+
+  /**
+   * What is under a tap, for the verb ring: a person (or yourself), an item on the floor, a prop, or the
+   * floor. People and things are tested front to back, the way they are drawn.
+   */
+  hitTest(px: number, py: number): Target | null {
+    const ground = this.pick(px, py);
+    const inBox = (sp: Sprite, shrink: number) => {
+      const b = sp.getBounds();
+      const dx = b.width * shrink;
+      return px >= b.x + dx && px <= b.x + b.width - dx && py >= b.y + b.height * 0.1 && py <= b.y + b.height;
+    };
+    // A prop is hit only where it is painted, not in the empty corners of its picture.
+    const solid = (sp: Sprite) => {
+      const l = sp.toLocal({ x: px, y: py });
+      const t = sp.texture;
+      return this.atlas.opaque(t, l.x + sp.anchor.x * t.frame.width, l.y + sp.anchor.y * t.frame.height);
+    };
+    const people = [...this.actors].sort((a, b) => b.root.zIndex - a.root.zIndex);
+    for (const v of people) {
+      if (!v.root.visible || !inBox(v.body, 0.3)) continue;
+      return v.actor === this.session.player ? { kind: 'self' } : { kind: 'actor', id: v.actor.id };
+    }
+    if (ground) {
+      let best: { id: string; d: number } | null = null;
+      for (const it of this.session.items) {
+        const d = Math.hypot(it.x - ground.x, it.y - ground.y);
+        if (d < 0.4 && this.shows(it.x, it.y) && (!best || d < best.d)) best = { id: it.id, d };
+      }
+      if (best) return { kind: 'item', id: best.id };
+    }
+    const props = [...this.props].sort((a, b) => b.sprite.zIndex - a.sprite.zIndex);
+    for (const v of props) {
+      const pr = v.prop;
+      if (!v.sprite.visible || pr.hidden) continue;
+      if (v.flat) {
+        if (solid(v.sprite) && pr.def.verbs.length) return { kind: 'prop', index: pr.index };
+        continue;
+      }
+      const onTile = ground && Math.floor(ground.x) === pr.c && Math.floor(ground.y) === pr.r;
+      if (onTile || solid(v.sprite)) return { kind: 'prop', index: pr.index };
+    }
+    return ground ? { kind: 'floor', x: ground.x, y: ground.y } : null;
   }
 
   private updateFade(ps: Vec2): void {
@@ -633,6 +959,14 @@ export class IsoRenderer {
     return null;
   }
 
+  /** Screen position (CSS pixels) of a tap target (a little above the ground for people and props). */
+  screenOfTarget(t: Target): Vec2 {
+    const p = t.kind === 'self' ? this.session.player : t.kind === 'floor' ? t : this.session.pointOf(t);
+    if (!p) return { x: this.app.screen.width / 2, y: this.app.screen.height / 2 };
+    const s = this.screenOf(p.x, p.y);
+    return { x: s.x, y: s.y - (t.kind === 'item' || t.kind === 'floor' ? 0 : 30 * this.scale) };
+  }
+
   /** Screen position (CSS pixels) of a ground point, for tests and tap helpers. */
   screenOf(x: number, y: number): Vec2 {
     const z = surfaceAt(this.session.grid, x, y);
@@ -653,6 +987,7 @@ export class IsoRenderer {
     this.lightTexture?.destroy(true);
     this.app.destroy({ removeView: true }, { children: true });
     for (const v of this.actors) v.sheet.destroy();
+    for (const t of this.itemTextures.values()) t.texture.destroy(true);
     this.atlas.destroy();
   }
 }
