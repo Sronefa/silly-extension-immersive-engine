@@ -88,6 +88,8 @@ export class EngineApp {
   readonly world = signal<World | null>(null);
   readonly lastLoad = signal<LoadOutcome | null>(null);
   readonly warning = signal<string | null>(null);
+  /** Why the engine could not start (shown in the Extensions tab), or null. */
+  readonly startError = signal<string | null>(null);
   readonly saving = signal(false);
   /** What the tracker is doing right now, for the HUD ("Reading the reply"), or null when idle. */
   readonly activity = signal<string | null>(null);
@@ -280,12 +282,15 @@ export class EngineApp {
   }
 
   updateSettings(change: (s: Settings) => Settings): void {
+    const wasOn = this.settings.value.enabled;
     const next = parseSettings(change(structuredClone(this.settings.value)));
     this.settings.value = next;
     this.gateway.configure(next.gateway);
     this.lore.options = this.loreOptions();
     this.host.writeSettings(next);
     this.updatePrompt();
+    // Switched back on: catch up with the replies written while it was off.
+    if (next.enabled && !wasOn) void this.reconcile();
   }
 
   setVisibility(fieldId: string, visibility: Visibility): void {
@@ -606,6 +611,12 @@ export class EngineApp {
   private async syncNow(chatId: string): Promise<void> {
     const timeline = this.timeline;
     if (!timeline) return;
+    if (!this.settings.value.enabled) {
+      // Switched off in the Extensions tab: no hidden calls, nothing in the prompt, the world waits.
+      this.publish();
+      this.updatePrompt();
+      return;
+    }
     const chat = this.chatView();
 
     if (timeline.world.tracker.trackingFrom === null) {

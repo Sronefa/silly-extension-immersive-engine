@@ -914,3 +914,12 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 .iee-magic__spell p {
   margin: 2px 0;
 }
+
+/* Settings drawer in the host's Extensions tab (uses the host's own inline-drawer and checkbox styles). */
+/* Never set display on .inline-drawer-content: SillyTavern hides it by default and slides it open. */
+.iee-ext__body { display: flex; flex-direction: column; gap: 6px; }
+.iee-ext__main { font-weight: 600; }
+.iee-ext__status { margin: 2px 0 4px; font-size: 0.9em; opacity: 0.85; }
+.iee-ext__status--error { color: #e06c6c; opacity: 1; }
+.iee-ext__toggles { display: flex; flex-direction: column; gap: 2px; padding-left: 4px; }
+.iee-ext__about { opacity: 0.6; }

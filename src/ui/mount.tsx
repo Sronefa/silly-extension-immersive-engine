@@ -28,7 +28,7 @@ import { StudioSheet } from './sheets/StudioSheet';
 import { openSheet } from './state';
 
 function Sheets({ app }: { app: EngineApp }) {
-  if (app.status.value === 'no-chat') return null;
+  if (app.status.value === 'no-chat' || !app.settings.value.enabled) return null;
   switch (openSheet.value) {
     case 'state':
       return <StateSheet app={app} />;
@@ -70,6 +70,8 @@ function Sheets({ app }: { app: EngineApp }) {
 }
 
 function Root({ app }: { app: EngineApp }) {
+  // Switched off in the Extensions tab: draw nothing in the chat.
+  if (!app.settings.value.enabled) return null;
   return (
     <>
       <div class="iee-top">

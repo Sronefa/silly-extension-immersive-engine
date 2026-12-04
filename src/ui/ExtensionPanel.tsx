@@ -1,0 +1,145 @@
+import { render } from 'preact';
+import type { EngineApp } from '../app';
+import type { Settings } from '../settings';
+
+declare const __IEE_VERSION__: string;
+
+const HOST_NAME: Record<string, string> = { sillytavern: 'SillyTavern', tauritavern: 'TauriTavern', fake: 'a test host' };
+
+/** One line telling the player what the engine is doing and what to do next. */
+function statusLine(app: EngineApp): string {
+  if (app.startError.value) return `Could not start: ${app.startError.value}`;
+  if (!app.settings.value.enabled) return 'Switched off. Nothing is tracked and the narrator gets nothing from the engine.';
+  switch (app.status.value) {
+    case 'starting':
+      return 'Starting…';
+    case 'no-chat':
+      return 'Running. Open a chat: the engine strip appears at the top of it (tap ☰ there for every menu).';
+    case 'loading':
+      return 'Loading this chat’s world…';
+    case 'ready':
+      return 'Running in this chat. The engine strip is at the top of the chat; tap ☰ there for every menu.';
+    default:
+      return app.warning.value ?? 'Something went wrong; see the browser console.';
+  }
+}
+
+interface Toggle {
+  label: string;
+  testId: string;
+  get: (s: Settings) => boolean;
+  set: (s: Settings, on: boolean) => Settings;
+}
+
+/** The main switches, so they can be changed without opening a chat. The rest stays in the in-chat sheets. */
+const TOGGLES: Toggle[] = [
+  {
+    label: 'Read every reply with a hidden AI call (the tracker)',
+    testId: 'iee-ext-extraction',
+    get: (s) => s.tracker.extraction,
+    set: (s, on) => ({ ...s, tracker: { ...s.tracker, extraction: on } }),
+  },
+  {
+    label: 'Tell the narrator the state',
+    testId: 'iee-ext-inject',
+    get: (s) => s.tracker.inject,
+    set: (s, on) => ({ ...s, tracker: { ...s.tracker, inject: on } }),
+  },
+  {
+    label: 'Let the rules decide attempts, talks and fights',
+    testId: 'iee-ext-decider',
+    get: (s) => s.mechanics.decider,
+    set: (s, on) => ({ ...s, mechanics: { ...s.mechanics, decider: on } }),
+  },
+  {
+    label: 'Lorebook agent (keeps lasting facts in this chat’s lorebook)',
+    testId: 'iee-ext-lore',
+    get: (s) => s.lore.enabled,
+    set: (s, on) => ({ ...s, lore: { ...s.lore, enabled: on } }),
+  },
+  {
+    label: 'Map agent (plans buildings for the game view)',
+    testId: 'iee-ext-map',
+    get: (s) => s.map.enabled,
+    set: (s, on) => ({ ...s, map: { ...s.map, enabled: on } }),
+  },
+  {
+    label: 'Director (lets plausible events happen)',
+    testId: 'iee-ext-director',
+    get: (s) => s.director.enabled,
+    set: (s, on) => ({ ...s, director: { ...s.director, enabled: on } }),
+  },
+  {
+    label: 'Chat view (speaker bubbles and portraits)',
+    testId: 'iee-ext-chatview',
+    get: (s) => s.chatView.enabled,
+    set: (s, on) => ({ ...s, chatView: { ...s.chatView, enabled: on } }),
+  },
+  {
+    label: 'Darken the screen with the light where your character is',
+    testId: 'iee-ext-light',
+    get: (s) => s.light.screen,
+    set: (s, on) => ({ ...s, light: { ...s.light, screen: on } }),
+  },
+];
+
+export function ExtensionPanel({ app }: { app: EngineApp }) {
+  const s = app.settings.value;
+  const status = app.startError.value ? 'error' : !s.enabled ? 'off' : app.status.value;
+  return (
+    <div class="inline-drawer iee-ext" data-testid="iee-ext-panel">
+      <div class="inline-drawer-toggle inline-drawer-header">
+        <b>Immersive Engine</b>
+        <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down" />
+      </div>
+      <div class="inline-drawer-content">
+        <div class="iee-ext__body">
+          <label class="checkbox_label iee-ext__main" for="iee-ext-enabled">
+            <input
+              id="iee-ext-enabled"
+              type="checkbox"
+              checked={s.enabled}
+              onChange={(e) => {
+                const on = e.currentTarget.checked;
+                app.updateSettings((x) => ({ ...x, enabled: on }));
+              }}
+              data-testid="iee-ext-enabled"
+            />
+            <span>Enable Immersive Engine</span>
+          </label>
+          <p class={`iee-ext__status iee-ext__status--${status}`} data-testid="iee-ext-status">
+            {statusLine(app)}
+          </p>
+          {s.enabled && (
+            <div class="iee-ext__toggles">
+              {TOGGLES.map((t) => (
+                <label key={t.testId} class="checkbox_label">
+                  <input
+                    type="checkbox"
+                    checked={t.get(s)}
+                    onChange={(e) => {
+                      const on = e.currentTarget.checked;
+                      app.updateSettings((x) => t.set(x, on));
+                    }}
+                    data-testid={t.testId}
+                  />
+                  <span>{t.label}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <small class="iee-ext__about">
+            v{__IEE_VERSION__} on {HOST_NAME[app.hostKind] ?? app.hostKind}. More settings (fields, modules, director) are in the chat menu ☰ → Fields.
+          </small>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Render the settings drawer into the host's Extensions tab. Returns an unmount function (no-op without a slot). */
+export function mountExtensionPanel(app: EngineApp, root: HTMLElement | null): () => void {
+  if (!root) return () => undefined;
+  render(<ExtensionPanel app={app} />, root);
+  return () => render(null, root);
+}
