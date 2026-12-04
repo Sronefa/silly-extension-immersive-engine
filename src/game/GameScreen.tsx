@@ -284,10 +284,14 @@ function setPrefs(change: Partial<GamePrefs>) {
   savePrefs(prefs.value);
 }
 
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 function showToast(text: string) {
   toast.value = text;
-  setTimeout(() => {
-    if (toast.value === text) toast.value = null;
+  // One timer for the toast on screen: an earlier toast's timer must not cut a repeat of the same words short.
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastTimer = null;
+    toast.value = null;
   }, 3500);
 }
 
