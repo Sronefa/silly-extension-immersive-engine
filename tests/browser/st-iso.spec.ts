@@ -205,7 +205,8 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   // Lighter mode from the menu: 30 fps cap and screen resolution 1.
   await page.getByTestId('iee-game-menu-btn').click();
   await page.getByTestId('iee-game-quality').click(); // auto -> full
-  await page.getByTestId('iee-game-quality').click(); // full -> lighter
+  await page.getByTestId('iee-game-quality').click(); // full -> balanced
+  await page.getByTestId('iee-game-quality').click(); // balanced -> lighter
   await page.getByTestId('iee-game-fps').click(); // fps meter on
   await page.mouse.click(30, 600); // close the menu
   const light = await page.evaluate(() => {

@@ -87,7 +87,7 @@ export function keyLabel(code: string, layout?: Map<string, string>): string {
 
 /** Device-local game preferences (quality depends on the device, so they are not synced). */
 export interface GamePrefs {
-  quality: 'auto' | 'full' | 'light';
+  quality: 'auto' | 'full' | 'balanced' | 'light';
   fps: boolean;
   keys: KeyMap;
   /** One thumb: which side the stick sits on (the buttons take the other side). */
@@ -108,7 +108,7 @@ export function loadPrefs(): GamePrefs {
     raw = {};
   }
   const q = raw.quality;
-  return { quality: q === 'full' || q === 'light' ? q : 'auto', fps: raw.fps === true, keys: parseKeyMap(raw.keys), stick: raw.stick === 'right' ? 'right' : 'left', calm: raw.calm === true, muted: raw.muted === true };
+  return { quality: q === 'full' || q === 'balanced' || q === 'light' ? q : 'auto', fps: raw.fps === true, keys: parseKeyMap(raw.keys), stick: raw.stick === 'right' ? 'right' : 'left', calm: raw.calm === true, muted: raw.muted === true };
 }
 
 export function savePrefs(p: GamePrefs): void {

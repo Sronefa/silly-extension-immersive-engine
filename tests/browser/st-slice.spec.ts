@@ -86,6 +86,9 @@ test('the Tallow Candle: patrons, a soaked stranger noticed, plates for a bed, d
   const verbs = (await page.evaluate(`(() => { const s = ${G}.session; const pr = s.grid.props.find((p) => /hearth/.test(p.id)); return s.verbsFor({ kind: 'prop', index: pr.index }).map((v) => v.id); })()`)) as string[];
   expect(verbs).toContain('x:log');
   expect(verbs).not.toContain('story:add wood');
+  // The player was put beside Odo, wherever his round had taken him (behind the counter at times, where the
+  // hearth cannot be reached from); walk over from the middle of the room, as a player would.
+  await page.evaluate(`(() => { const s = ${G}.session; const pr = s.grid.props.find((p) => /hearth/.test(p.id)); const f = s.nearestFree(s.player, pr.c + 0.5, pr.r + 2.5, 4); s.placePlayer(f.x, f.y); })()`);
   await onProp(page, 'hearth', 'x:log');
   await expect(toast(page)).toContainText('set a log on the fire', { timeout: 15_000 });
   await expect.poll(() => page.evaluate(`${G}.renderer.lightLevels.fire`), { timeout: 5_000 }).toBeGreaterThan(0.95);

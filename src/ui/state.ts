@@ -25,3 +25,6 @@ export function openPerson(npcId: string): void {
 export function closeCard(): void {
   openCard.value = null;
 }
+
+/** True while the isometric game view is open: the engine's screens then open over it. */
+export const inGame = signal(false);

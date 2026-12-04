@@ -1,5 +1,15 @@
 import { bakedPainting } from './artbake';
-import { Application, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
+import type { MeshSimple } from 'pixi.js';
+import { Application, BufferImageSource, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
+import type { Reach } from './lightfield';
+import { LightField } from './lightfield';
+import { lightMesh } from './lightmesh';
+import { NEUTRAL, PostFilter } from './post';
+import type { PostState } from './post';
+import { WeatherFx } from './weatherfx';
+import type { WeatherNow } from './weatherfx';
+import type { RGB } from './sky';
+import { hexRgb } from './sky';
 import type { Frame } from './atlas';
 import { Atlas } from './atlas';
 import type { PlacedProp } from './grid';
@@ -20,7 +30,8 @@ import type { Actor, MoveInput, PlaceSession, Target, VehicleBody } from './sess
 import { paintVehicle } from './vehicles';
 import { sizeZoom } from './session';
 
-export type Quality = 'full' | 'light';
+/** Full: everything; balanced: no tilt-shift, lower resolution; light: no finishing pass, fewer particles, 30 fps. */
+export type Quality = 'full' | 'balanced' | 'light';
 
 export interface FrameStats {
   /** Frames drawn in the last second. */
@@ -51,10 +62,14 @@ interface Light {
   kind: string;
   def: LightDef;
   at: Vec2;
-  sprite: Sprite;
+  /** Where it burns on the ground (tiles) and the flame's height: for the light field. */
+  pos: { x: number; y: number; z: number };
+  rgb: RGB;
+  reach: Reach | null;
+  /** Off while its room is out of view. */
+  on: boolean;
   glow: Sprite | null;
   phase: number;
-  baseScale: number;
 }
 
 interface ActorView {
@@ -135,6 +150,29 @@ export class IsoRenderer {
   private readonly lightLayer = new Container();
   private lightTexture: RenderTexture | null = null;
   private lightSprite: Sprite | null = null;
+  /** The ambient darkness under the lights: tinted by the sky and the hour (living light). */
+  private ambientG: Graphics | null = null;
+  /** The ambient light now (null: the place's own vibe). */
+  private ambientNow: number | null = null;
+  /** A light the player carries (torch, lantern), following them. */
+  private carried: Light | null = null;
+  private carriedKey = '';
+  private field: LightField | null = null;
+  private fieldBuf: Uint8Array | null = null;
+  private fieldTex: Texture | null = null;
+  private fieldMesh: MeshSimple | null = null;
+  private fieldProps = -1;
+  private frameN = 0;
+  private weather: WeatherFx | null = null;
+  private weatherNow: Omit<WeatherNow, 'ambient'> = { rain: 0, snow: 0, wind: 0, fog: 0, thunder: false, outdoors: false };
+  private post: PostFilter | null = null;
+  private postState: PostState = NEUTRAL;
+  /** Trees, bushes and reeds that sway in the wind. */
+  private readonly swayers: { sprite: Sprite; phase: number; k: number }[] = [];
+  /** Lightning struck (thunder follows after this many seconds). */
+  onBolt: ((distanceS: number) => void) | null = null;
+  /** Direct sun now: where it stands and its share of the daylight (0 under clouds or at night). */
+  private sunNow: { az: number; alt: number; share: number } | null = null;
   private readonly atlas = new Atlas();
   private readonly actors: ActorView[] = [];
   private actorsVersion = -1;
@@ -231,6 +269,15 @@ export class IsoRenderer {
     const s = toScreen(p.x, p.y, p.z);
     this.cam = { x: s.x, y: s.y - 30 * (p.heightM / 1.7) };
     this.sizeK = sizeZoom(p.heightM);
+    this.weather = new WeatherFx(this.app.renderer);
+    this.weather.onBolt = (d) => this.onBolt?.(d);
+    this.app.stage.addChild(this.weather.layer);
+    try {
+      this.post = new PostFilter();
+    } catch (err) {
+      console.warn('[Immersive Engine] no finishing pass on this device', err);
+      this.post = null;
+    }
     this.applyQuality();
     this.app.ticker.add(() => (this.frameStart = performance.now()), null, UPDATE_PRIORITY.INTERACTION);
     this.app.ticker.add((t) => this.tick(t.deltaMS / 1000), null, UPDATE_PRIORITY.HIGH);
@@ -239,7 +286,7 @@ export class IsoRenderer {
 
   private resolutionFor(q: Quality): number {
     const dpr = globalThis.devicePixelRatio || 1;
-    return q === 'full' ? Math.min(dpr, 2) : 1;
+    return q === 'full' ? Math.min(dpr, 2) : q === 'balanced' ? Math.min(dpr, 1.5) : 1;
   }
 
   defaultZoom(): number {
@@ -265,6 +312,14 @@ export class IsoRenderer {
     if (this.app.renderer.resolution !== r) this.app.renderer.resize(this.app.screen.width, this.app.screen.height, r);
     this.glows.visible = !light;
     if (light) for (const e of this.embers) e.s.visible = false;
+    if (this.weather) this.weather.lighter = light;
+    // The finishing pass: over the whole stage, on a fixed area so no bounds are measured each frame.
+    if (light || !this.post) {
+      this.app.stage.filters = [];
+    } else {
+      this.app.stage.filterArea = this.app.screen;
+      this.app.stage.filters = [this.post];
+    }
     this.lightsDirty = true;
   }
 
@@ -433,9 +488,11 @@ export class IsoRenderer {
     }
   }
 
-  private moveLight(l: Light, at: Vec2): void {
+  private moveLight(l: Light, at: Vec2, z = l.pos.z): void {
     l.at = at;
-    l.sprite.position.set(at.x, at.y + 12);
+    const g = toWorld(at.x, at.y, z);
+    l.pos = { x: g.x, y: g.y, z };
+    l.reach = null;
     l.glow?.position.set(at.x, at.y);
     this.lightsDirty = true;
   }
@@ -583,6 +640,7 @@ export class IsoRenderer {
       if (pr.flip) s.scale.x *= -1;
       this.sorted.addChild(s);
       if (def.fade) this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
+      if (/^(tree|bush|reeds)/.test(pr.id)) this.swayers.push({ sprite: s, phase: (pr.r * 7 + pr.c * 13) % 10, k: /^tree/.test(pr.id) ? 0.6 : 1.4 });
       if (def.light && lightAt) view.light = this.addLight(def.light, lightAt, view.rooms[0] ?? -1, `${pr.id} ${'paint' in def.art ? def.art.paint : ''}`);
       if (view.open) this.setPropTexture(view);
       this.props.push(view);
@@ -725,20 +783,10 @@ export class IsoRenderer {
     }
   }
 
-  private addLight(def: LightDef, at: Vec2, room = -1, kind = ''): Light {
-    const blob = this.atlas.get('blob');
-    const sprite = frameSprite(blob);
-    sprite.anchor.set(0.5);
-    sprite.tint = hexNum(def.color);
-    sprite.blendMode = 'add';
-    const rx = (def.radius * TILE_W) / Math.SQRT2;
-    const baseScale = rx / 64 / S;
-    sprite.scale.set(baseScale, baseScale * 0.7);
-    sprite.position.set(at.x, at.y + 12);
-    sprite.alpha = Math.min(1, def.intensity);
-    this.lightLayer.addChild(sprite);
+  private addLight(def: LightDef, at: Vec2, room = -1, kind = '', z?: number): Light {
     let glow: Sprite | null = null;
     if (def.intensity > 0.5) {
+      const blob = this.atlas.get('blob');
       glow = frameSprite(blob);
       glow.anchor.set(0.5);
       glow.tint = hexNum(def.color);
@@ -749,15 +797,34 @@ export class IsoRenderer {
       glow.alpha = 0.35 * def.intensity;
       this.glows.addChild(glow);
     }
-    const light = { room, kind, def, at, sprite, glow, phase: Math.random() * 10, baseScale };
+    // The flame's height in levels: from the screen point back to the ground under it.
+    const zl = z ?? def.heightM / LEVEL_M;
+    const g = toWorld(at.x, at.y, zl);
+    const light: Light = { room, kind, def, at, pos: { x: g.x, y: g.y, z: zl }, rgb: hexRgb(def.color), reach: null, on: true, glow, phase: Math.random() * 10 };
     this.lights.push(light);
+    this.lightsDirty = true;
     return light;
   }
 
+  /**
+   * The light map: the ambient color under everything, then the light field laid over the map as a mesh that
+   * follows the ground (raised floors, roofs, the faces of steps and walls), drawn into a half-size texture that
+   * is multiplied over the scene.
+   */
   private buildLightMap(): void {
     const b = this.bounds;
-    const ambient = new Graphics().rect(b.x, b.y, b.w, b.h).fill(hexNum(this.place.vibe.ambient));
+    const ambient = new Graphics().rect(b.x, b.y, b.w, b.h).fill(0xffffff);
+    ambient.tint = this.ambientNow ?? hexNum(this.place.vibe.ambient);
+    this.ambientG = ambient;
     this.lightLayer.addChildAt(ambient, 0);
+    const g = this.session.grid;
+    const walls = this.place.walls;
+    this.field = new LightField(g, { top: walls.top.map((id) => id !== '-'), left: walls.left.map((id) => id !== '-') });
+    this.fieldBuf = new Uint8Array(this.field.w * this.field.h * 4);
+    const source = new BufferImageSource({ resource: this.fieldBuf, width: this.field.w, height: this.field.h, scaleMode: 'linear' });
+    this.fieldTex = new Texture({ source });
+    this.fieldMesh = lightMesh(g, this.place, this.fieldTex);
+    this.lightLayer.addChild(this.fieldMesh);
     this.lightTexture = RenderTexture.create({ width: b.w, height: b.h, resolution: 0.5 });
     this.lightSprite = new Sprite(this.lightTexture);
     this.lightSprite.position.set(b.x, b.y);
@@ -766,19 +833,68 @@ export class IsoRenderer {
   }
 
   private renderLights(): void {
-    if (!this.lightTexture) return;
-    const animate = this.quality === 'full';
+    if (!this.lightTexture || !this.field || !this.fieldBuf || !this.fieldTex) return;
+    // Flicker redraws the field every frame (every other frame when balanced), but only while a flame burns in view.
+    this.frameN++;
+    const flames = this.lights.some((l) => l.on && l.def.flicker > 0.05 && this.levelOf(l.kind) > 0.01);
+    const animate = flames && (this.quality === 'full' || (this.quality === 'balanced' && this.frameN % 2 === 0));
+    if (this.fieldProps !== this.session.propsVersion) {
+      // A door opened or furniture moved: light finds new ways.
+      this.fieldProps = this.session.propsVersion;
+      this.field.refresh();
+      for (const l of this.lights) l.reach = null;
+      this.lightsDirty = true;
+    }
     if (!animate && !this.lightsDirty) return;
+    const lit = [];
     for (const l of this.lights) {
       const n = animate ? noise(this.time, l.phase) * l.def.flicker : 0;
-      const k = 1 + n * 0.12;
-      l.sprite.scale.set(l.baseScale * k, l.baseScale * 0.7 * k);
       const lvl = this.levelOf(l.kind);
-      l.sprite.alpha = Math.min(1, l.def.intensity * lvl * (1 + n * 0.25));
       if (l.glow) l.glow.alpha = 0.35 * l.def.intensity * lvl * (1 + n * 0.5);
+      if (!l.on || lvl <= 0.01) continue;
+      l.reach ??= this.field.reach({ x: l.pos.x, y: l.pos.y, hM: Math.max(0.1, l.pos.z * LEVEL_M - this.groundM(l.pos.x, l.pos.y)), radius: l.def.radius * (1 + n * 0.06) });
+      lit.push({ reach: l.reach, color: l.rgb, level: Math.min(2, l.def.intensity * lvl * (1 + n * 0.22)) });
     }
+    const amb = this.ambientNow ?? hexNum(this.place.vibe.ambient);
+    const ambRgb: RGB = [(amb >> 16) & 255, (amb >> 8) & 255, amb & 255];
+    let sun: RGB | null = null;
+    if (this.sunNow && this.sunNow.share > 0.01) {
+      this.field.sun(this.sunNow.az, this.sunNow.alt);
+      const k = this.sunNow.share;
+      sun = [ambRgb[0] * k, ambRgb[1] * k, ambRgb[2] * k];
+      const keep = 1 - k;
+      ambRgb[0] *= keep;
+      ambRgb[1] *= keep;
+      ambRgb[2] *= keep;
+    }
+    this.field.compose(this.fieldBuf, ambRgb, sun, lit);
+    this.fieldTex.source.update();
     this.app.renderer.render({ container: this.lightLayer, target: this.lightTexture, clear: true });
     this.lightsDirty = false;
+  }
+
+  private updateWeather(dt: number, w: number, h: number): void {
+    const now = this.weatherNow;
+    if (this.weather) this.weather.update(dt, w, h, { ...now, ambient: this.ambient });
+    // Trees and reeds bend with the wind (not in the lighter mode).
+    if (this.quality !== 'light' && now.outdoors && now.wind > 0.05) {
+      for (const t of this.swayers) {
+        if (!t.sprite.visible) continue;
+        t.sprite.skew.x = (Math.sin(this.time * (1.1 + now.wind) + t.phase) * 0.6 + Math.sin(this.time * 2.9 + t.phase * 3) * 0.25) * 0.05 * now.wind * t.k;
+      }
+    }
+    if (this.post && this.quality !== 'light') {
+      const p = this.postState;
+      this.post.set({ ...p, tilt: this.quality === 'full' && !this.calm ? p.tilt : 0, flash: Math.max(p.flash, this.weather?.flash ?? 0) }, this.time);
+    }
+  }
+
+  /** Ground height in meters under a ground point. */
+  private groundM(x: number, y: number): number {
+    const g = this.session.grid;
+    const r = Math.max(0, Math.min(g.rows - 1, Math.floor(y)));
+    const c = Math.max(0, Math.min(g.cols - 1, Math.floor(x)));
+    return g.level[r * g.cols + c]! * LEVEL_M;
   }
 
   /* ---------- every frame ---------- */
@@ -838,6 +954,13 @@ export class IsoRenderer {
       this.fire.sprite.scale.set((0.55 + 0.45 * lvl) / S);
     }
     if (this.quality === 'full') this.updateEmbers(dt);
+    this.updateWeather(dt, w, h);
+    if (this.carried) {
+      const at = toScreen(p.x, p.y, p.z + (this.carried.def.heightM * (p.heightM / 1.7)) / LEVEL_M);
+      const z = p.z + (this.carried.def.heightM * (p.heightM / 1.7)) / LEVEL_M;
+      // Worked out again every quarter meter walked (the light field is in half meters).
+      if (Math.hypot(p.x - this.carried.pos.x, p.y - this.carried.pos.y) > 0.25) this.moveLight(this.carried, at, z);
+    }
     this.renderLights();
   }
 
@@ -899,7 +1022,7 @@ export class IsoRenderer {
     }
     for (const l of this.lights) {
       const on = l.room < 0 || this.session.visible.has(l.room);
-      l.sprite.visible = on;
+      l.on = on;
       if (l.glow) l.glow.visible = on;
     }
     if (this.fire) this.fire.sprite.visible = this.props.find((v) => v.prop.def.art && 'paint' in v.prop.def.art && v.prop.def.art.paint === 'hearth')?.sprite.visible ?? true;
@@ -1186,6 +1309,79 @@ export class IsoRenderer {
     return 1;
   }
 
+  /**
+   * Living light: the ambient light multiplied over the place (from the sky, the hour and, indoors, the openings).
+   * Eased, so dusk falls instead of jumping.
+   */
+  setAmbient(color: number, instant = false): void {
+    const from = this.ambientNow ?? hexNum(this.place.vibe.ambient);
+    const k = instant ? 1 : 0.25;
+    const ch = (sh: number) => {
+      const a = (from >> sh) & 255;
+      const b = (color >> sh) & 255;
+      return Math.round(a + (b - a) * k) << sh;
+    };
+    const next = ch(16) | ch(8) | ch(0);
+    if (next === this.ambientNow) return;
+    this.ambientNow = next;
+    if (this.ambientG) this.ambientG.tint = next;
+    const bg = hexNum(this.place.vibe.background);
+    const mul = (sh: number) => Math.round((((bg >> sh) & 255) * ((next >> sh) & 255)) / 255) << sh;
+    this.app.renderer.background.color = mul(16) | mul(8) | mul(0);
+    this.lightsDirty = true;
+  }
+
+  /** The ambient light now, as a number (for tests and reports). */
+  get ambient(): number {
+    return this.ambientNow ?? hexNum(this.place.vibe.ambient);
+  }
+
+  /** A light the player carries (null: none). It follows them around. */
+  setCarriedLight(def: LightDef | null): void {
+    const key = def ? `${def.color}:${def.radius}:${def.intensity}` : '';
+    if (key === this.carriedKey) return;
+    this.carriedKey = key;
+    if (this.carried) {
+      this.carried.glow?.destroy();
+      const i = this.lights.indexOf(this.carried);
+      if (i >= 0) this.lights.splice(i, 1);
+      this.carried = null;
+    }
+    if (def) {
+      const p = this.session.player;
+      const z = p.z + def.heightM / LEVEL_M;
+      this.carried = this.addLight(def, toScreen(p.x, p.y, z), -1, 'carried', z);
+    }
+    this.lightsDirty = true;
+  }
+
+  /** The weather to show over the map (outdoors only). */
+  setWeather(now: Omit<WeatherNow, 'ambient'>): void {
+    this.weatherNow = now;
+  }
+
+  /** The finishing pass's look (grading, vignette, body states); the flash and tilt come from here. */
+  setPost(p: PostState): void {
+    this.postState = p;
+  }
+
+  get postNow(): PostState {
+    return this.postState;
+  }
+
+  /** The sun outdoors (null indoors): its share of the daylight casts shadows from houses, rocks and trees. */
+  setSun(sun: { az: number; alt: number; share: number } | null): void {
+    const a = this.sunNow;
+    if (!sun && !a) return;
+    if (a && sun && Math.abs(a.az - sun.az) < 0.5 && Math.abs(a.alt - sun.alt) < 0.5 && Math.abs(a.share - sun.share) < 0.01) return;
+    this.sunNow = sun;
+    this.lightsDirty = true;
+  }
+
+  get carriedLight(): boolean {
+    return !!this.carried;
+  }
+
   /** Change how far the candles and the fire have burned down. */
   setLightLevels(candle: number, fire: number): void {
     const c = Math.max(0, Math.min(1, candle));
@@ -1273,6 +1469,8 @@ export class IsoRenderer {
   destroy(): void {
     this.app.ticker.stop();
     this.lightTexture?.destroy(true);
+    this.fieldTex?.destroy(true);
+    this.weather?.destroy();
     this.app.destroy({ removeView: true }, { children: true });
     for (const v of this.actors) v.sheet.destroy();
     for (const t of this.itemTextures.values()) t.texture.destroy(true);

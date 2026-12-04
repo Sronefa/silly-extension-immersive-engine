@@ -25,7 +25,8 @@ import { ChatViewController } from './chatview/controller';
 import { SelfSheet } from './sheets/SelfSheet';
 import { StateSheet } from './sheets/StateSheet';
 import { StudioSheet } from './sheets/StudioSheet';
-import { openSheet } from './state';
+import { inGame, openSheet, show } from './state';
+import type { SheetId } from './state';
 import { startGameLook } from './theme/theme';
 import { TitleScreen } from './theme/TitleScreen';
 import { startContent } from '../content/install';
@@ -73,6 +74,28 @@ function Sheets({ app }: { app: EngineApp }) {
   }
 }
 
+const MIND: { id: SheetId; label: string }[] = [
+  { id: 'self', label: 'Body' },
+  { id: 'threads', label: 'On your mind' },
+  { id: 'people', label: 'People you know' },
+  { id: 'life', label: 'Your life' },
+];
+
+/** In the game, taking stock of yourself: your body, what is on your mind, the people you know, your life. */
+function MindTabs() {
+  const at = openSheet.value;
+  if (!inGame.value || !MIND.some((m) => m.id === at)) return null;
+  return (
+    <nav class="iee-mindtabs" aria-label="Take stock" data-testid="iee-mindtabs">
+      {MIND.map((m) => (
+        <button key={m.id} type="button" aria-pressed={at === m.id} onClick={() => show(m.id)} data-testid={`iee-mind-${m.id}`}>
+          {m.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 function Root({ app }: { app: EngineApp }) {
   // Switched off in the Extensions tab: draw nothing in the chat.
   if (!app.settings.value.enabled) return null;
@@ -87,6 +110,7 @@ function Root({ app }: { app: EngineApp }) {
       {app.status.value !== 'no-chat' && <Drawer onPlay={() => void openGame(app).catch((e) => console.error('[Immersive Engine] game view failed to load', e))} />}
       <TitleScreen app={app} />
       <Sheets app={app} />
+      <MindTabs />
       {app.status.value === 'ready' && <PeopleCard app={app} />}
     </>
   );

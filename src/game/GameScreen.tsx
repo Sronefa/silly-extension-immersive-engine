@@ -32,6 +32,9 @@ import type { CaptionLine, GameStory } from './Captions';
 import { Captions, caption, showCaption } from './Captions';
 import type { Hint, HintId } from './hints';
 import { loadShown, nextHint, saveShown } from './hints';
+import type { SkyState } from './sky';
+import { CARRIED_LIGHT, ambientFor, sunShare, timeWords } from './sky';
+import { postFor } from './post';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -80,7 +83,7 @@ export interface GameBridge {
   /** Someone noticed how the player looks: they remember it. */
   noticed?(id: string, look: string): void;
   /** Body cues before words: hunger and cold 0..1, a limp, breath fog, and a word only when it is serious. */
-  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null; hurt?: boolean };
+  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null; hurt?: boolean; pain?: number; fear?: number; drunk?: number };
   /** The help-out job is done: a meal and a bed. */
   jobDone?(keeper: string): void;
   /** Closing time: take a room, or leave. */
@@ -89,6 +92,17 @@ export interface GameBridge {
   diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
   /** "This felt off": keep the last turn, the engine's state, what the game saw and a screenshot. Returns the file name. */
   feltOff?(note: string, game: Record<string, unknown>, screenshot: string | null): Promise<string>;
+  /**
+   * Menus inside Play (diegetic): what the player can reach in the world now. `spells`: they know a spell;
+   * `map`: they carry a map; `coins`: they carry money.
+   */
+  menus?(): { spells: boolean; map: boolean };
+  /** Open one of the engine's screens over the game; resolves when it is closed. */
+  openSheet?(id: string): Promise<void>;
+  /** What the player knows of a person (their card), over the game; resolves when it is closed. */
+  openPerson?(npcId: string): Promise<void>;
+  /** The sky over the player now (sun, moon, stars, weather, night eyes, a carried light), for living light. */
+  sky?(): SkyState | null;
   /** The weather where the player is, for the ambience: rain 0..1 (not snow), wind 0..1. */
   weather?(): { rain: number; wind: number };
   /** Read a person's line aloud through the host's text to speech. */
@@ -237,6 +251,8 @@ export interface GameHandle {
   fight: MapFight | null;
   close: () => void;
   audio: GameAudio;
+  /** The sky last applied to the map (living light), for tests. */
+  sky?: () => SkyState | null;
 }
 
 const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
@@ -262,6 +278,14 @@ const pose = signal<Pose>('stand');
 const POSE_NEXT: Record<Pose, Pose> = { stand: 'sit', sit: 'kneel', kneel: 'lie', lie: 'stand' };
 const POSE_LABEL: Record<Pose, string> = { stand: 'Standing', sit: 'Sitting', kneel: 'Kneeling', lie: 'Lying down' };
 const knob = signal({ x: 0, y: 0 });
+/** Menus inside Play: set while the game view is open. */
+let menuAction: ((verb: string, t: Target) => void) | null = null;
+/** Rummaging through your things (a moment before the screen opens). */
+const rummaging = signal(false);
+/** Taking stock of yourself: the world dims behind the Self screen. */
+const selfOpen = signal(false);
+/** The time of day in words, from the sky (no hour unless a clock says so). */
+const timeWord = signal<string | null>(null);
 const ring = signal<{ target: Target; name: string; verbs: Verb[]; x: number; y: number; at: number } | null>(null);
 const describe = signal<{ text: string; placeholder: string } | null>(null);
 /** The first-time hint on screen and where its glow sits (screen pixels; null = no glow, words only). */
@@ -370,9 +394,21 @@ function KeysPanel() {
   );
 }
 
-const QUALITY_LABEL: Record<GamePrefs['quality'], string> = { auto: 'Auto', full: 'Full', light: 'Lighter' };
+const QUALITY_LABEL: Record<GamePrefs['quality'], string> = { auto: 'Auto', full: 'Full', balanced: 'Balanced', light: 'Lighter' };
+const TIER_WORD: Record<Quality, string> = { full: 'full', balanced: 'balanced', light: 'lighter' };
 
-function Menu({ handle }: { handle: { current: GameHandle | null } }) {
+/** Screens outside the world (no diegetic form): in the game menu, under Backstage. */
+const BACKSTAGE: [string, string][] = [
+  ['studio', 'Pictures'],
+  ['creator', 'New character'],
+  ['calendar', 'Calendar'],
+  ['state', 'State'],
+  ['fix', 'Fix state'],
+  ['fields', 'Fields'],
+  ['backstage', 'Backstage log'],
+];
+
+function Menu({ handle, backstage }: { handle: { current: GameHandle | null }; backstage?: (id: string) => Promise<void> }) {
   if (!menuOpen.value) return null;
   const q = prefs.value.quality;
   const tile = (label: string, sub: string | null, onClick: () => void, id: string) => (
@@ -387,11 +423,11 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         {tile(paused.value ? 'Resume' : 'Pause', null, () => togglePause(handle.current), 'pause-tile')}
         {tile(
           'Quality',
-          q === 'auto' ? `Auto (${actualQuality.value === 'full' ? 'full' : 'lighter'})` : QUALITY_LABEL[q],
+          q === 'auto' ? `Auto (${TIER_WORD[actualQuality.value]})` : QUALITY_LABEL[q],
           () => {
-            const next = q === 'auto' ? 'full' : q === 'full' ? 'light' : 'auto';
+            const next = q === 'auto' ? 'full' : q === 'full' ? 'balanced' : q === 'balanced' ? 'light' : 'auto';
             setPrefs({ quality: next });
-            const real: Quality = next === 'light' ? 'light' : 'full';
+            const real: Quality = next === 'auto' ? 'full' : next;
             handle.current?.renderer.setQuality(real);
             actualQuality.value = real;
           },
@@ -417,6 +453,22 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
         {tile('Leave', null, () => handle.current?.close(), 'leave-tile')}
+        {backstage && (
+          <>
+            <div class="iee-game__menuhead">Backstage</div>
+            {BACKSTAGE.map(([id, label]) =>
+              tile(
+                label,
+                null,
+                () => {
+                  menuOpen.value = false;
+                  void backstage(id);
+                },
+                `bs-${id}`,
+              ),
+            )}
+          </>
+        )}
       </nav>
     </div>
   );
@@ -586,6 +638,7 @@ function PlaceView({
     }
     // Outdoors the land on screen moves on before the player reaches its edge.
     const outside = scene.origin !== null;
+    let lastSky: SkyState | null = null;
     if (outside) session.edgeMargin = 12;
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
     const bridge = opts.bridge;
@@ -750,7 +803,19 @@ function PlaceView({
       return t?.keeperId ? (session.actors.find((a) => a.id === `npc:${t.keeperId}`) ?? null) : null;
     };
     const isHearth = (pr: { def: { art: unknown } }) => !!pr.def.art && typeof pr.def.art === 'object' && (pr.def.art as { paint?: string }).paint === 'hearth';
-    session.extraVerbs = (t) => {
+    session.extraVerbs = (t) => [...tavernVerbs(t), ...menuVerbs(t)];
+    /** Menus inside Play: a person's card from tapping them, crafts and cooking at the place itself. */
+    const menuVerbs = (t: Target): Verb[] => {
+      if (!bridge?.openSheet) return [];
+      if (t.kind === 'actor' && t.id.startsWith('npc:') && bridge.openPerson) return [{ id: 'm:person', label: 'What you know' }];
+      if (t.kind === 'prop') {
+        const pr = session.grid.props[t.index];
+        const word = pr?.def.verbs.find((v) => STATION.test(v));
+        if (word) return [{ id: `x:craft:${word}`, label: word.charAt(0).toUpperCase() + word.slice(1) }];
+      }
+      return [];
+    };
+    const tavernVerbs = (t: Target): Verb[] => {
       if (!bridge?.tavern?.()) return [];
       const out: Verb[] = [];
       if (t.kind === 'actor') {
@@ -774,6 +839,12 @@ function PlaceView({
     };
     const onExtra = (verb: string, t: Target) => {
       const name = t.kind === 'actor' ? (session.actors.find((a) => a.id === t.id)?.name ?? 'them') : '';
+      if (verb.startsWith('x:craft:')) {
+        // At the hearth or the bench itself: the crafts screen opens over the place.
+        bridge?.did?.(`set to work at the ${t.kind === 'prop' ? session.nameOf(t) : 'bench'}`);
+        void bridge?.openSheet?.('crafts');
+        return;
+      }
       switch (verb) {
         case 'x:log':
           bridge?.addLog?.();
@@ -811,6 +882,43 @@ function PlaceView({
           return showToast(`You throw ${r.mine.join(' and ')} (${sum(r.mine)}), ${name} throws ${r.theirs.join(' and ')} (${sum(r.theirs)}). ${r.result === 'win' ? 'You win!' : r.result === 'lose' ? 'You lose.' : 'A draw.'}`);
         }
       }
+    };
+    /** The menus from the tap-yourself ring and a person's ring (no walking: they are in your head or hands). */
+    menuAction = (verb: string, t: Target) => {
+      const p = session.player;
+      if (verb === 'm:person' && t.kind === 'actor') {
+        void bridge?.openPerson?.(t.id.slice(4));
+        return;
+      }
+      if (verb === 'm:things') {
+        // Rummaging takes a moment: down on one knee, a little time passes, the world keeps going.
+        const was = p.pose;
+        session.act({ kind: 'self' }, 'pose:kneel');
+        audio.play('step', 0.6);
+        bridge?.passTime?.(20);
+        rummaging.value = true;
+        showToast('You go through your things…');
+        const id = setTimeout(() => {
+          rummaging.value = false;
+          void bridge?.openSheet?.('inventory').then(() => {
+            if (session.player.pose === 'kneel' && was !== 'kneel') session.act({ kind: 'self' }, was === 'stand' ? 'stand' : `pose:${was}`);
+          });
+        }, 900);
+        thunders.push(id);
+        return;
+      }
+      if (verb === 'm:self') {
+        // Stopping to feel your body: the world dims around you while you take stock.
+        selfOpen.value = true;
+        void bridge?.openSheet?.('self').then(() => (selfOpen.value = false));
+        return;
+      }
+      if (verb === 'm:map') {
+        audio.play('door', 0.3);
+        void bridge?.openSheet?.('map');
+        return;
+      }
+      if (verb === 'm:magic') void bridge?.openSheet?.('magic');
     };
     const unwatchWorld = bridge?.watch(syncWorld);
     void (outside ? Promise.resolve(null) : (bridge?.loadLayout(place.id) ?? Promise.resolve(null)))
@@ -951,19 +1059,23 @@ function PlaceView({
         if (fightVer.value !== fight.version) fightVer.value = fight.version;
       };
     }
-    const initial: Quality = prefs.value.quality === 'light' ? 'light' : 'full';
+    const initial: Quality = prefs.value.quality === 'auto' ? 'full' : prefs.value.quality;
     actualQuality.value = initial;
     let started = 0;
     let lowSeconds = 0;
     renderer.onStats = (s) => {
       stats.value = { ...s };
-      if (prefs.value.quality !== 'auto' || renderer.getQuality() !== 'full' || document.visibilityState !== 'visible') return;
+      if (prefs.value.quality !== 'auto' || renderer.getQuality() === 'light' || document.visibilityState !== 'visible') return;
       if (performance.now() - started < 3000) return;
       lowSeconds = s.fps < 48 ? lowSeconds + 1 : 0;
       if (lowSeconds >= 3) {
-        renderer.setQuality('light');
-        actualQuality.value = 'light';
-        showToast('Switched to the lighter mode for smoother play. Change it in the menu.');
+        // Step down one tier at a time: full, then balanced, then lighter.
+        const next: Quality = renderer.getQuality() === 'full' ? 'balanced' : 'light';
+        renderer.setQuality(next);
+        actualQuality.value = next;
+        lowSeconds = 0;
+        started = performance.now();
+        if (next === 'light') showToast('Switched to the lighter mode for smoother play. Change it in the menu.');
       }
     };
 
@@ -1141,7 +1253,8 @@ function PlaceView({
           renderer.easeZoom(to * 0.45, to, 2.6);
           showCaption(opts.opening);
         }
-        handle.current = { session, renderer, fight, close, audio };
+        skyTick(true);
+        handle.current = { session, renderer, fight, close, audio, sky: () => lastSky };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
       })
@@ -1212,6 +1325,40 @@ function PlaceView({
     let nextOverheard = performance.now() + 25000;
     let nextTime = performance.now() + 30000;
     let nextTavern = 0;
+    let nextSky = 0;
+    const thunders: ReturnType<typeof setTimeout>[] = [];
+    // Lightning: thunder follows after the distance, quieter when far.
+    renderer.onBolt = (d) => {
+      thunders.push(setTimeout(() => audio.play('thunder', Math.max(0.3, 1 - d / 6)), d * 1000));
+    };
+    /** Living light: the ambient follows the sky and the hour; a carried torch lights the way. */
+    const skyTick = (instant: boolean) => {
+      const sky = scene.back ? null : bridge?.sky?.();
+      if (!sky) return;
+      const deck = !!scene.ship && !place.id.endsWith('~hold');
+      // A test or a curious player can force the weather on screen: localStorage iee:game:weather = {"rain":1,...}.
+      let forced: Partial<SkyState>;
+      try {
+        forced = JSON.parse(localStorage.getItem('iee:game:weather') ?? '{}') as Partial<SkyState>;
+      } catch {
+        forced = {};
+      }
+      const s = { ...sky, ...forced, outdoors: outside || deck };
+      renderer.setAmbient(ambientFor(s, place.vibe.ambient), instant);
+      const share = sunShare(s);
+      renderer.setSun(share > 0 ? { az: s.sunAz, alt: s.sunAlt, share } : null);
+      const c = s.carried ? CARRIED_LIGHT[s.carried.kind] : null;
+      renderer.setCarriedLight(s.carried && c ? { radius: s.carried.radiusM, color: c.color, intensity: c.intensity, flicker: c.flicker, heightM: 1.1 } : null);
+      renderer.setWeather({ rain: s.rain, snow: s.snow, wind: s.wind, fog: s.fog, thunder: !!s.thunder, outdoors: s.outdoors });
+      const b = bridge?.body?.();
+      const look = postFor({ sunAlt: s.sunAlt, outdoors: s.outdoors, rain: s.rain, pain: b?.pain ?? 0, fear: b?.fear ?? 0, drunk: b?.drunk ?? 0, cold: b?.cold ?? 0, calm: renderer.calm });
+      // Taking stock of yourself: the world fades back while you feel your body.
+      if (selfOpen.value) renderer.setPost({ ...look, drain: Math.max(look.drain, 0.7), vignette: look.vignette + 0.35 });
+      else renderer.setPost(look);
+      const clock = bridge?.clock?.();
+      timeWord.value = clock ? timeWords(clock.seconds, s) : null;
+      lastSky = s;
+    };
     let nextBreath = 0;
     let nextGrowl = performance.now() + 25000;
     let bodyAt = 0;
@@ -1350,6 +1497,10 @@ function PlaceView({
         nextTime = now + 30000;
         bridge.passTime(180);
       }
+      if (now >= nextSky) {
+        nextSky = now + 1000;
+        skyTick(false);
+      }
       if (now >= nextTavern) {
         nextTavern = now + 2000;
         tavernTick(now);
@@ -1413,6 +1564,10 @@ function PlaceView({
         bridge?.saveLayout(place.id, session.layout());
       }
       if (longTimer) clearTimeout(longTimer);
+      for (const t of thunders) clearTimeout(t);
+      menuAction = null;
+      rummaging.value = false;
+      selfOpen.value = false;
       ring.value = null;
       describe.value = null;
       fightSig.value = null;
@@ -1446,6 +1601,11 @@ function PlaceView({
         <span class="iee-game__place" data-testid="iee-game-place">
           {scene.def.name}
         </span>
+        {timeWord.value && (
+          <span class="iee-game__time" data-testid="iee-game-time">
+            {timeWord.value}
+          </span>
+        )}
         <button type="button" class={`iee-game__btn ${paused.value ? 'is-on' : ''}`} onClick={() => togglePause(handle.current)} aria-label={paused.value ? 'Resume' : 'Pause'} data-testid="iee-game-pause">
           {paused.value ? '▶' : '❚❚'}
         </button>
@@ -1455,7 +1615,7 @@ function PlaceView({
       </div>
       {prefs.value.fps && s && (
         <div class="iee-game__fps" data-testid="iee-game-fps">
-          {s.fps} fps · {s.workMs} ms · {actualQuality.value === 'full' ? 'full' : 'lighter'}
+          {s.fps} fps · {s.workMs} ms · {TIER_WORD[actualQuality.value]}
         </div>
       )}
       {paused.value && <div class="iee-game__paused">Paused</div>}
@@ -1552,7 +1712,7 @@ function PlaceView({
       <FightPopover cards={opts.bridge?.fight?.cards() ?? []} />
       <Ring handle={handle} bridge={opts.bridge} />
       <Describe bridge={opts.bridge} />
-      <Menu handle={handle} />
+      <Menu handle={handle} backstage={opts.bridge?.openSheet} />
       {keysOpen.value && <KeysPanel />}
       {feltOff.value && <FeltOff bridge={opts.bridge} handle={handle} place={scene.def} />}
       {artOpen.value && (
@@ -1572,6 +1732,21 @@ function PlaceView({
   );
 }
 
+/** Props you work at: tapping them opens the crafts screen there (a same-named story verb is replaced). */
+const STATION = /^(cook|brew|bake|craft|forge|smith|sew|mend|tan|carve|work)\b/i;
+
+/** Tap yourself: your things, taking stock of yourself, a spell if you know one, your map if you carry one. */
+function selfMenus(bridge: GameBridge): Verb[] {
+  const m = bridge.menus?.() ?? { spells: false, map: false };
+  const out: Verb[] = [
+    { id: 'm:things', label: 'Your things' },
+    { id: 'm:self', label: 'Take stock' },
+  ];
+  if (m.spells) out.push({ id: 'm:magic', label: 'Cast' });
+  if (m.map) out.push({ id: 'm:map', label: 'Your map' });
+  return out;
+}
+
 /** In a fight the player moves only by fight actions, so the joystick and jump button step aside. */
 function inFight(): boolean {
   void fightVer.value;
@@ -1579,7 +1754,8 @@ function inFight(): boolean {
 }
 
 function openRing(session: PlaceSession, t: Target, x: number, y: number, bridge?: GameBridge) {
-  const verbs = session.verbsFor(t, t.kind === 'self' ? (bridge?.heldItems() ?? []) : []);
+  let verbs = session.verbsFor(t, t.kind === 'self' ? (bridge?.heldItems() ?? []) : []);
+  if (t.kind === 'self' && bridge?.openSheet && !session.riding) verbs = [...selfMenus(bridge), ...verbs];
   if (!verbs.length) return;
   const name = t.kind === 'self' ? session.player.name : t.kind === 'floor' ? 'Here' : session.nameOf(t);
   ring.value = { target: t, name: name.charAt(0).toUpperCase() + name.slice(1), verbs, x, y, at: performance.now() };
@@ -1664,6 +1840,7 @@ function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; brid
   const cy = Math.min(Math.max(r.y, radius + 70), vh - radius - 40);
   const pick = (v: Verb) => {
     ring.value = null;
+    if (v.id.startsWith('m:')) return menuAction?.(v.id, r.target);
     handle.current?.session.act(r.target, v.id);
   };
   return (

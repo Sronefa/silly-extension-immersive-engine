@@ -9,7 +9,8 @@ import type { World } from '../core/world';
 import type { Vehicle } from '../systems/vehicles';
 import { hereWeather } from '../systems/weather';
 import { deckPlaces, VEHICLE_DEFS } from '../game/vehicles';
-import { lightView } from '../systems/light/model';
+import { OPENING_SHARE, SOURCE_RADIUS_M, lightView, nightGain, placeLight, skyLux, sunAltitude, sunAzimuth } from '../systems/light/model';
+import { isOutdoors } from '../systems/weather';
 import { calendarFor } from '../systems/time';
 import { isSuccess } from '../systems/mechanics/grades';
 import { rating, resolveCheck } from '../systems/mechanics/resolve';
@@ -29,6 +30,9 @@ import { needViews } from '../systems/body/views';
 import { environment } from '../systems/body/physiology';
 import { profile } from '../systems/body/profile';
 import { PLAYER } from '../systems/people/schema';
+import { isCarried, items } from '../systems/inventory/rules';
+import type { SheetId } from './state';
+import { inGame, openCard, openPerson, openSheet, show } from './state';
 
 /** When the fire in each inn last had a log (game seconds), kept per world. */
 const fires = new Map<string, number>();
@@ -116,6 +120,22 @@ function barksOf(app: EngineApp): BarkService {
 }
 
 type GameModule = typeof Game;
+/** Open one of the engine's screens over the game view; resolves once it is closed again. */
+function overGame(open: () => void, closed: () => boolean): Promise<void> {
+  open();
+  return new Promise((done) => {
+    let stop: (() => void) | null = null;
+    stop = effect(() => {
+      void openSheet.value;
+      void openCard.value;
+      if (!closed()) return;
+      done();
+      // Stopped after the first run has returned (effect runs once at once).
+      queueMicrotask(() => stop?.());
+    });
+  });
+}
+
 let loading: Promise<GameModule> | null = null;
 let close: (() => void) | null = null;
 
@@ -275,7 +295,19 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       const serious = views.filter((v) => v.urgency >= 70).sort((a, b) => b.urgency - a.urgency)[0];
       // Badly hurt: a grave fresh wound, heavy bleeding, or a lot of blood lost (the heartbeat).
       const hurt = w.body.wounds.some((x) => x.healed < 0.5 && (x.severity >= 4 || x.bleeding >= 200)) || w.body.needs.bloodLossMl >= 1000;
-      return { hunger: hunger && hunger.urgency > 0 ? Math.min(1, hunger.level / 80) : 0, cold, limp, breath: air < 6 || cold >= 0.7, serious: serious ? serious.word : null, hurt };
+      const painV = views.find((v) => v.id === 'pain')?.level ?? 0;
+      const drink = w.body.conditions.find((c) => /drunk|tipsy|intoxicated/i.test(c.name));
+      return {
+        hunger: hunger && hunger.urgency > 0 ? Math.min(1, hunger.level / 80) : 0,
+        cold,
+        limp,
+        breath: air < 6 || cold >= 0.7,
+        serious: serious ? serious.word : null,
+        hurt,
+        pain: Math.max(0, Math.min(1, (painV - 25) / 60)),
+        fear: Math.max(0, Math.min(1, (w.body.needs.stress - 50) / 50)),
+        drunk: drink ? (/tipsy/i.test(drink.name) ? 0.4 : 1) : 0,
+      };
     },
     jobDone(keeper) {
       const why = app.act([
@@ -297,6 +329,48 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     },
     async feltOff(note, game, screenshot) {
       return saveReport(app, buildReport(app, note, game, screenshot));
+    },
+    menus() {
+      const w = world();
+      if (!w) return { spells: false, map: false };
+      const carried = items(w).filter((i) => isCarried(w, i));
+      return {
+        spells: Object.keys(w.magic.grimoire).length > 0,
+        map: carried.some((i) => !!w.geo.maps[i.id] || i.template === 'map' || i.tags.includes('map')),
+      };
+    },
+    openSheet(id) {
+      return overGame(() => show(id as SheetId), () => openSheet.value === null);
+    },
+    openPerson(npcId) {
+      return overGame(() => openPerson(npcId), () => openCard.value === null);
+    },
+    sky() {
+      const w = world();
+      if (!w) return null;
+      const cal = calendarFor(w);
+      const t = w.clock.seconds;
+      const lat = w.settings.latitude;
+      const here = hereWeather(w);
+      const pl = placeLight(w, w.player.placeId);
+      const view = lightView(w, cal);
+      const src = view.source?.carried ? view.source : null;
+      const snowy = /snow|sleet|hail/.test(here.kind);
+      return {
+        outdoors: isOutdoors(w) && !pl,
+        skyLog: Math.log10(Math.max(1e-6, skyLux(w, cal, t))),
+        sunAlt: sunAltitude(t, lat),
+        sunAz: sunAzimuth(t, lat),
+        cloud: here.cloud,
+        fog: here.fog,
+        rain: snowy ? 0 : here.precip,
+        snow: snowy ? here.precip : 0,
+        wind: here.wind / 3,
+        nightGain: nightGain(w),
+        share: pl ? OPENING_SHARE[pl.openings] : 0.05,
+        thunder: here.thunder,
+        carried: src ? { kind: src.kind, radiusM: SOURCE_RADIUS_M[src.kind] } : null,
+      };
     },
     weather() {
       const w = world();
@@ -741,6 +815,8 @@ export async function openGame(app: EngineApp, options: OpenGameOptions = {}): P
     throw error;
   }
   if (close) return;
+  document.documentElement.classList.add('iee-in-game');
+  inGame.value = true;
   const name = app.world.value?.player.name || app.host.getNames().user || 'You';
   const world = app.world.value;
   const last = [...app.host.getChat()].reverse().find((m) => !m.isUser && !m.isSystem);
@@ -758,6 +834,10 @@ export async function openGame(app: EngineApp, options: OpenGameOptions = {}): P
         if (w) onChange(mod.playerSpec(w));
       }),
     bridge: app.world.value ? bridgeFor(app) : undefined,
-    onClose: () => (close = null),
+    onClose: () => {
+      close = null;
+      inGame.value = false;
+      document.documentElement.classList.remove('iee-in-game');
+    },
   });
 }
