@@ -33,7 +33,8 @@ import { Captions, caption, showCaption } from './Captions';
 import type { Hint, HintId } from './hints';
 import { loadShown, nextHint, saveShown } from './hints';
 import type { SkyState } from './sky';
-import { CARRIED_LIGHT, ambientFor } from './sky';
+import { CARRIED_LIGHT, ambientFor, sunShare } from './sky';
+import { postFor } from './post';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -82,7 +83,7 @@ export interface GameBridge {
   /** Someone noticed how the player looks: they remember it. */
   noticed?(id: string, look: string): void;
   /** Body cues before words: hunger and cold 0..1, a limp, breath fog, and a word only when it is serious. */
-  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null; hurt?: boolean };
+  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null; hurt?: boolean; pain?: number; fear?: number; drunk?: number };
   /** The help-out job is done: a meal and a bed. */
   jobDone?(keeper: string): void;
   /** Closing time: take a room, or leave. */
@@ -376,7 +377,8 @@ function KeysPanel() {
   );
 }
 
-const QUALITY_LABEL: Record<GamePrefs['quality'], string> = { auto: 'Auto', full: 'Full', light: 'Lighter' };
+const QUALITY_LABEL: Record<GamePrefs['quality'], string> = { auto: 'Auto', full: 'Full', balanced: 'Balanced', light: 'Lighter' };
+const TIER_WORD: Record<Quality, string> = { full: 'full', balanced: 'balanced', light: 'lighter' };
 
 function Menu({ handle }: { handle: { current: GameHandle | null } }) {
   if (!menuOpen.value) return null;
@@ -393,11 +395,11 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         {tile(paused.value ? 'Resume' : 'Pause', null, () => togglePause(handle.current), 'pause-tile')}
         {tile(
           'Quality',
-          q === 'auto' ? `Auto (${actualQuality.value === 'full' ? 'full' : 'lighter'})` : QUALITY_LABEL[q],
+          q === 'auto' ? `Auto (${TIER_WORD[actualQuality.value]})` : QUALITY_LABEL[q],
           () => {
-            const next = q === 'auto' ? 'full' : q === 'full' ? 'light' : 'auto';
+            const next = q === 'auto' ? 'full' : q === 'full' ? 'balanced' : q === 'balanced' ? 'light' : 'auto';
             setPrefs({ quality: next });
-            const real: Quality = next === 'light' ? 'light' : 'full';
+            const real: Quality = next === 'auto' ? 'full' : next;
             handle.current?.renderer.setQuality(real);
             actualQuality.value = real;
           },
@@ -958,19 +960,23 @@ function PlaceView({
         if (fightVer.value !== fight.version) fightVer.value = fight.version;
       };
     }
-    const initial: Quality = prefs.value.quality === 'light' ? 'light' : 'full';
+    const initial: Quality = prefs.value.quality === 'auto' ? 'full' : prefs.value.quality;
     actualQuality.value = initial;
     let started = 0;
     let lowSeconds = 0;
     renderer.onStats = (s) => {
       stats.value = { ...s };
-      if (prefs.value.quality !== 'auto' || renderer.getQuality() !== 'full' || document.visibilityState !== 'visible') return;
+      if (prefs.value.quality !== 'auto' || renderer.getQuality() === 'light' || document.visibilityState !== 'visible') return;
       if (performance.now() - started < 3000) return;
       lowSeconds = s.fps < 48 ? lowSeconds + 1 : 0;
       if (lowSeconds >= 3) {
-        renderer.setQuality('light');
-        actualQuality.value = 'light';
-        showToast('Switched to the lighter mode for smoother play. Change it in the menu.');
+        // Step down one tier at a time: full, then balanced, then lighter.
+        const next: Quality = renderer.getQuality() === 'full' ? 'balanced' : 'light';
+        renderer.setQuality(next);
+        actualQuality.value = next;
+        lowSeconds = 0;
+        started = performance.now();
+        if (next === 'light') showToast('Switched to the lighter mode for smoother play. Change it in the menu.');
       }
     };
 
@@ -1221,15 +1227,32 @@ function PlaceView({
     let nextTime = performance.now() + 30000;
     let nextTavern = 0;
     let nextSky = 0;
+    const thunders: ReturnType<typeof setTimeout>[] = [];
+    // Lightning: thunder follows after the distance, quieter when far.
+    renderer.onBolt = (d) => {
+      thunders.push(setTimeout(() => audio.play('thunder', Math.max(0.3, 1 - d / 6)), d * 1000));
+    };
     /** Living light: the ambient follows the sky and the hour; a carried torch lights the way. */
     const skyTick = (instant: boolean) => {
       const sky = scene.back ? null : bridge?.sky?.();
       if (!sky) return;
       const deck = !!scene.ship && !place.id.endsWith('~hold');
-      const s = { ...sky, outdoors: outside || deck || (sky.outdoors && !scene.buildingId && !scene.ship) };
+      // A test or a curious player can force the weather on screen: localStorage iee:game:weather = {"rain":1,...}.
+      let forced: Partial<SkyState>;
+      try {
+        forced = JSON.parse(localStorage.getItem('iee:game:weather') ?? '{}') as Partial<SkyState>;
+      } catch {
+        forced = {};
+      }
+      const s = { ...sky, ...forced, outdoors: outside || deck };
       renderer.setAmbient(ambientFor(s, place.vibe.ambient), instant);
+      const share = sunShare(s);
+      renderer.setSun(share > 0 ? { az: s.sunAz, alt: s.sunAlt, share } : null);
       const c = s.carried ? CARRIED_LIGHT[s.carried.kind] : null;
       renderer.setCarriedLight(s.carried && c ? { radius: s.carried.radiusM, color: c.color, intensity: c.intensity, flicker: c.flicker, heightM: 1.1 } : null);
+      renderer.setWeather({ rain: s.rain, snow: s.snow, wind: s.wind, fog: s.fog, thunder: !!s.thunder, outdoors: s.outdoors });
+      const b = bridge?.body?.();
+      renderer.setPost(postFor({ sunAlt: s.sunAlt, outdoors: s.outdoors, rain: s.rain, pain: b?.pain ?? 0, fear: b?.fear ?? 0, drunk: b?.drunk ?? 0, cold: b?.cold ?? 0, calm: renderer.calm }));
       lastSky = s;
     };
     let nextBreath = 0;
@@ -1437,6 +1460,7 @@ function PlaceView({
         bridge?.saveLayout(place.id, session.layout());
       }
       if (longTimer) clearTimeout(longTimer);
+      for (const t of thunders) clearTimeout(t);
       ring.value = null;
       describe.value = null;
       fightSig.value = null;
@@ -1479,7 +1503,7 @@ function PlaceView({
       </div>
       {prefs.value.fps && s && (
         <div class="iee-game__fps" data-testid="iee-game-fps">
-          {s.fps} fps · {s.workMs} ms · {actualQuality.value === 'full' ? 'full' : 'lighter'}
+          {s.fps} fps · {s.workMs} ms · {TIER_WORD[actualQuality.value]}
         </div>
       )}
       {paused.value && <div class="iee-game__paused">Paused</div>}

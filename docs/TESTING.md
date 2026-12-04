@@ -233,3 +233,9 @@ the defaults.
 `tests/browser/st-felt-off.spec.ts` checks "this felt off" (next steps, phase F): from the game menu, a note and Save
 download a report with the note, the last turn, the world, the game view's state and a JPEG of the map, and keep it on
 the device. `tests/game/report.test.ts` covers the last turn and the file name.
+
+`tests/browser/st-look.spec.ts` checks the Play core look: a village at noon, at sunset (long sun shadows, warm light)
+and at night with a lit torch carried (the light follows the player), forced rain with lightning, snow and fog
+(localStorage `iee:game:weather` overrides the weather shown, for tests and screenshots), and the tavern at night by
+lamplight. It holds the Full tier (`iee.game.prefs` quality `full`), since the cloud machine draws in software and
+the automatic switch would step down; the real frame-rate check is on the phone. Screenshots go to `test-results/look-*.png`.

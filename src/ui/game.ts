@@ -276,7 +276,19 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       const serious = views.filter((v) => v.urgency >= 70).sort((a, b) => b.urgency - a.urgency)[0];
       // Badly hurt: a grave fresh wound, heavy bleeding, or a lot of blood lost (the heartbeat).
       const hurt = w.body.wounds.some((x) => x.healed < 0.5 && (x.severity >= 4 || x.bleeding >= 200)) || w.body.needs.bloodLossMl >= 1000;
-      return { hunger: hunger && hunger.urgency > 0 ? Math.min(1, hunger.level / 80) : 0, cold, limp, breath: air < 6 || cold >= 0.7, serious: serious ? serious.word : null, hurt };
+      const painV = views.find((v) => v.id === 'pain')?.level ?? 0;
+      const drink = w.body.conditions.find((c) => /drunk|tipsy|intoxicated/i.test(c.name));
+      return {
+        hunger: hunger && hunger.urgency > 0 ? Math.min(1, hunger.level / 80) : 0,
+        cold,
+        limp,
+        breath: air < 6 || cold >= 0.7,
+        serious: serious ? serious.word : null,
+        hurt,
+        pain: Math.max(0, Math.min(1, (painV - 25) / 60)),
+        fear: Math.max(0, Math.min(1, (w.body.needs.stress - 50) / 50)),
+        drunk: drink ? (/tipsy/i.test(drink.name) ? 0.4 : 1) : 0,
+      };
     },
     jobDone(keeper) {
       const why = app.act([
@@ -322,6 +334,7 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         wind: here.wind / 3,
         nightGain: nightGain(w),
         share: pl ? OPENING_SHARE[pl.openings] : 0.05,
+        thunder: here.thunder,
         carried: src ? { kind: src.kind, radiusM: SOURCE_RADIUS_M[src.kind] } : null,
       };
     },

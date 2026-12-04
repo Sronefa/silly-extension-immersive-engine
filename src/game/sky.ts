@@ -22,6 +22,8 @@ export interface SkyState {
   rain: number;
   snow: number;
   wind: number;
+  /** A thunderstorm: lightning on the map. */
+  thunder?: boolean;
   /** Night vision from the race, in log10 lux gained in faint light (0 for humans). */
   nightGain: number;
   /** Indoors: share of the sky's light the openings let in (0 shut, 0.02 few windows, 0.4 open). */
@@ -65,8 +67,8 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 /** The golden hour: the low sun turns the light warm, strongest just above the horizon. */
 function warmth(sunAlt: number, cloud: number): number {
-  if (sunAlt < -5 || sunAlt > 14) return 0;
-  const k = sunAlt < 2 ? clamp01((sunAlt + 5) / 7) : clamp01((14 - sunAlt) / 12);
+  if (sunAlt < -5 || sunAlt > 16) return 0;
+  const k = sunAlt < 3 ? clamp01((sunAlt + 5) / 8) : clamp01((16 - sunAlt) / 13);
   return k * (1 - 0.7 * cloud);
 }
 
@@ -76,7 +78,7 @@ export function outdoorAmbient(s: SkyState): RGB {
   const gain = s.skyLog < 1.5 ? s.nightGain * clamp01((s.skyLog + 4) / 2) : 0;
   let c = ramp(s.skyLog + gain);
   const w = warmth(s.sunAlt, s.cloud);
-  if (w > 0) c = mix(c, [c[0] * 1.08 + 18, c[1] * 0.86, c[2] * 0.66], w);
+  if (w > 0) c = mix(c, [c[0] * 1.04 + 26, c[1] * 0.8, c[2] * 0.56], w);
   // Night eyes see in grey: a race's night vision drains the blue a little.
   if (gain > 0.3) {
     const g = (c[0] + c[1] + c[2]) / 3;
@@ -116,6 +118,15 @@ export function hexRgb(hex: string): RGB {
 /** The ambient light for the place now, as a number for the renderer. */
 export function ambientFor(s: SkyState, vibeAmbient: string): number {
   return rgbNum(s.outdoors ? outdoorAmbient(s) : indoorAmbient(s, hexRgb(vibeAmbient)));
+}
+
+/**
+ * Share of the open-air light that comes straight from the sun (it casts shadows); the rest is skylight. Most on a
+ * clear day with the sun well up, none under thick cloud, in fog or at night.
+ */
+export function sunShare(s: SkyState): number {
+  if (!s.outdoors || s.sunAlt <= 0) return 0;
+  return 0.5 * clamp01(s.sunAlt / 3) * (1 - s.cloud) ** 1.5 * (1 - s.fog) * (1 - 0.6 * Math.max(s.rain, s.snow));
 }
 
 /** How a carried light looks on the map. */

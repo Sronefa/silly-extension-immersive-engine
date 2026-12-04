@@ -12,7 +12,7 @@ export interface SoundPrefs {
   haptics: boolean;
 }
 
-export type Sfx = 'step' | 'door' | 'hit' | 'fall' | 'dice' | 'plate' | 'log' | 'coin' | 'heart';
+export type Sfx = 'step' | 'door' | 'hit' | 'fall' | 'dice' | 'plate' | 'log' | 'coin' | 'heart' | 'thunder';
 
 export interface Ambience {
   /** 0..1: how full the room is. */
@@ -156,6 +156,11 @@ export class GameAudio {
       case 'heart':
         this.thud(t, 55, 0.4);
         return this.thud(t + 0.16, 50, 0.3);
+      case 'thunder':
+        // A rolling rumble: low noise swelling and dying away, louder when near.
+        this.thud(t, 45, 0.5 * strength);
+        for (let i = 0; i < 6; i++) this.burst(t + i * 0.25 + Math.random() * 0.2, 0.6 + Math.random() * 0.5, 120 + Math.random() * 80, 0.7, 0.3 * strength * (1 - i / 7));
+        return;
     }
   }
 
