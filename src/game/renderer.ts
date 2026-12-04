@@ -15,7 +15,8 @@ import { PROPS, WALL_PROPS, doorway, paintFire, paintLightBlob, paintMarker } fr
 import type { Edges } from './paint/tiles';
 import { EDGE_FLOORS, FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
 import { S, hashString } from './paint/util';
-import type { Actor, MoveInput, PlaceSession, Target } from './session';
+import type { Actor, MoveInput, PlaceSession, Target, VehicleBody } from './session';
+import { paintVehicle } from './vehicles';
 import { sizeZoom } from './session';
 
 export type Quality = 'full' | 'light';
@@ -63,7 +64,6 @@ interface ActorView {
   /** The spec last painted (by reference, so the check each frame is cheap). */
   painted: Actor['spec'];
 }
-
 
 interface PropView {
   prop: PlacedProp;
@@ -135,6 +135,9 @@ export class IsoRenderer {
   private readonly atlas = new Atlas();
   private readonly actors: ActorView[] = [];
   private actorsVersion = -1;
+  private vehicleViews: { v: VehicleBody; sprite: Sprite; key: string }[] = [];
+  private vehiclesVersion = -1;
+  private readonly vehicleTextures = new Map<string, Frame>();
   private hadStreaks = false;
   private readonly decalLayer = new Graphics();
   private decalsVersion = -1;
@@ -616,6 +619,54 @@ export class IsoRenderer {
     for (const a of this.session.everyone) if (!shown.has(a)) this.addActorView(a);
   }
 
+  /** Mounts, carts and boats: one placeholder painting per type and facing, moved every frame. */
+  private vehicleFrame(v: VehicleBody): { frame: Frame; key: string } {
+    const alongX = Math.abs(v.dir.x) >= Math.abs(v.dir.y);
+    const sign = (alongX ? v.dir.x : v.dir.y) >= 0 ? 1 : -1;
+    const k = `${v.type}:${alongX ? 'x' : 'y'}:${sign}`;
+    let f = this.vehicleTextures.get(k);
+    if (!f) {
+      const painted = paintVehicle(v.def, alongX, sign);
+      f = { texture: Texture.from(painted.canvas), ox: painted.ox, oy: painted.oy };
+      this.vehicleTextures.set(k, f);
+    }
+    return { frame: f, key: k };
+  }
+
+  private syncVehicles(): void {
+    if (this.vehiclesVersion !== this.session.vehiclesVersion) {
+      this.vehiclesVersion = this.session.vehiclesVersion;
+      for (const vv of this.vehicleViews) vv.sprite.destroy();
+      this.vehicleViews = this.session.vehicles.map((v) => {
+        const { frame, key: k } = this.vehicleFrame(v);
+        const sprite = frameSprite(frame);
+        this.sorted.addChild(sprite);
+        return { v, sprite, key: k };
+      });
+    }
+    const p = this.session.player;
+    for (const vv of this.vehicleViews) {
+      const v = vv.v;
+      const { frame, key: k } = this.vehicleFrame(v);
+      if (k !== vv.key) {
+        vv.sprite.texture = frame.texture;
+        vv.sprite.anchor.set((frame.ox * S) / frame.texture.width, (frame.oy * S) / frame.texture.height);
+        vv.key = k;
+      }
+      const bob = v.moving ? Math.abs(Math.sin(v.stride * 3)) * 1.5 : 0;
+      const pos = toScreen(v.x, v.y, v.z);
+      vv.sprite.position.set(pos.x, pos.y - bob);
+      const [r, c] = tileOf(v.x, v.y);
+      vv.sprite.zIndex = key(r, c, 300, v.x + v.y);
+      if (this.session.riding === v) {
+        const pv = this.actors.find((a) => a.actor === p);
+        // The rider sits on top; a cart pusher walks behind it.
+        if (pv) vv.sprite.zIndex = v.def.pushed ? pv.root.zIndex + 1 : pv.root.zIndex - 1;
+      }
+      vv.sprite.visible = this.shows(v.x, v.y);
+    }
+  }
+
   /** Blood on the floor: placeholder ellipses until the pack has decal art. */
   private syncDecals(): void {
     if (this.decalsVersion === this.session.decalsVersion) return;
@@ -638,10 +689,13 @@ export class IsoRenderer {
     for (const st of this.session.streaks) {
       const a = toScreen(st.from.x, st.from.y, st.from.z);
       const b = toScreen(st.to.x, st.to.y, st.to.z);
-      const k = 1 - st.life / 0.45;
+      const k = 1 - st.life / st.max;
+      const lift = st.lift ?? 30;
       const hx = a.x + (b.x - a.x) * Math.min(1, k * 2);
-      const hy = a.y + (b.y - a.y) * Math.min(1, k * 2) - 30;
-      g.moveTo(a.x, a.y - 30).lineTo(hx, hy).stroke({ color: 0xfff2c0, width: 2, alpha: Math.max(0, st.life / 0.45) });
+      const hy = a.y + (b.y - a.y) * Math.min(1, k * 2) - lift;
+      g.moveTo(a.x, a.y - lift)
+        .lineTo(hx, hy)
+        .stroke({ color: st.color ?? 0xfff2c0, width: 2, alpha: Math.max(0, st.life / st.max) * 0.8 });
     }
   }
 
@@ -711,6 +765,7 @@ export class IsoRenderer {
     this.syncItems();
     this.syncFog();
     this.syncActorList();
+    this.syncVehicles();
     this.syncDecals();
     for (const v of this.actors) this.syncActor(v, dt);
     if (this.session.streaks.length || this.streakLayer.children.length || this.hadStreaks) {
@@ -729,7 +784,9 @@ export class IsoRenderer {
     const h = this.app.screen.height;
     const z = this.scale;
     this.world.scale.set(z);
-    this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z));
+    // Aboard a moving ship the deck rides the swell.
+    const swell = this.session.drift ? Math.sin(this.time * 1.3) * 3 * Math.min(1, Math.hypot(this.session.drift.dx, this.session.drift.dy)) : 0;
+    this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z + swell));
     this.updateFade(ps);
     this.cull(w, h, z);
     this.updateMarker();
@@ -888,6 +945,11 @@ export class IsoRenderer {
       if (!v.root.visible || !inBox(v.body, 0.3)) continue;
       return v.actor === this.session.player ? { kind: 'self' } : { kind: 'actor', id: v.actor.id };
     }
+    const rides = [...this.vehicleViews].sort((a, b) => b.sprite.zIndex - a.sprite.zIndex);
+    for (const vv of rides) {
+      if (vv.v === this.session.riding || !vv.sprite.visible) continue;
+      if (inBox(vv.sprite, 0.15)) return { kind: 'vehicle', id: vv.v.id };
+    }
     if (ground) {
       let best: { id: string; d: number } | null = null;
       for (const it of this.session.items) {
@@ -1027,6 +1089,15 @@ export class IsoRenderer {
 
   /** Screen position (CSS pixels) of a tap target (a little above the ground for people and props). */
   screenOfTarget(t: Target): Vec2 {
+    if (t.kind === 'self' || t.kind === 'actor') {
+      // Where the body is drawn (a rider sits up on the saddle), so a tap there hits them.
+      const who = t.kind === 'self' ? this.session.player : this.session.actors.find((a) => a.id === t.id);
+      const view = who && this.actors.find((v) => v.actor === who);
+      if (view?.root.visible) {
+        const b = view.body.getBounds();
+        return { x: b.x + b.width / 2, y: b.y + b.height * 0.6 };
+      }
+    }
     const p = t.kind === 'self' ? this.session.player : t.kind === 'floor' ? t : this.session.pointOf(t);
     if (!p) return { x: this.app.screen.width / 2, y: this.app.screen.height / 2 };
     const s = this.screenOf(p.x, p.y);
@@ -1054,6 +1125,7 @@ export class IsoRenderer {
     this.app.destroy({ removeView: true }, { children: true });
     for (const v of this.actors) v.sheet.destroy();
     for (const t of this.itemTextures.values()) t.texture.destroy(true);
+    for (const t of this.vehicleTextures.values()) t.texture.destroy(true);
     this.atlas.destroy();
   }
 }

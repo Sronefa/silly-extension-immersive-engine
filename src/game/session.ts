@@ -7,6 +7,8 @@ import type { Vec2 } from './iso';
 import { LEVEL_M, facingOf, screenDirToWorld } from './iso';
 import { canStand, findPath, moveWithCollision, nearestWalkable } from './nav';
 import type { ActorDef, Pack, PlaceDef } from './pack';
+import type { VehicleDef } from './vehicles';
+import { gaitFor } from './vehicles';
 import { GRAVITY, bodyHeight, canOccupy, climbReach, fallHarm, jumpHeight, moveBody, passesUnder, supportAt } from './physics';
 
 /** Speeds in meters per second. */
@@ -86,11 +88,34 @@ export interface Decal {
   size: number;
 }
 
+/** A mount, cart or boat standing on the map (ships are their own places: see vehicles.ts). */
+export interface VehicleBody {
+  id: string;
+  name: string;
+  type: string;
+  def: VehicleDef;
+  x: number;
+  y: number;
+  z: number;
+  /** Facing as a unit step on the map. */
+  dir: Vec2;
+  moving: boolean;
+  stride: number;
+  /** Mounts: 0 fresh .. 100 blown; how easily it spooks. */
+  fatigue: number;
+  nerves: number;
+  gait: string;
+}
+
 /** A short-lived line on screen: a shot, a thrown thing. */
 export interface Streak {
   from: Vec3;
   to: Vec3;
   life: number;
+  max: number;
+  /** Pixels above the ground it is drawn (a shot flies at chest height; foam lies on the water). */
+  lift?: number;
+  color?: number;
 }
 
 interface Vec3 {
@@ -118,7 +143,7 @@ export interface FloorItem {
 }
 
 /** What can be tapped. */
-export type Target = { kind: 'prop'; index: number } | { kind: 'actor'; id: string } | { kind: 'item'; id: string } | { kind: 'self' } | { kind: 'floor'; x: number; y: number };
+export type Target = { kind: 'vehicle'; id: string } | { kind: 'prop'; index: number } | { kind: 'actor'; id: string } | { kind: 'item'; id: string } | { kind: 'self' } | { kind: 'floor'; x: number; y: number };
 
 /** A verb on the ring: `id` is what the engine does, `label` what the button says. */
 export interface Verb {
@@ -143,6 +168,11 @@ export type GameEvent =
   | { type: 'room'; index: number }
   /** Outdoors: the player walked near the edge of the land on screen, so the map should move on. */
   | { type: 'edge'; x: number; y: number }
+  /** Got on or off a mount or vehicle, or was thrown (`at`: where it stands now, in place meters). */
+  | { type: 'board'; id: string }
+  | { type: 'unboard'; id: string; x: number; y: number; thrown: boolean }
+  /** A ship's station was used: the helm, the sails, the anchor, the gangplank. */
+  | { type: 'ship'; verb: string }
   /** Searching: the hidden things near enough to be found, each with how hard it is. */
   | { type: 'search'; secrets: { id: string; kind: string; difficulty: string }[] };
 
@@ -207,11 +237,7 @@ function makeActor(def: MakeDef, grid: Grid): Actor {
 export type { MakeDef };
 
 /** The player's look until the tracker gives one (no character made yet). */
-export const PLAYER_SPEC: ChibiSpec = specFromActorLook(
-  actorLookSchema.parse({ hair: 'black', eyes: 'violet', hairLength: 20, wears: ['linen-shirt:sea green', 'breeches', 'leather-boots', 'wool-cloak:teal'] }),
-  1.7,
-  ITEM_TEMPLATES,
-);
+export const PLAYER_SPEC: ChibiSpec = specFromActorLook(actorLookSchema.parse({ hair: 'black', eyes: 'violet', hairLength: 20, wears: ['linen-shirt:sea green', 'breeches', 'leather-boots', 'wool-cloak:teal'] }), 1.7, ITEM_TEMPLATES);
 
 /** Engine verbs and the pack words that mean them ("sit at" a table is sitting on a chair next to it). */
 const VERB_WORDS: [RegExp, string][] = [
@@ -223,6 +249,12 @@ const VERB_WORDS: [RegExp, string][] = [
   [/^(open|close)$/, 'door'],
   [/^(go in|go inside|enter)$/, 'enter'],
   [/^(go out|go outside|leave)$/, 'leave'],
+  [/^steer$/, 'helm'],
+  [/^set sail$/, 'sail:set'],
+  [/^furl sail$/, 'sail:furl'],
+  [/^drop anchor$/, 'anchor:drop'],
+  [/^weigh anchor$/, 'anchor:weigh'],
+  [/^go ashore$/, 'ashore'],
 ];
 
 /** How much a body of this size can shove, in kg (an average adult moves about 80 kg of furniture). */
@@ -270,6 +302,14 @@ export class PlaceSession {
   /** Marks on the floor, redrawn when `decalsVersion` changes. */
   decals: Decal[] = [];
   decalsVersion = 0;
+  /** Mounts, carts and boats on the map, and the one the player is on. */
+  vehicles: VehicleBody[] = [];
+  vehiclesVersion = 0;
+  riding: VehicleBody | null = null;
+  /** Aboard a moving ship: how the sea goes by (m/s on the map), for the foam and the swell. */
+  drift: { dx: number; dy: number } | null = null;
+  /** Ask for the fastest gait (a gallop) while the key or button is held. */
+  sprint = false;
   /** Shots and throws in flight, drawn as fading streaks. */
   streaks: Streak[] = [];
   /** Outdoors: how near the edge of the land (m) the player may walk before an 'edge' event; 0 = never. */
@@ -283,10 +323,7 @@ export class PlaceSession {
   ) {
     this.grid = compileGrid(place, pack);
     const heightM = player.heightM ?? player.spec?.heightM ?? 1.7;
-    this.player = makeActor(
-      { id: 'player', name: player.name, spec: player.spec ?? PLAYER_SPEC, at: place.spawn, heightM, pose: 'stand', behavior: 'stand', route: [], wait: 0 },
-      this.grid,
-    );
+    this.player = makeActor({ id: 'player', name: player.name, spec: player.spec ?? PLAYER_SPEC, at: place.spawn, heightM, pose: 'stand', behavior: 'stand', route: [], wait: 0 }, this.grid);
     this.actors = place.actors.map((a) => makeActor({ ...a, spec: specFromActorLook(a.look, a.heightM, ITEM_TEMPLATES) }, this.grid));
     this.tileKey = this.tileIndex(this.player);
     this.refreshSight();
@@ -523,8 +560,8 @@ export class PlaceSession {
     a.pose = 'lie';
   }
 
-  streak(from: Vec3, to: Vec3): void {
-    this.streaks.push({ from, to, life: 0.45 });
+  streak(from: Vec3, to: Vec3, life = 0.45, look: { lift?: number; color?: number } = {}): void {
+    this.streaks.push({ from, to, life, max: life, ...look });
   }
 
   /* ---------------- moving ---------------- */
@@ -598,7 +635,9 @@ export class PlaceSession {
   private tick(dt: number, input: MoveInput): void {
     const p = this.player;
     const push = Math.min(1, Math.hypot(input.dx, input.dy));
-    if (p.tween) {
+    if (this.riding && !p.tween) {
+      this.ride(this.riding, input, dt);
+    } else if (p.tween) {
       this.runTween(p, dt);
     } else if (p.air) {
       if (push > 0.05) {
@@ -631,7 +670,9 @@ export class PlaceSession {
       p.vel = { x: 0, y: 0 };
     }
     for (const a of this.actors) this.think(a, dt);
+    for (const v of this.vehicles) if (v !== this.riding) this.rest(v, dt);
     for (const a of this.everyone) {
+      if (a === p && this.riding) continue;
       this.settle(a, dt);
       if (a.flash > 0) a.flash = Math.max(0, a.flash - dt);
     }
@@ -698,12 +739,17 @@ export class PlaceSession {
     if (t.kind === 'actor') return this.actors.find((a) => a.id === t.id)?.name ?? 'someone';
     if (t.kind === 'item') return this.items.find((i) => i.id === t.id)?.name ?? 'thing';
     if (t.kind === 'self') return this.player.name;
+    if (t.kind === 'vehicle') return this.vehicles.find((v) => v.id === t.id)?.name ?? 'mount';
     return 'the floor';
   }
 
   /** The verbs that fit a target, for the ring. Engine verbs act on the map; the rest go to the story. */
   verbsFor(t: Target, held: { id: string; name: string }[] = []): Verb[] {
     const p = this.player;
+    if (t.kind === 'self' && this.riding) {
+      const v = this.riding;
+      return [{ id: 'unboard', label: v.def.cls === 'mount' ? 'Dismount' : v.def.cls === 'boat' ? 'Get out' : v.def.pushed ? 'Let go' : 'Climb down' }];
+    }
     if (t.kind === 'self') {
       const out: Verb[] = [];
       if (p.pose !== 'stand' || p.seat) out.push({ id: 'stand', label: 'Stand up' });
@@ -716,17 +762,28 @@ export class PlaceSession {
       for (const h of held) out.push({ id: `drop:${h.id}`, label: `Put down ${h.name}` });
       return out;
     }
-    if (t.kind === 'actor') return [
-      { id: 'talk', label: 'Talk' },
-      { id: 'look', label: 'Look' },
-      { id: 'goto', label: 'Go to' },
-      { id: 'attack', label: 'Attack' },
-    ];
-    if (t.kind === 'item') return [
-      { id: 'pickup', label: 'Pick up' },
-      { id: 'look', label: 'Look' },
-    ];
+    if (t.kind === 'actor')
+      return [
+        { id: 'talk', label: 'Talk' },
+        { id: 'look', label: 'Look' },
+        { id: 'goto', label: 'Go to' },
+        { id: 'attack', label: 'Attack' },
+      ];
+    if (t.kind === 'item')
+      return [
+        { id: 'pickup', label: 'Pick up' },
+        { id: 'look', label: 'Look' },
+      ];
     if (t.kind === 'floor') return [{ id: 'goto', label: 'Go here' }];
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      if (!v) return [];
+      const on = v.def.cls === 'mount' ? 'Mount' : v.def.cls === 'boat' ? 'Get in' : v.def.pushed ? 'Take the handles' : 'Climb on';
+      return [
+        { id: 'board', label: on },
+        { id: 'look', label: 'Look' },
+      ];
+    }
     const prop = this.grid.props[t.index];
     if (!prop || prop.hidden) return [];
     const out: Verb[] = [];
@@ -769,6 +826,10 @@ export class PlaceSession {
 
   private actSelf(verb: string): void {
     const p = this.player;
+    if (verb === 'unboard') {
+      this.dismount(false);
+      return;
+    }
     if (verb === 'stand') return this.setPose('stand');
     if (verb === 'jump') {
       this.jump();
@@ -827,6 +888,12 @@ export class PlaceSession {
       return `${cap(d.name)}: ${d.material}, ${size}${weight}.`;
     }
     if (t.kind === 'item') return `${cap(this.nameOf(t))}, lying on the floor.`;
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      if (!v) return 'Gone.';
+      const tired = v.def.cls === 'mount' ? (v.fatigue < 20 ? ', fresh' : v.fatigue < 70 ? ', warm from work' : ', worn out') : '';
+      return `${cap(v.name)}: a ${v.def.name}${tired}.`;
+    }
     return cap(this.nameOf(t));
   }
 
@@ -846,6 +913,10 @@ export class PlaceSession {
       const i = this.items.find((x) => x.id === t.id);
       return i ? { x: i.x, y: i.y } : null;
     }
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      return v ? { x: v.x, y: v.y } : null;
+    }
     return null;
   }
 
@@ -861,6 +932,10 @@ export class PlaceSession {
     const arm = Math.max(0.25, this.player.heightM * 0.55);
     if (t.kind === 'prop') return 0.5 + arm;
     if (t.kind === 'actor') return 0.6 + arm;
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      return (v ? Math.max(v.def.lengthM, v.def.widthM) / 2 : 0.5) + arm;
+    }
     return arm * 0.8;
   }
 
@@ -916,6 +991,11 @@ export class PlaceSession {
     const p = this.player;
     const at = this.pointOf(t)!;
     this.lookAt(p, at);
+    if (t.kind === 'vehicle') {
+      if (verb === 'board') this.mount(t.id);
+      return;
+    }
+    if (/^(helm|ashore|sail:|anchor:)/.test(verb)) return this.onEvent({ type: 'ship', verb });
     if (t.kind === 'item') {
       if (verb === 'pickup') this.onEvent({ type: 'pickUp', id: t.id });
       return;
@@ -1038,8 +1118,198 @@ export class PlaceSession {
     };
     for (const it of this.items) consider({ kind: 'item', id: it.id }, it);
     for (const a of this.actors) consider({ kind: 'actor', id: a.id }, a);
+    for (const v of this.vehicles) if (v !== this.riding) consider({ kind: 'vehicle', id: v.id }, v);
     for (const pr of this.grid.props) if (pr.def.verbs.length && !pr.hidden) consider({ kind: 'prop', index: pr.index }, this.pointOf({ kind: 'prop', index: pr.index }));
     return (best as { t: Target } | null)?.t ?? null;
+  }
+
+  /* ---------------- mounts and vehicles ---------------- */
+
+  /** Mounts, carts and boats standing here (from the tracker). */
+  setVehicles(list: Omit<VehicleBody, 'z' | 'dir' | 'moving' | 'stride'>[]): void {
+    const old = new Map(this.vehicles.map((v) => [v.id, v]));
+    this.vehicles = list.map((v) => {
+      const prev = old.get(v.id);
+      if (prev) return Object.assign(prev, { name: v.name, fatigue: prev === this.riding ? prev.fatigue : v.fatigue, nerves: v.nerves });
+      return { ...v, z: surfaceAt(this.grid, v.x, v.y), dir: { x: 1, y: 0 }, moving: false, stride: 0 };
+    });
+    if (this.riding && !this.vehicles.includes(this.riding)) this.vehicles.push(this.riding);
+    this.vehiclesVersion++;
+  }
+
+  /** Get on: the player sits on the mount or the cart, or in the boat, and steers it. */
+  mount(id: string): boolean {
+    const v = this.vehicles.find((x) => x.id === id);
+    const p = this.player;
+    if (!v || this.riding) return false;
+    if (p.heightM > Math.max(v.def.heightM, v.def.lengthM * 0.6) * 2.2) {
+      this.onEvent({ type: 'say', text: `You are far too big for the ${v.def.name}.` });
+      return false;
+    }
+    if (p.heightM < v.def.seatM * 0.5 && v.def.cls !== 'boat' && !v.def.pushed) {
+      this.onEvent({ type: 'say', text: `The ${v.def.name} is far too tall for you to get on.` });
+      return false;
+    }
+    this.stop();
+    this.pending = null;
+    p.crouch = false;
+    p.hidden = false;
+    this.riding = v;
+    p.pose = v.def.pushed ? 'stand' : 'sit';
+    this.place2(v);
+    this.onEvent({ type: 'board', id });
+    return true;
+  }
+
+  /** Get off beside it (or be thrown: then the fall is counted from the seat). */
+  dismount(thrown: boolean): void {
+    const v = this.riding;
+    const p = this.player;
+    if (!v) return;
+    this.riding = null;
+    v.moving = false;
+    v.gait = 'still';
+    const side = { x: -v.dir.y, y: v.dir.x };
+    const want = { x: v.x + side.x * (v.def.widthM / 2 + 0.4), y: v.y + side.y * (v.def.widthM / 2 + 0.4) };
+    const spot = nearestWalkable(this.grid, want.x, want.y, radiusOf(p), 3) ?? { x: v.x, y: v.y };
+    p.pose = 'stand';
+    p.x = spot.x;
+    p.y = spot.y;
+    const ground = surfaceAt(this.grid, spot.x, spot.y);
+    if (thrown) {
+      // Off the saddle and onto the ground: physics counts the fall from the seat's height.
+      p.z = ground + (v.def.seatM + 0.3) / LEVEL_M;
+      p.ground = ground;
+      p.air = true;
+      p.vz = 0;
+      p.peak = p.z;
+    } else {
+      p.z = ground;
+      p.ground = ground;
+    }
+    this.tileKey = -2;
+    this.onEvent({ type: 'unboard', id: v.id, x: v.x, y: v.y, thrown });
+  }
+
+  /**
+   * Something frightening (a fight breaking out, thunder, a snake): a mount may spook. A calm one or a good rider
+   * holds it; otherwise the rider is thrown.
+   */
+  spook(strength = 1): boolean {
+    const v = this.riding;
+    if (!v || v.def.cls !== 'mount') return false;
+    const chance = Math.max(0, Math.min(0.95, v.nerves * strength * (1.3 - (this.athletic - 1) * 1.2) - 0.05));
+    if (Math.random() >= chance) {
+      this.onEvent({ type: 'say', text: `The ${v.def.name} shies, but you keep your seat.` });
+      return false;
+    }
+    this.onEvent({ type: 'say', text: `The ${v.def.name} rears and throws you!` });
+    this.dismount(true);
+    return true;
+  }
+
+  /** The rider's seat on the vehicle. */
+  private place2(v: VehicleBody): void {
+    const p = this.player;
+    if (v.def.pushed) {
+      // Pushing a handcart: walk behind its handles.
+      p.x = v.x - v.dir.x * (v.def.lengthM / 2 + 0.35);
+      p.y = v.y - v.dir.y * (v.def.lengthM / 2 + 0.35);
+      p.z = surfaceAt(this.grid, p.x, p.y);
+    } else {
+      p.x = v.x - v.dir.x * 0.15;
+      p.y = v.y - v.dir.y * 0.15;
+      p.z = v.z + v.def.seatM / LEVEL_M;
+    }
+    p.ground = p.z;
+    const f = facingOf(v.dir.x, v.dir.y);
+    if (f) {
+      p.back = f.back;
+      p.flip = f.flip;
+    }
+  }
+
+  /** Can this vehicle be here: firm ground for land ones, water deep enough for boats, nothing in the way. */
+  canVehicleBe(v: VehicleBody, x: number, y: number): boolean {
+    const g = this.grid;
+    const r = Math.max(0.2, v.def.widthM / 2);
+    const half = v.def.lengthM / 2;
+    const pts: Vec2[] = [
+      { x, y },
+      { x: x + v.dir.x * half * 0.8, y: y + v.dir.y * half * 0.8 },
+      { x: x - v.dir.x * half * 0.8, y: y - v.dir.y * half * 0.8 },
+      { x: x - v.dir.y * r, y: y + v.dir.x * r },
+      { x: x + v.dir.y * r, y: y - v.dir.x * r },
+    ];
+    const lvl = levelOf(g, ...tileOf(v.x, v.y));
+    for (const pt of pts) {
+      const [tr, tc] = tileOf(pt.x, pt.y);
+      if (!inside(g, tr, tc)) return false;
+      const i = tr * g.cols + tc;
+      const id = g.floor[i] ?? '';
+      if (v.def.on === 'water') {
+        if (!id.startsWith('water')) return false;
+        if (id === 'water-shallow' && v.def.draftM > 0.4) return false;
+        continue;
+      }
+      if (!g.floorWalk[i] || g.propAt[i] !== -1) return false;
+      if (Math.abs(levelOf(g, tr, tc) - lvl) > (v.def.cls === 'mount' ? 1 : 0.5)) return false;
+    }
+    return !this.actors.some((a) => Math.hypot(a.x - x, a.y - y) < r + radiusOf(a));
+  }
+
+  /** Steer what the player rides: the stick turns it and sets the gait; the rider moves with it. */
+  private ride(v: VehicleBody, input: MoveInput, dt: number): void {
+    const p = this.player;
+    const push = Math.min(1, Math.hypot(input.dx, input.dy));
+    const gait = this.locked ? null : gaitFor(v.def, push, !!input.slow, this.sprint);
+    let speed = gait ? (v.def.gaits[gait] ?? 1) : 0;
+    // A blown mount will not gallop or trot; it walks.
+    if (v.def.cls === 'mount' && v.fatigue >= 88) speed = Math.min(speed, Object.values(v.def.gaits)[0] ?? 1);
+    v.gait = gait ?? 'still';
+    if (gait && v.def.cls === 'mount') v.fatigue = Math.max(0, Math.min(100, v.fatigue + ((v.def.tire[gait] ?? 0) * dt) / 60));
+    else if (v.def.cls === 'mount') this.rest(v, dt);
+    if (speed > 0 && push > 0.05) {
+      const dir = screenDirToWorld(input.dx / push, input.dy / push);
+      // Turn toward the stick, a little at a time (a cart cannot spin on the spot).
+      const k = Math.min(1, dt * (v.def.cls === 'mount' ? 8 : 3));
+      const nx = v.dir.x + (dir.x - v.dir.x) * k;
+      const ny = v.dir.y + (dir.y - v.dir.y) * k;
+      const n = Math.hypot(nx, ny) || 1;
+      v.dir = { x: nx / n, y: ny / n };
+      const step = speed * dt;
+      let moved = false;
+      for (const [dx, dy] of [
+        [v.dir.x * step, v.dir.y * step],
+        [v.dir.x * step, 0],
+        [0, v.dir.y * step],
+      ] as const) {
+        if (this.canVehicleBe(v, v.x + dx, v.y + dy)) {
+          v.x += dx;
+          v.y += dy;
+          moved = true;
+          v.stride += Math.hypot(dx, dy);
+          break;
+        }
+      }
+      v.moving = moved;
+      p.moving = moved && !!v.def.pushed;
+      if (moved) p.stride += step;
+    } else {
+      v.moving = false;
+      p.moving = false;
+    }
+    if (v.def.on === 'land') {
+      const ground = surfaceAt(this.grid, v.x, v.y);
+      v.z += (ground - v.z) * Math.min(1, dt * 10);
+    }
+    this.place2(v);
+  }
+
+  /** A mount at rest gets its breath back. */
+  private rest(v: VehicleBody, dt: number): void {
+    if (v.def.cls !== 'mount' || v.fatigue <= 0) return;
+    v.fatigue = Math.max(0, v.fatigue + ((v.def.tire.walk ?? -2) * 1.5 * dt) / 60);
   }
 
   /** Get up from a seat or a bed and step back to where the player came from. */

@@ -1,0 +1,21 @@
+{
+  "_about": "Mounts and vehicles for the iso map (G7). Sizes in meters, speeds in m/s. Land ones need walkable ground, water ones need water at least as deep as their draft. Ships and barges have a deck: a moving place you walk on (deck size in tiles, stations where the crew works). Art is a placeholder painter until the pack has sprites (see docs/ASSETS.md).",
+  "vehicles": {
+    "horse": { "name": "horse", "cls": "mount", "on": "land", "lengthM": 2.4, "widthM": 0.7, "heightM": 1.6, "seatM": 1.45, "riders": 1, "carryKg": 120, "gaits": { "walk": 1.7, "trot": 3.8, "gallop": 12 }, "tire": { "walk": -2, "trot": 0.6, "gallop": 6 }, "jumpM": 1.1, "color": "#7a4a2a" },
+    "pony": { "name": "pony", "cls": "mount", "on": "land", "lengthM": 1.9, "widthM": 0.6, "heightM": 1.25, "seatM": 1.1, "riders": 1, "carryKg": 80, "gaits": { "walk": 1.5, "trot": 3.2, "gallop": 9 }, "tire": { "walk": -2, "trot": 0.7, "gallop": 7 }, "jumpM": 0.7, "color": "#a0784a" },
+    "mule": { "name": "mule", "cls": "mount", "on": "land", "lengthM": 2.1, "widthM": 0.65, "heightM": 1.45, "seatM": 1.3, "riders": 1, "carryKg": 150, "gaits": { "walk": 1.5, "trot": 3, "gallop": 8 }, "tire": { "walk": -2.5, "trot": 0.4, "gallop": 5 }, "jumpM": 0.5, "color": "#6a5a4a" },
+    "handcart": { "name": "handcart", "cls": "cart", "on": "land", "lengthM": 1.8, "widthM": 1, "heightM": 0.9, "seatM": 0.7, "riders": 1, "carryKg": 400, "gaits": { "slow": 1, "steady": 1.3, "fast": 1.8 }, "pushed": true, "color": "#8a6a40" },
+    "wagon": { "name": "wagon", "cls": "cart", "on": "land", "lengthM": 3.6, "widthM": 1.7, "heightM": 1.5, "seatM": 1.3, "riders": 4, "carryKg": 1500, "gaits": { "slow": 1.1, "steady": 1.8, "fast": 3.2 }, "color": "#6a4a2a" },
+    "rowboat": { "name": "rowboat", "cls": "boat", "on": "water", "draftM": 0.3, "lengthM": 3.6, "widthM": 1.3, "heightM": 0.6, "seatM": 0.35, "riders": 3, "carryKg": 300, "gaits": { "slow": 0.8, "steady": 1.4, "fast": 2.2 }, "color": "#7a5a34" },
+    "river-barge": {
+      "name": "river barge", "cls": "ship", "on": "water", "draftM": 0.8, "lengthM": 14, "widthM": 4, "heightM": 1.2, "seatM": 0.8, "riders": 12, "carryKg": 20000,
+      "gaits": { "slow": 0.6, "steady": 1.2, "fast": 1.8 }, "sailMax": 1.6, "crew": 3, "color": "#6a4a2a",
+      "deck": { "rows": 4, "cols": 14, "bow": 1, "stations": { "helm": [1.5, 1.2], "mast": [1.5, 7], "anchor": [1.5, 12.5], "gangplank": [3.5, 6], "hatch": [2.5, 4] }, "cargo": [[0.5, 9], [2.5, 9], [0.5, 10], [2.5, 10]] }
+    },
+    "cog": {
+      "name": "cog", "cls": "ship", "on": "water", "draftM": 2.2, "lengthM": 22, "widthM": 7, "heightM": 3, "seatM": 2.5, "riders": 40, "carryKg": 90000,
+      "gaits": { "slow": 1, "steady": 2, "fast": 3 }, "sailMax": 3.4, "crew": 6, "color": "#5a3a22",
+      "deck": { "rows": 7, "cols": 20, "bow": 3, "stations": { "helm": [3.5, 1.5], "mast": [3.5, 9], "anchor": [3.5, 18.2], "gangplank": [6.5, 10], "hatch": [3.5, 6] }, "cargo": [[1.5, 12], [5.5, 12], [1.5, 13], [5.5, 13], [1.5, 4], [5.5, 4]] }
+    }
+  }
+}

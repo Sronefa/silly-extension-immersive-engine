@@ -15,6 +15,11 @@ import { PlaceSession } from './session';
 import type { Card } from '../systems/combat';
 import type { FightPort } from './fight';
 import { MapFight } from './fight';
+import { HelmPanel, helm, shipSpeed } from './ShipUi';
+import { VEHICLE_DEFS, headingStep, sailSpeed, vehicleDef } from './vehicles';
+import { fighterLook } from './fight';
+import { ITEM_TEMPLATES } from '../systems/inventory/packs';
+import { specFromActorLook } from './chibi/spec';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -47,7 +52,7 @@ export interface GameBridge {
    * Where the player is: the building from the map agent, or the land outdoors around them. Null when the
    * world map does not know the place yet (the hand-made tavern stands in).
    */
-  place(): Promise<GameBuilding | GameOutdoor | null>;
+  place(): Promise<GameBuilding | GameOutdoor | GameShip | null>;
   /** Go in through a house door outdoors: the tracker moves the player into the building. */
   enter(buildingId: string): Promise<GameBuilding | null>;
   /** Step out of a building's street door onto the street (null when it has no street on the map). */
@@ -64,6 +69,16 @@ export interface GameBridge {
   strength(): { athletic: number; strength: number };
   /** Called when the tracker changes; returns a function that stops it. */
   watch(onChange: () => void): () => void;
+  /** G7: mounts, carts and boats standing in the land around `origin` (global [row, col]), plus the one ridden. */
+  vehicles?(origin: [number, number]): GameVehicle[];
+  /** Get on or off (where it is left: global [row, col]); a ship takes the player aboard: its deck loads. */
+  board?(id: string): Promise<GameShip | null>;
+  unboard?(id: string, at: [number, number], fatigue: number): void;
+  /** Aboard a ship: its state and the wind, a change at the helm, the sea passing by, going ashore. */
+  ship?(): ShipState | null;
+  sail?(set: { heading?: number; sail?: number; anchored?: boolean }): string | null;
+  sailed?(dxM: number, dyM: number): void;
+  ashore?(): Promise<GameOutdoor | null>;
   /** Fights on the map (G6): the rules' state and patches, the player's saved moves, and the story told at the end. */
   fight?: FightPort & { cards(): Card[]; told(summary: string): void };
 }
@@ -75,6 +90,38 @@ export interface GameOutdoor {
   /** Global [row, col] of the window's first tile. */
   origin: [number, number];
   start: [number, number];
+}
+
+/** A mount, cart or boat on the map, where it stands (global [row, col] in tiles). */
+export interface GameVehicle {
+  id: string;
+  name: string;
+  type: string;
+  at: [number, number];
+  fatigue: number;
+  nerves: number;
+  riding: boolean;
+}
+
+/** A ship or barge the player is aboard: its deck and hold as storeys. */
+export interface GameShip {
+  kind: 'ship';
+  vehicleId: string;
+  name: string;
+  storeys: unknown[];
+  crew: { name: string; mood: string }[];
+}
+
+export interface ShipState {
+  id: string;
+  type: string;
+  name: string;
+  heading: number;
+  sail: number;
+  anchored: boolean;
+  /** Does the player have the helm (their own ship, or nobody else's to steer)? */
+  captain: boolean;
+  wind: { strength: number; fromDeg: number };
 }
 
 /** A building as the map agent built it: one place per storey, and where to start. */
@@ -97,6 +144,8 @@ interface Scene {
   origin: [number, number] | null;
   /** Bumped on every change of storey, so the view is built again even for the same storey. */
   n: number;
+  /** Aboard a ship: its deck and hold are the storeys, and its crew walks them. */
+  ship: GameShip | null;
 }
 
 /** What tests and the console can reach while the game is open. */
@@ -215,7 +264,6 @@ function KeysPanel() {
   );
 }
 
-
 const QUALITY_LABEL: Record<GamePrefs['quality'], string> = { auto: 'Auto', full: 'Full', light: 'Lighter' };
 
 function Menu({ handle }: { handle: { current: GameHandle | null } }) {
@@ -277,23 +325,28 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     const storeys = b.storeys.map((d) => parsePlace(d, pack));
     const def = storeys[b.start.storey] ?? storeys[0]!;
     bridge?.seen(b.buildingId);
-    return { pack, storeys, def, arrive: b.start.at, buildingId: b.buildingId, origin: null, n };
+    return { pack, storeys, def, arrive: b.start.at, buildingId: b.buildingId, origin: null, n, ship: null };
   };
   const outdoor = (o: GameOutdoor, n: number): Scene => {
     const def = parsePlace(o.place, pack);
-    return { pack, storeys: [def], def, arrive: o.start, buildingId: null, origin: o.origin, n };
+    return { pack, storeys: [def], def, arrive: o.start, buildingId: null, origin: o.origin, n, ship: null };
+  };
+  const shipScene = (sh: GameShip, n: number): Scene => {
+    const storeys = sh.storeys.map((d) => parsePlace(d, pack));
+    return { pack, storeys, def: storeys[0]!, arrive: null, buildingId: null, origin: null, n, ship: sh };
   };
   useEffect(() => {
     let gone = false;
     const tavern = (): Scene => {
       const def = parsePlace(tavernJson, pack);
-      return { pack, storeys: [def], def, arrive: null, buildingId: null, origin: null, n: 0 };
+      return { pack, storeys: [def], def, arrive: null, buildingId: null, origin: null, n: 0, ship: null };
     };
     void (async () => {
       let next: Scene;
       try {
         const b = bridge ? await bridge.place() : null;
         if (b && b.kind === 'outdoor') next = outdoor(b, 0);
+        else if (b && b.kind === 'ship') next = shipScene(b, 0);
         else if (b && b.storeys.length) next = building(b, 0);
         else next = tavern();
       } catch (err) {
@@ -359,7 +412,17 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
       return o ? outdoor(o, scene.n + 1) : null;
     }, 'The land ahead is not on the map yet.');
   };
-  return <PlaceView key={`${scene.def.id}:${scene.n}`} opts={opts} close={close} scene={scene} onExit={exit} onEdge={moved} />;
+  const aboard = (id: string) =>
+    swap(async () => {
+      const sh = bridge?.board ? await bridge.board(id) : null;
+      return sh ? shipScene(sh, scene.n + 1) : null;
+    }, 'You cannot get aboard.');
+  const ashore = () =>
+    swap(async () => {
+      const o = bridge?.ashore ? await bridge.ashore() : null;
+      return o ? outdoor(o, scene.n + 1) : null;
+    }, 'There is no shore to go to here.');
+  return <PlaceView key={`${scene.def.id}:${scene.n}`} opts={opts} close={close} scene={scene} onExit={exit} onEdge={moved} onAboard={aboard} onAshore={ashore} />;
 }
 
 function PlaceView({
@@ -368,7 +431,11 @@ function PlaceView({
   scene,
   onExit,
   onEdge,
+  onAboard,
+  onAshore,
 }: {
+  onAboard: (id: string) => void;
+  onAshore: () => void;
   opts: GameOptions;
   close: () => void;
   scene: Scene;
@@ -392,8 +459,41 @@ function PlaceView({
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
     const bridge = opts.bridge;
     let layoutSpots: Record<string, [number, number]> = {};
+    const syncVehicles = () => {
+      if (!bridge?.vehicles || !scene.origin) return;
+      const o = scene.origin;
+      const list = bridge.vehicles(o);
+      session.setVehicles(
+        list
+          .filter((v) => VEHICLE_DEFS[v.type] || v.type)
+          .map((v) => {
+            const def = vehicleDef(v.type);
+            const ridden = v.riding;
+            return {
+              id: v.id,
+              name: v.name,
+              type: VEHICLE_DEFS[v.type] ? v.type : 'horse',
+              def,
+              x: ridden ? session.player.x : v.at[1] - o[1],
+              y: ridden ? session.player.y : v.at[0] - o[0],
+              fatigue: v.fatigue,
+              nerves: v.nerves,
+              gait: 'still',
+            };
+          }),
+      );
+      // Riding on from the last stretch of land: back in the saddle without a word.
+      const ridden = list.find((v) => v.riding);
+      if (ridden && !session.riding) {
+        quietBoard = true;
+        session.mount(ridden.id);
+        quietBoard = false;
+      }
+    };
+    let quietBoard = false;
     const syncWorld = () => {
       if (!bridge) return;
+      syncVehicles();
       session.setFloorItems(bridge.floorItems(), layoutSpots);
       const st = bridge.strength();
       session.athletic = st.athletic;
@@ -414,6 +514,51 @@ function PlaceView({
         return onExit(e.to, e.arrive, e.label);
       }
       if (e.type === 'edge') return onEdge(e.x, e.y);
+      if (e.type === 'board') {
+        const v = session.vehicles.find((x) => x.id === e.id);
+        if (quietBoard || !bridge?.board) return;
+        if (v?.def.cls === 'ship') {
+          session.dismount(false);
+          return onAboard(e.id);
+        }
+        void bridge.board(e.id);
+        showToast(v?.def.cls === 'mount' ? `You swing up onto ${v.name}. Push the stick to ride; hold Jump to gallop.` : `You are on the ${v?.def.name ?? 'cart'}.`);
+        return;
+      }
+      if (e.type === 'unboard') {
+        const v = session.vehicles.find((x) => x.id === e.id);
+        if (scene.origin && bridge?.unboard) bridge.unboard(e.id, [scene.origin[0] + e.y, scene.origin[1] + e.x], v?.fatigue ?? 0);
+        if (e.thrown) showToast(`Thrown from ${v?.name ?? 'the saddle'}!`);
+        return;
+      }
+      if (e.type === 'ship') {
+        const st = bridge?.ship?.() ?? null;
+        if (!st) return showToast('This ship is not on the water.');
+        if (e.verb === 'ashore') {
+          if (shipSpeed.value > 0.3) return showToast('Drop anchor first: she is still moving.');
+          return onAshore();
+        }
+        if (!st.captain) return showToast('The crew answers to the captain, not to you.');
+        if (e.verb === 'helm') {
+          helm.value = true;
+          return;
+        }
+        const set = e.verb === 'sail:set' ? { sail: 1 } : e.verb === 'sail:furl' ? { sail: 0 } : e.verb === 'anchor:drop' ? { anchored: true } : { anchored: false };
+        const why = bridge?.sail?.(set);
+        showToast(
+          why ??
+            (e.verb === 'sail:set'
+              ? st.anchored
+                ? 'The sail fills, but the anchor still holds her.'
+                : 'The sail fills and she gathers way.'
+              : e.verb === 'sail:furl'
+                ? 'The sail comes down.'
+                : e.verb === 'anchor:drop'
+                  ? 'The anchor splashes down and bites.'
+                  : 'The anchor comes up, dripping.'),
+        );
+        return;
+      }
       if (e.type === 'fight') {
         if (!fight) return showToast('Fights need a tracked chat.');
         const why = fight.start(e.id);
@@ -437,14 +582,90 @@ function PlaceView({
       return { dx: stick.current.dx, dy: stick.current.dy };
     };
     const renderer = new IsoRenderer(session, pack, input);
+    // G7: aboard a ship the deck is a moving place: the crew walks its stations and the sea goes by.
+    let voyage: ((dt: number) => void) | null = null;
+    if (scene.ship && bridge?.ship) {
+      const ship = scene.ship;
+      const stationAt = (id: string) => {
+        const pr = session.grid.props.find((x) => x.id === id);
+        // Beside it on the far side, so a sailor at work never stands between the player and the station.
+        return pr ? ([pr.c - 0.4, pr.r + 0.5] as [number, number]) : null;
+      };
+      // The wheel is the captain's: the crew works the mast, the anchor, the hatch and the gangplank.
+      const route = ['mast', 'anchor', 'trapdoor', 'gangplank'].map(stationAt).filter((x): x is [number, number] => !!x);
+      if (place.id === scene.storeys[0]!.id)
+        ship.crew.forEach((cm, i) => {
+          const look = fighterLook(cm.name, '', 'player');
+          const start = route[i % Math.max(1, route.length)] ?? place.spawn;
+          const spot = session.nearestFree(session.player, start[0] + 0.6, start[1], 3) ?? { x: place.spawn[0], y: place.spawn[1] };
+          session.addActor({
+            id: `crew-${i}`,
+            name: cm.name,
+            spec: specFromActorLook({ ...look, mood: cm.mood === 'steady' ? 'calm' : 'sullen' }, 1.7, ITEM_TEMPLATES),
+            at: [spot.x, spot.y],
+            heightM: 1.7,
+            pose: 'stand',
+            behavior: route.length > 1 ? 'routine' : 'stand',
+            route: [...route.slice(i % route.length), ...route.slice(0, i % route.length)],
+            wait: 6 + i * 2,
+          });
+        });
+      const def = VEHICLE_DEFS[bridge.ship()?.type ?? 'cog'] ?? VEHICLE_DEFS.cog!;
+      let st = bridge.ship();
+      let poll = 0;
+      let speed = 0;
+      let foam = 0;
+      const moved = { dx: 0, dy: 0 };
+      // Time at sea runs like time in the wild: faster than in town (1 real second = 10 game seconds).
+      const SEA_TIME = 10;
+      voyage = (dt) => {
+        poll -= dt;
+        if (poll <= 0) {
+          st = bridge.ship?.() ?? st;
+          poll = 0.5;
+        }
+        if (!st) return;
+        const want = sailSpeed(def, st, st.wind);
+        speed += (want - speed) * Math.min(1, dt * 0.4);
+        if (st.anchored) speed *= Math.max(0, 1 - dt * 2);
+        shipSpeed.value = Math.round(speed * 100) / 100;
+        session.drift = speed > 0.05 ? headingStep(st.heading, speed) : null;
+        const step = headingStep(st.heading, speed * dt * SEA_TIME);
+        moved.dx += step.dx;
+        moved.dy += step.dy;
+        if (Math.hypot(moved.dx, moved.dy) >= 50) {
+          bridge.sailed?.(moved.dx, moved.dy);
+          moved.dx = 0;
+          moved.dy = 0;
+        }
+        // Foam slides past the hull the other way: the sea moves, the deck stays under your feet.
+        foam -= dt;
+        if (speed > 0.15 && foam <= 0) {
+          foam = Math.max(0.05, 0.4 - speed * 0.1);
+          const g = session.grid;
+          const x = Math.random() * g.cols;
+          const y = Math.random() * g.rows;
+          const [r, c] = [Math.floor(y), Math.floor(x)];
+          if (g.floor[r * g.cols + c]?.startsWith('water')) {
+            const back = headingStep(st.heading, -Math.min(2.5, speed));
+            // Screen space: x east is the map's +x (columns), y south is +y (rows).
+            session.streak({ x, y, z: 0 }, { x: x + back.dx, y: y + back.dy, z: 0 }, 0.9, { lift: 0, color: 0xe8f4ff });
+          }
+        }
+      };
+    }
     // G6: fights play on this map. Without a tracked chat there are no rules to fight by.
     const fight = bridge?.fight ? new MapFight(session, bridge.fight) : null;
+    if (!fight && voyage) renderer.onTick = voyage;
     fightSig.value = fight;
     fightPop.value = null;
     if (fight) {
       fight.onEvent = (e) => {
-        if (e.type === 'start') showToast(e.text);
-        else if (e.type === 'line' && e.at) {
+        if (e.type === 'start') {
+          showToast(e.text);
+          // A fight breaking out can spook the horse under you.
+          session.spook(1);
+        } else if (e.type === 'line' && e.at) {
           const w = floatWord(e.kind, e.text);
           if (w) {
             const sp = renderer.screenOf(e.at.x, e.at.y);
@@ -457,6 +678,7 @@ function PlaceView({
         }
       };
       renderer.onTick = (dt) => {
+        voyage?.(dt);
         fight.update(dt);
         if (fightVer.value !== fight.version) fightVer.value = fight.version;
       };
@@ -493,6 +715,11 @@ function PlaceView({
       if (['up', 'down', 'left', 'right', 'slow'].includes(action)) {
         if (down) held.add(e.code);
         else held.delete(e.code);
+        return;
+      }
+      if (action === 'jump' && session.riding) {
+        // Held while riding: the fastest gait.
+        session.sprint = down;
         return;
       }
       if (!down || e.repeat) return;
@@ -643,6 +870,7 @@ function PlaceView({
       describe.value = null;
       fightSig.value = null;
       fightPop.value = null;
+      helm.value = false;
       window.removeEventListener('keydown', kd, true);
       window.removeEventListener('keyup', ku, true);
       window.removeEventListener('blur', blur);
@@ -668,7 +896,9 @@ function PlaceView({
         <button type="button" class="iee-game__btn" onClick={close} aria-label="Leave the game view" data-testid="iee-game-leave">
           ‹
         </button>
-        <span class="iee-game__place" data-testid="iee-game-place">{scene.def.name}</span>
+        <span class="iee-game__place" data-testid="iee-game-place">
+          {scene.def.name}
+        </span>
         <button type="button" class={`iee-game__btn ${paused.value ? 'is-on' : ''}`} onClick={() => togglePause(handle.current)} aria-label={paused.value ? 'Resume' : 'Pause'} data-testid="iee-game-pause">
           {paused.value ? '▶' : '❚❚'}
         </button>
@@ -685,11 +915,23 @@ function PlaceView({
       {toast.value && <div class="iee-game__toast">{toast.value}</div>}
       {touchUi.value && !inFight() && <Joystick stick={stick} />}
       {touchUi.value && !inFight() && (
-        <button type="button" class="iee-game__jump" onClick={() => handle.current?.session.jump()} aria-label="Jump" data-testid="iee-game-jump">
+        <button
+          type="button"
+          class="iee-game__jump"
+          onClick={() => {
+            const ss = handle.current?.session;
+            if (!ss) return;
+            if (ss.riding) ss.sprint = !ss.sprint;
+            else ss.jump();
+          }}
+          aria-label="Jump"
+          data-testid="iee-game-jump"
+        >
           ⤒
         </button>
       )}
       <FightPanel />
+      {scene.ship && <HelmPanel bridge={opts.bridge} />}
       <Floaters />
       <FightPopover cards={opts.bridge?.fight?.cards() ?? []} />
       <Ring handle={handle} bridge={opts.bridge} />
@@ -839,14 +1081,7 @@ function Describe({ bridge }: { bridge?: GameBridge }) {
         }}
         data-testid="iee-game-describe"
       >
-        <textarea
-          value={d.text}
-          placeholder={d.placeholder}
-          rows={3}
-          ref={(el) => el?.focus()}
-          onInput={(e) => (describe.value = { ...d, text: (e.target as HTMLTextAreaElement).value })}
-          data-testid="iee-game-describe-text"
-        />
+        <textarea value={d.text} placeholder={d.placeholder} rows={3} ref={(el) => el?.focus()} onInput={(e) => (describe.value = { ...d, text: (e.target as HTMLTextAreaElement).value })} data-testid="iee-game-describe-text" />
         <div class="iee-game__row">
           <button type="button" class="iee-game__tile" onClick={() => (describe.value = null)}>
             Cancel

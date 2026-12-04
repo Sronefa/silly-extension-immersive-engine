@@ -63,6 +63,10 @@
     "cupboard": { "name": "cupboard", "material": "pine", "heightM": 1.9, "weightKg": 70, "fade": true, "verbs": ["open", "hide in", "push"], "art": { "paint": "cupboard", "params": { "wood": "#6e4426", "dark": "#43281a" } } },
     "desk": { "name": "writing desk", "material": "walnut", "heightM": 0.78, "clearM": 0.62, "climb": true, "weightKg": 35, "verbs": ["read", "write", "search the drawers", "hide under", "push"], "art": { "paint": "desk", "params": { "wood": "#5a3a22", "paper": "#efe4c8" } } },
     "trapdoor": { "name": "trapdoor", "material": "oak", "heightM": 0.05, "block": false, "verbs": ["open"], "art": { "paint": "trapdoor", "params": { "wood": "#6a4426", "iron": "#2f2e2c" } } },
-    "loose-board": { "name": "loose board", "material": "pine", "heightM": 0.02, "block": false, "verbs": ["lift"], "art": { "paint": "looseBoard", "params": { "wood": "#8a5a34", "dark": "#2a1a10" } } }
+    "loose-board": { "name": "loose board", "material": "pine", "heightM": 0.02, "block": false, "verbs": ["lift"], "art": { "paint": "looseBoard", "params": { "wood": "#8a5a34", "dark": "#2a1a10" } } },
+    "helm": { "name": "ship's wheel", "material": "oak", "heightM": 1.1, "weightKg": 80, "verbs": ["steer"], "art": { "paint": "block", "params": { "w": 0.3, "d": 0.5, "h": 1.1, "color": "#7a4a2a" } } },
+    "mast": { "name": "mast", "material": "pine", "heightM": 9, "weightKg": 2000, "fade": true, "verbs": ["set sail", "furl sail"], "art": { "paint": "block", "params": { "w": 0.35, "d": 0.35, "h": 9, "color": "#5a3a22" } } },
+    "anchor": { "name": "anchor winch", "material": "oak and iron", "heightM": 0.8, "weightKg": 400, "verbs": ["drop anchor", "weigh anchor"], "art": { "paint": "block", "params": { "w": 0.8, "d": 0.5, "h": 0.7, "color": "#4a4a4a" } } },
+    "gangplank": { "name": "gangplank", "material": "planks", "heightM": 0.08, "block": false, "weightKg": 30, "verbs": ["go ashore"], "art": { "paint": "block", "params": { "w": 1, "d": 0.45, "h": 0.08, "color": "#9a7a50" } } }
   }
 }

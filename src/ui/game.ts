@@ -5,6 +5,10 @@ import { dropAction, pickUpAction } from '../systems/inventory/actions';
 import { OutdoorService } from '../agents/map/outdoor';
 import { mathRandom } from '../core/rng';
 import { siteOf } from '../systems/travel/geo';
+import type { World } from '../core/world';
+import type { Vehicle } from '../systems/vehicles';
+import { hereWeather } from '../systems/weather';
+import { deckPlaces, VEHICLE_DEFS } from '../game/vehicles';
 import { lightView } from '../systems/light/model';
 import { calendarFor } from '../systems/time';
 import { isSuccess } from '../systems/mechanics/grades';
@@ -74,6 +78,9 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     async place() {
       const w = world();
       if (!w) return null;
+      // Aboard a ship: its deck is the place.
+      const ship = shipAboard(w);
+      if (ship) return shipScene(w, ship);
       // The hand-made tavern on request (tests and demos of the G1-G3 features): localStorage iee:game:tavern = 1.
       if (tavernAsked()) return null;
       if (OutdoorService.outdoors(w)) return app.outdoor.window(w);
@@ -134,6 +141,92 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       if (!w) return { athletic: 1, strength: 1 };
       return { athletic: factor(rating(w, 'athletics').value), strength: factor(rating(w, null, 'strength').value) };
     },
+    vehicles(origin) {
+      const w = world();
+      if (!w) return [];
+      const out: Game.GameVehicle[] = [];
+      for (const v of Object.values(w.vehicles.list)) {
+        const riding = w.vehicles.riding === v.id;
+        const pos = riding ? w.geo.pos : v.pos;
+        if (!pos) continue;
+        const at: [number, number] = [-pos.y * 1000, pos.x * 1000];
+        // In the window of land on screen (72 m), give or take.
+        if (Math.abs(at[0] - origin[0] - 36) > 40 || Math.abs(at[1] - origin[1] - 36) > 40) continue;
+        out.push({ id: v.id, name: v.name, type: v.type, at, fatigue: v.fatigue, nerves: v.nerves, riding });
+      }
+      return out;
+    },
+    async board(id) {
+      const w = world();
+      const v = w?.vehicles.list[id];
+      if (!w || !v) return null;
+      if (v.cls !== 'ship') {
+        const why = app.act([{ type: 'vehicle.board', payload: { id } } as never]);
+        if (why) console.warn('[Immersive Engine] boarding not tracked:', why);
+        return null;
+      }
+      // A ship: its deck is a place of its own (kind vehicle) inside where it lies.
+      const placeId = v.placeId ?? `ship-${v.id}`;
+      const patches: unknown[] = [];
+      if (!w.places[placeId])
+        patches.push({ type: 'place.upsert', payload: { id: placeId, name: v.name, knownAs: `the ${v.type.replace(/-/g, ' ')}`, nameKnown: true, kind: 'vehicle', parentId: w.player.placeId, description: '', firstVisited: null } });
+      if (!v.placeId) patches.push({ type: 'vehicle.update', payload: { id, set: { placeId } } });
+      patches.push({ type: 'vehicle.board', payload: { id } }, { type: 'player.move', payload: { placeId } });
+      const why = app.act(patches as never);
+      if (why) {
+        console.warn('[Immersive Engine] boarding not tracked:', why);
+        return null;
+      }
+      const now = world();
+      const ship = now ? shipAboard(now) : null;
+      return now && ship ? shipScene(now, ship) : null;
+    },
+    unboard(id, at, fatigue) {
+      const why = app.act([
+        { type: 'vehicle.update', payload: { id, set: { fatigue: Math.round(fatigue * 10) / 10 } } },
+        { type: 'vehicle.leave', payload: { id, pos: { x: at[1] / 1000, y: -at[0] / 1000 } } },
+      ] as never);
+      if (why) console.warn('[Immersive Engine] getting off not tracked:', why);
+    },
+    ship() {
+      const w = world();
+      const v = w ? shipAboard(w) : null;
+      if (!w || !v) return null;
+      const here = hereWeather(w);
+      const captain = v.owner === 'player' || (v.owner === null && !v.propertyId);
+      return { id: v.id, type: v.type, name: v.name, heading: v.heading, sail: v.sail, anchored: v.anchored, captain, wind: { strength: here.wind, fromDeg: here.windDeg } };
+    },
+    sail(set) {
+      const w = world();
+      const v = w ? shipAboard(w) : null;
+      if (!v) return 'You are not aboard a ship.';
+      return app.act([{ type: 'vehicle.update', payload: { id: v.id, set } } as never]);
+    },
+    sailed(dxM, dyM) {
+      const w = world();
+      if (!w) return;
+      const why = app.act([{ type: 'geo.pos', payload: { x: w.geo.pos.x + dxM / 1000, y: w.geo.pos.y - dyM / 1000 } } as never]);
+      if (why) console.warn('[Immersive Engine] sailing not tracked:', why);
+    },
+    async ashore() {
+      const w = world();
+      const v = w ? shipAboard(w) : null;
+      if (!w || !v) return null;
+      const deck = v.placeId ? w.places[v.placeId] : undefined;
+      const shore = deck?.parentId && w.places[deck.parentId] ? deck.parentId : null;
+      if (!shore) return null;
+      const why = app.act([
+        { type: 'vehicle.update', payload: { id: v.id, set: { anchored: true, sail: 0 } } },
+        { type: 'vehicle.leave', payload: { id: v.id, pos: { x: w.geo.pos.x, y: w.geo.pos.y } } },
+        { type: 'player.move', payload: { placeId: shore } },
+      ] as never);
+      if (why) {
+        console.warn('[Immersive Engine] going ashore not tracked:', why);
+        return null;
+      }
+      const now = world();
+      return now && OutdoorService.outdoors(now) ? app.outdoor.window(now) : null;
+    },
     fight: {
       combat: () => world()?.mechanics.combat ?? null,
       send: (patches) => app.act(patches as never),
@@ -167,6 +260,26 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         onChange();
       }),
   };
+}
+
+/** The ship or barge the player is aboard (on its deck or in its hold), if any. */
+function shipAboard(w: World): Vehicle | null {
+  const id = w.vehicles.riding;
+  const v = id ? w.vehicles.list[id] : undefined;
+  if (!v || v.cls !== 'ship' || !v.placeId) return null;
+  const here = w.player.placeId;
+  return here === v.placeId || here?.startsWith(`${v.placeId}~`) ? v : null;
+}
+
+/** The deck and hold of a ship as storeys, and its crew (from the business when it is property). */
+function shipScene(w: World, v: Vehicle): Game.GameShip {
+  const def = VEHICLE_DEFS[v.type] ?? VEHICLE_DEFS.cog!;
+  const { deck, hold } = deckPlaces(def, v.placeId!, v.name);
+  const prop = v.propertyId ? w.economy.property[v.propertyId] : undefined;
+  const crew = prop?.staff.length
+    ? prop.staff.map((s) => ({ name: s.name, mood: s.unpaid > 3 ? 'sullen' : s.unpaid > 0 ? 'grumbling' : 'steady' }))
+    : Array.from({ length: def.crew }, (_, i) => ({ name: `Sailor ${i + 1}`, mood: 'steady' }));
+  return { kind: 'ship', vehicleId: v.id, name: v.name, storeys: [deck, hold], crew };
 }
 
 /** Open the isometric game view. The game code is a separate chunk, fetched the first time. */

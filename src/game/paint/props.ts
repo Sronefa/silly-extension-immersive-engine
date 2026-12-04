@@ -1,3 +1,4 @@
+import { paintBlock } from '../vehicles';
 import { PX_PER_M } from '../iso';
 import type { Params, WallPainter } from './tiles';
 import type { Ctx, Painted } from './util';
@@ -566,7 +567,10 @@ const houseDoor: PropPainter = (p) => {
   return out;
 };
 
-export const PROPS: Record<string, PropPainter> = { tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth, bed, chest, cupboard, desk, trapdoor, looseBoard, treeOak, treePine, bush, rock, well, signpost, houseDoor };
+/** A plain box: placeholder art for deck fittings until the pack has sprites. */
+const block: PropPainter = (p) => paintBlock(p);
+
+export const PROPS: Record<string, PropPainter> = { block, tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth, bed, chest, cupboard, desk, trapdoor, looseBoard, treeOak, treePine, bush, rock, well, signpost, houseDoor };
 
 /* ---------- wall props (flat on the wall, 64 wide, v down from the wall top) ---------- */
 
