@@ -14,6 +14,93 @@ import { calendarFor } from '../systems/time';
 import { isSuccess } from '../systems/mechanics/grades';
 import { rating, resolveCheck } from '../systems/mechanics/resolve';
 import { parseMessage, stripTags } from './chatview/parse';
+import { consumeAction } from '../systems/inventory/actions';
+import { BarkService, pickBark } from '../ai/barks';
+import type { BarkKind } from '../ai/barks';
+import { chipsJob, cleanChips } from '../ai/chips';
+import { BeatLog, beatPrompt, engineLine } from '../game/beats';
+
+const LOG = '[Immersive Engine]';
+
+/* ---------- never a broken screen ---------- */
+
+/** A mark in Backstage (the engine notes) saying what went wrong and what filled in. */
+export function backstageMark(app: EngineApp, text: string): void {
+  console.warn(LOG, text);
+  app.notes.value = [...app.notes.value.slice(-49), text];
+}
+
+/** Ask the narrator, with one quiet retry. Null when it cannot answer: the caller fills the gap with an engine line. */
+export async function safeNarrate(app: EngineApp, prompt: string, what: string, wait = 1500): Promise<string | null> {
+  let last: unknown = null;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const text = (await app.host.narrate(prompt)).trim();
+      if (text) return text;
+      last = 'an empty answer';
+    } catch (error) {
+      last = error instanceof Error ? error.message : error;
+    }
+    if (i === 0) await new Promise((r) => setTimeout(r, wait));
+  }
+  backstageMark(app, `The narrator could not ${what} (${String(last)}); an engine line filled in.`);
+  return null;
+}
+
+/** Captions pushed by the engine itself (beats, engine lines), next to the chat's own. */
+let pushCaption: ((c: Game.GameCaption) => void) | null = null;
+/** Show a reply the engine added to the chat (a beat) as the chat's own: caption, then reply chips. */
+let pushReply: ((text: string) => void) | null = null;
+let captionKey = 1_000_000;
+function engineCaption(text: string): void {
+  pushCaption?.({ key: ++captionKey, lines: [{ speaker: null, text }], streaming: false });
+}
+
+/** Tell something to the story as a short narrated beat, or an engine line when the narrator cannot. */
+async function tellBeat(app: EngineApp, prompt: string, what: string, fallback: string): Promise<void> {
+  const text = await safeNarrate(app, prompt, what);
+  if (text) {
+    await app.host.appendMessage(text);
+    pushReply?.(text);
+    return;
+  }
+  engineCaption(fallback);
+}
+
+/* ---------- beats ---------- */
+
+const beatLogs = new WeakMap<EngineApp, BeatLog>();
+const beatBusy = new WeakSet<EngineApp>();
+let replying = false;
+
+function beatsOf(app: EngineApp): BeatLog {
+  let log = beatLogs.get(app);
+  if (!log) beatLogs.set(app, (log = new BeatLog()));
+  return log;
+}
+
+/** Write a beat when one is due (a big moment, or a pause after a run of small things). */
+function checkBeat(app: EngineApp): void {
+  const log = beatsOf(app);
+  if (!app.settings.value.game.beats || replying || beatBusy.has(app) || app.status.value !== 'ready') return;
+  const now = Date.now();
+  if (!log.due(now)) return;
+  const entries = log.take(now);
+  beatBusy.add(app);
+  const name = app.world.value?.player.name ?? '';
+  void tellBeat(app, beatPrompt(entries, name), 'write a beat', engineLine(entries))
+    .catch((error: unknown) => console.warn(LOG, 'beat failed', error))
+    .finally(() => beatBusy.delete(app));
+}
+
+/* ---------- bark banks ---------- */
+
+const barkServices = new WeakMap<EngineApp, BarkService>();
+function barksOf(app: EngineApp): BarkService {
+  let b = barkServices.get(app);
+  if (!b) barkServices.set(app, (b = new BarkService(app.host.bulk, (spec) => app.gateway.run(spec))));
+  return b;
+}
 
 type GameModule = typeof Game;
 let loading: Promise<GameModule> | null = null;
@@ -34,7 +121,14 @@ const factor = (v: number) => Math.max(0.5, Math.min(1.6, 1 + (v + 0.5) * 0.15))
 function bridgeFor(app: EngineApp): Game.GameBridge {
   const world = () => app.world.value;
   const item = (id: string) => world()?.items[id] ?? null;
-  const run = (result: { ok: true; patches: unknown[] } | { ok: false; reason: string }) => (result.ok ? app.act(result.patches as never) : result.reason);
+  const run = (result: { ok: true; patches: unknown[] } | { ok: false; reason: string }) => {
+    if (!result.ok) return result.reason;
+    const why = app.act(result.patches as never);
+    // The action's own words (picked up the mug) go on the beat log.
+    const said = (result.patches as { type: string; payload?: { text?: string } }[]).find((p) => p.type === 'player.action')?.payload?.text;
+    if (!why && said) beatsOf(app).push(said, false, Date.now());
+    return why;
+  };
   return {
     floorItems() {
       const w = world();
@@ -48,7 +142,47 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       if (!w) return [];
       return Object.values(w.items)
         .filter((i) => i.loc.at === 'hand')
-        .map((i) => ({ id: i.id, name: i.name }));
+        .map((i) => ({ id: i.id, name: i.name, use: i.food && i.uses !== 0 ? (i.kind === 'drink' ? ('drink' as const) : ('eat' as const)) : undefined }));
+    },
+    use(id) {
+      const w = world();
+      const it = item(id);
+      if (!w || !it) return { ok: false, text: 'You are not holding that.' };
+      const r = consumeAction(w, it);
+      if (!r.ok) return { ok: false, text: r.reason.charAt(0).toUpperCase() + r.reason.slice(1) + '.' };
+      const why = app.act(r.patches as never);
+      if (why) return { ok: false, text: why };
+      const done = it.kind === 'drink' ? `drank from the ${it.name}` : `ate some of the ${it.name}`;
+      beatsOf(app).push(done, false, Date.now());
+      return { ok: true, text: done };
+    },
+    did(text, big) {
+      beatsOf(app).push(text, !!big, Date.now());
+      const why = app.act([{ type: 'player.action', payload: { text } } as never]);
+      if (why) console.warn(LOG, 'action not tracked:', why);
+      checkBeat(app);
+    },
+    people() {
+      const w = world();
+      if (!w) return [];
+      return w.scene.present
+        .map((id) => w.npcs[id])
+        .filter((n): n is NonNullable<typeof n> => !!n && n.status !== 'dead')
+        .map((n) => ({ id: n.id, name: n.nameKnown ? n.name : n.knownAs || n.name, description: n.description, mood: w.people.minds[n.id]?.emotion ?? '', heightM: 1.7 }));
+    },
+    bark(id, kind) {
+      const w = world();
+      if (!w || !app.settings.value.game.barks) return null;
+      const b = barksOf(app);
+      const others = w.scene.present.filter((x) => x !== id).map((x) => w.npcs[x]?.name ?? '').filter(Boolean);
+      // Fresh or stale, whatever is there plays now; a new bank is written in the background when needed.
+      void b.get(w, id, '', others);
+      return pickBark(b.peek(w.id, id), kind as BarkKind, null);
+    },
+    prefetch(buildingId) {
+      const w = world();
+      if (!w || !app.settings.value.map.enabled || !w.places[buildingId]) return;
+      void app.map.ensure(w, buildingId).catch((error: unknown) => console.warn(LOG, 'look-ahead plan failed', error));
     },
     pickUp(id) {
       const w = world();
@@ -66,7 +200,11 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       const why = app.act([{ type: 'body.wound.add', payload: wound } as never]);
       if (why) console.warn('[Immersive Engine] fall wound not added:', why);
     },
-    say: (text) => app.host.sendAsPlayer(text),
+    say: (text) => {
+      // What was done on the map is told with this reply: no separate beat.
+      beatsOf(app).clear();
+      return app.host.sendAsPlayer(text);
+    },
     async loadLayout(placeId) {
       const w = world();
       if (!w) return null;
@@ -96,6 +234,8 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       if (door) patches.push({ type: 'geo.pos', payload: { x: door[1] / 1000, y: -door[0] / 1000 } });
       const why = app.act(patches as never);
       if (why) console.warn('[Immersive Engine] going in not tracked:', why);
+      beatsOf(app).push(`went into ${w.places[buildingId]?.nameKnown ? w.places[buildingId]!.name : 'the building'}`, true, Date.now());
+      setTimeout(() => checkBeat(app), 1200);
       const now = world();
       return now ? app.map.place(now) : null;
     },
@@ -127,8 +267,11 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     enterRoom(placeId) {
       const w = world();
       if (!w || w.player.placeId === placeId || !w.places[placeId]) return;
+      const first = w.places[placeId]!.firstVisited === null;
       const why = app.act([{ type: 'player.move', payload: { placeId } } as never]);
       if (why) console.warn('[Immersive Engine] room change not tracked:', why);
+      beatsOf(app).push(`went into ${w.places[placeId]!.name}`, first, Date.now());
+      checkBeat(app);
     },
     search(difficulty) {
       const w = world();
@@ -248,17 +391,22 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       cards: () => world()?.mechanics.techniques ?? [],
       told: (summary) => {
         // One beat for the story: the narrator tells the fight that was played on the map.
-        void app.host
-          .narrate(`[The fight was played out on the map.] ${summary} Narrate how it went and how it ends, in a few sentences, true to these results; do not add blows or change who stands.`)
-          .then((text) => (text.trim() ? app.host.appendMessage(text.trim()) : 0))
-          .catch((err: unknown) => console.warn('[Immersive Engine] the fight could not be told', err));
+        beatsOf(app).clear();
+        void tellBeat(
+          app,
+          `[The fight was played out on the map.] ${summary} Narrate how it went and how it ends, in a few sentences, true to these results; do not add blows or change who stands.`,
+          'tell the fight',
+          summary,
+        ).catch((err: unknown) => console.warn('[Immersive Engine] the fight could not be told', err));
       },
     },
     trampled: (name) => {
-      void app.host
-        .narrate(`[On the map, the player is a giant and just stepped on ${name}, who did not get clear in time.] Narrate in a few sentences what that foot did to ${name}, realistically for their sizes, and how people around react.`)
-        .then((text) => (text.trim() ? app.host.appendMessage(text.trim()) : 0))
-        .catch((err: unknown) => console.warn('[Immersive Engine] the step could not be told', err));
+      void tellBeat(
+        app,
+        `[On the map, the player is a giant and just stepped on ${name}, who did not get clear in time.] Narrate in a few sentences what that foot did to ${name}, realistically for their sizes, and how people around react.`,
+        'tell the step',
+        `Your foot comes down on ${name}.`,
+      ).catch((err: unknown) => console.warn('[Immersive Engine] the step could not be told', err));
     },
     watch: (onChange) =>
       effect(() => {
@@ -310,22 +458,65 @@ export function openingLine(text: string): Game.CaptionLine[] {
 
 const SHOWN_TYPES = new Set(['normal', 'swipe', 'regenerate', 'continue', 'undefined']);
 
-/** The narrator's words for the game's captions: a placeholder when a reply starts, growing while it streams. */
+/** Someone other than the player speaks in these lines. */
+function speakerOf(lines: readonly Game.CaptionLine[], player: string): string | null {
+  const p = player.toLowerCase();
+  return [...lines].reverse().find((l) => l.speaker && l.speaker.toLowerCase() !== p && !['you', 'player'].includes(l.speaker.toLowerCase()))?.speaker ?? null;
+}
+
+/**
+ * The narrator's words for the game's captions: a placeholder when a reply starts, growing while it streams, then the
+ * reply chips (look ahead). A reply that never comes leaves an engine line and a Backstage mark, never a broken screen.
+ */
 function storyFor(app: EngineApp): Game.GameStory {
   return {
     watch(onChange) {
       const host = app.host;
       let key = 0;
       let live = false;
+      let before = -1;
+      let shown = '';
+      pushCaption = onChange;
       const lastReply = () => {
         const chat = host.getChat();
         const last = chat[chat.length - 1];
         return last && !last.isUser && !last.isSystem ? last : null;
       };
+      const chipsFor = (k: number, lines: Game.CaptionLine[], text: string) => {
+        const s = app.settings.value;
+        const player = app.world.value?.player.name ?? host.getNames().user;
+        const speaker = speakerOf(lines, player);
+        if (!s.game.chips || !speaker) return;
+        void app.gateway
+          .run(chipsJob(text, speaker, player))
+          .then((r) => {
+            const chips = cleanChips(r.replies);
+            if (chips.length && k === key) onChange({ key: k, lines, streaming: false, chips });
+          })
+          .catch((error: unknown) => console.warn(LOG, 'reply chips not written', error instanceof Error ? error.message : error));
+      };
+      const show = (text: string) => {
+        shown = text;
+        const lines = captionLines(text);
+        onChange({ key, lines, streaming: false });
+        chipsFor(key, lines, text);
+      };
+      const finish = () => {
+        const last = lastReply();
+        if (last) show(last.text);
+      };
+      const reply = (text: string) => {
+        if (text === shown) return;
+        key++;
+        show(text);
+      };
+      pushReply = reply;
       const offs = [
         host.on('generation-started', (type, _options, dryRun) => {
           if (dryRun || !SHOWN_TYPES.has(String(type))) return;
           live = true;
+          replying = true;
+          before = host.getChat().length;
           key++;
           onChange({ key, lines: [], streaming: true });
         }),
@@ -336,18 +527,30 @@ function storyFor(app: EngineApp): Game.GameStory {
         host.on('message-received', () => {
           const last = lastReply();
           if (!last) return;
-          if (!live) key++;
+          replying = false;
+          if (!live) return reply(last.text);
           live = false;
-          onChange({ key, lines: captionLines(last.text), streaming: false });
+          finish();
         }),
         host.on('generation-ended', () => {
+          replying = false;
           if (!live) return;
           live = false;
           const last = lastReply();
-          onChange(last ? { key, lines: captionLines(last.text), streaming: false } : null);
+          if (last && host.getChat().length > before) return finish();
+          // Nothing came back (an error, a refusal, a stop): the world keeps running.
+          onChange({ key, lines: [{ speaker: null, text: 'The moment hangs, and nothing more is said. (Tap 💬 to try again.)' }], streaming: false });
+          backstageMark(app, 'The narrator gave no reply; the game showed an engine line.');
         }),
       ];
-      return () => offs.forEach((off) => off());
+      // A beat is written after a pause, so look now and then.
+      const timer = setInterval(() => checkBeat(app), 2000);
+      return () => {
+        offs.forEach((off) => off());
+        clearInterval(timer);
+        if (pushCaption === onChange) pushCaption = null;
+        if (pushReply === reply) pushReply = null;
+      };
     },
   };
 }

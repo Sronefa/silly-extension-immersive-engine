@@ -47,7 +47,17 @@ export interface GameOptions {
 export interface GameBridge {
   /** Items lying where the player is now, and what the player holds. */
   floorItems(): Omit<FloorItem, 'x' | 'y'>[];
-  heldItems(): { id: string; name: string }[];
+  heldItems(): { id: string; name: string; use?: 'eat' | 'drink' }[];
+  /** Eat or drink a held item (engine only). Returns what happened in words, or why not. */
+  use?(id: string): { ok: boolean; text: string };
+  /** Something done on the map, for the beat log (`big`: a new place, a discovery, a risk). */
+  did?(text: string, big?: boolean): void;
+  /** The people the story has here with the player, to stand on the map. */
+  people?(): GamePerson[];
+  /** A line from this person's bark bank (null while none is written yet). */
+  bark?(id: string, kind: 'greet' | 'idle' | 'work' | 'complain' | 'react'): string | null;
+  /** Look ahead: the player is walking toward this building's door; plan it now. */
+  prefetch?(buildingId: string): void;
   /** Pick an item up (to a free hand or the pack) or put a held one down here. Returns why it failed, or null. */
   pickUp(id: string): string | null;
   putDown(id: string): string | null;
@@ -93,6 +103,17 @@ export interface GameBridge {
   fight?: FightPort & { cards(): Card[]; told(summary: string): void };
   /** A giant stepped on someone who did not get clear (G8): the story tells what it did to them. */
   trampled?(name: string): void;
+}
+
+/** A person the story has here: their look in the creator's words, for a chibi on the map. */
+export interface GamePerson {
+  id: string;
+  name: string;
+  /** What the story says they look like (drives clothes and hair until art comes from the studio). */
+  description: string;
+  /** How they feel, a word or two from the tracker. */
+  mood: string;
+  heightM: number;
 }
 
 /** The land outdoors around the player: one place for a window of chunks, and where it lies on the map. */
@@ -193,6 +214,9 @@ const ring = signal<{ target: Target; name: string; verbs: Verb[]; x: number; y:
 const describe = signal<{ text: string; placeholder: string } | null>(null);
 /** The first-time hint on screen and where its glow sits (screen pixels; null = no glow, words only). */
 const hint = signal<{ hint: Hint; x: number; y: number } | null>(null);
+/** Speech bubbles over people's heads (barks), placed in screen pixels every frame. */
+const bubbles = signal<{ key: number; actor: string; text: string; until: number; x: number; y: number }[]>([]);
+let bubbleKey = 0;
 let layoutMap: Map<string, string> | undefined;
 
 function setPrefs(change: Partial<GamePrefs>) {
@@ -321,6 +345,7 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
           'pose',
         )}
         {tile('FPS meter', prefs.value.fps ? 'On' : 'Off', () => setPrefs({ fps: !prefs.value.fps }), 'fps')}
+        {tile('Stick', prefs.value.stick === 'right' ? 'Right thumb' : 'Left thumb', () => setPrefs({ stick: prefs.value.stick === 'right' ? 'left' : 'right' }), 'stick-side')}
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
         {tile('Leave', null, () => handle.current?.close(), 'leave-tile')}
@@ -529,8 +554,27 @@ function PlaceView({
       }
     };
     let quietBoard = false;
+    /** The story's people here stand on the map, near the player at first and where they were left after. */
+    const syncPeople = () => {
+      if (!bridge?.people) return;
+      const list = bridge.people();
+      const want = new Set(list.map((p) => `npc:${p.id}`));
+      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id)) session.removeActor(a.id);
+      list.forEach((p, i) => {
+        const id = `npc:${p.id}`;
+        if (session.actors.some((a) => a.id === id)) return;
+        const pl = session.player;
+        const ang = (([...p.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 360) * Math.PI) / 180 + i;
+        const spot = session.nearestFree(pl, pl.x + Math.cos(ang) * 2.6, pl.y + Math.sin(ang) * 2.6, 4) ?? null;
+        if (!spot) return;
+        const spec = specFromActorLook({ ...fighterLook(`${p.name} ${p.description}`, '', 'npc'), mood: p.mood || 'calm' }, p.heightM, ITEM_TEMPLATES);
+        const a = session.addActor({ id, name: p.name, spec, at: [spot.x, spot.y], heightM: p.heightM, pose: 'stand', behavior: 'stand', route: [], wait: 4 });
+        session.lookAt(a, pl);
+      });
+    };
     const syncWorld = () => {
       if (!bridge) return;
+      syncPeople();
       syncVehicles();
       session.setFloorItems(bridge.floorItems(), layoutSpots);
       const st = bridge.strength();
@@ -958,7 +1002,76 @@ function PlaceView({
     };
     raf = requestAnimationFrame(hintFrame);
 
+    // People talk (bark banks, played at once): a greeting when you walk up, chatter now and then.
+    // Look ahead: walking toward a house door outdoors plans the building before you reach it.
+    const greeted = new Set<string>();
+    const lastLine = new Map<string, string>();
+    const prefetched = new Set<string>();
+    let nextChatter = performance.now() + 9000 + Math.random() * 8000;
+    let lifeScan = 0;
+    let raf2 = 0;
+    const say = (actor: string, text: string, now: number) => {
+      lastLine.set(actor, text);
+      const until = now + Math.max(2600, Math.min(6000, text.length * 70));
+      bubbles.value = [...bubbles.value.filter((b) => b.actor !== actor).slice(-2), { key: ++bubbleKey, actor, text, until, x: -999, y: -999 }];
+    };
+    const life = (now: number) => {
+      raf2 = requestAnimationFrame(life);
+      if (!handle.current) return;
+      // Bubbles follow their speakers.
+      if (bubbles.value.length) {
+        const next = bubbles.value
+          .filter((b) => b.until > now)
+          .map((b) => {
+            const a = session.actors.find((x) => x.id === b.actor);
+            if (!a) return null;
+            const sp = renderer.screenOf(a.x, a.y);
+            return { ...b, x: sp.x, y: sp.y - 62 * renderer.scale * (a.heightM / 1.7) };
+          })
+          .filter((b): b is NonNullable<typeof b> => !!b);
+        const moved = next.length !== bubbles.value.length || next.some((b, i) => Math.abs(b.x - bubbles.value[i]!.x) > 0.5 || Math.abs(b.y - bubbles.value[i]!.y) > 0.5);
+        if (moved) bubbles.value = next;
+      }
+      if (now - lifeScan < 300 || session.paused || fight?.active || !bridge) return;
+      lifeScan = now;
+      const p = session.player;
+      if (bridge.bark) {
+        for (const a of session.actors) {
+          if (!a.id.startsWith('npc:') || greeted.has(a.id)) continue;
+          if (Math.hypot(a.x - p.x, a.y - p.y) > 2.2) continue;
+          const line = bridge.bark(a.id.slice(4), 'greet');
+          if (!line) continue;
+          greeted.add(a.id);
+          session.lookAt(a, p);
+          say(a.id, line, now);
+          break;
+        }
+        if (now >= nextChatter) {
+          nextChatter = now + 14000 + Math.random() * 16000;
+          const near = session.actors.filter((a) => a.id.startsWith('npc:') && Math.hypot(a.x - p.x, a.y - p.y) < 9);
+          const a = near[Math.floor(Math.random() * near.length)];
+          if (a) {
+            const kind = (['idle', 'work', 'work', 'complain'] as const)[Math.floor(Math.random() * 4)]!;
+            const line = bridge.bark(a.id.slice(4), kind);
+            if (line && line !== lastLine.get(a.id)) say(a.id, line, now);
+          }
+        }
+      }
+      if (outside && bridge.prefetch) {
+        for (const pr of session.grid.props) {
+          const b = pr.params.building;
+          if (typeof b !== 'string' || prefetched.has(b)) continue;
+          if (Math.hypot(pr.c + 0.5 - p.x, pr.r + 0.5 - p.y) > 7) continue;
+          prefetched.add(b);
+          bridge.prefetch(b);
+        }
+      }
+    };
+    raf2 = requestAnimationFrame(life);
+
     return () => {
+      cancelAnimationFrame(raf2);
+      bubbles.value = [];
       disposed = true;
       cancelAnimationFrame(raf);
       hint.value = null;
@@ -985,7 +1098,7 @@ function PlaceView({
 
   const s = stats.value;
   return (
-    <div class="iee-game" data-testid="iee-game" data-status={status.value}>
+    <div class={`iee-game ${prefs.value.stick === 'right' ? 'is-stick-right' : ''}`} data-testid="iee-game" data-status={status.value}>
       <div ref={host} class="iee-game__view" />
       {status.value === 'loading' && <div class="iee-game__center">Setting the scene…</div>}
       {status.value === 'error' && (
@@ -1017,7 +1130,25 @@ function PlaceView({
       {paused.value && <div class="iee-game__paused">Paused</div>}
       {toast.value && <div class="iee-game__toast">{toast.value}</div>}
       {hint.value && <HintView />}
+      <Bubbles />
       <Captions hold={!!describe.value} />
+      {!describe.value && !inFight() && (caption.value?.chips?.length ?? 0) > 0 && (
+        <div class="iee-game__chips iee-game__chips--quick" data-testid="iee-game-quick-chips">
+          {caption.value!.chips!.map((c) => (
+            <button
+              type="button"
+              key={c}
+              class="iee-game__chip"
+              onClick={() => {
+                ring.value = null;
+                describe.value = { text: c, placeholder: 'Say or do something' };
+              }}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
       {!inFight() && (
         <button
           type="button"
@@ -1086,6 +1217,15 @@ function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | u
       return;
     case 'layout':
       return saveLayout();
+    case 'did':
+      bridge?.did?.(e.text, e.big);
+      return;
+    case 'use': {
+      if (!bridge?.use) return showToast('Eating and drinking need a tracked chat.');
+      const r = bridge.use(e.id);
+      showToast(r.ok ? `You ${r.text}.` : r.text);
+      return;
+    }
     case 'room': {
       const id = session.place.rooms[e.index]?.placeId;
       if (id) bridge?.enterRoom(id);
@@ -1101,6 +1241,7 @@ function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | u
         if (text) found.push(text);
       }
       showToast(found.length ? found.join(' ') : 'You search carefully and find nothing out of place.');
+      bridge?.did?.(found.length ? `searched and found: ${found.join(' ')}` : 'searched and found nothing', found.length > 0);
       return;
     }
     case 'pickUp': {
@@ -1125,6 +1266,7 @@ function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | u
       const word = e.harm.type === 'bruise' ? 'bruised' : e.harm.type === 'fracture' ? 'a broken bone in your' : 'a crushed';
       showToast(`You fall ${m} m and land hard: ${word} ${e.harm.part}.`);
       bridge?.hurt({ type: e.harm.type, part: e.harm.part, severity: e.harm.severity, cause: `fell ${m} m` });
+      bridge?.did?.(`fell ${m} m and landed hard (${e.harm.type}, ${e.harm.part})`, true);
       return;
     }
   }
@@ -1178,6 +1320,18 @@ function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; brid
   );
 }
 
+function Bubbles() {
+  return (
+    <>
+      {bubbles.value.map((b) => (
+        <div key={b.key} class="iee-game__bubble" style={{ left: `${b.x}px`, top: `${b.y}px` }} data-testid="iee-game-bubble">
+          {b.text}
+        </div>
+      ))}
+    </>
+  );
+}
+
 function HintView() {
   const h = hint.value;
   if (!h) return null;
@@ -1214,6 +1368,15 @@ function Describe({ bridge }: { bridge?: GameBridge }) {
         }}
         data-testid="iee-game-describe"
       >
+        {(caption.value?.chips?.length ?? 0) > 0 && (
+          <div class="iee-game__chips" data-testid="iee-game-chips">
+            {caption.value!.chips!.map((c) => (
+              <button type="button" key={c} class="iee-game__chip" onClick={() => (describe.value = { ...d, text: c })}>
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
         <textarea value={d.text} placeholder={d.placeholder} rows={3} ref={(el) => el?.focus()} onInput={(e) => (describe.value = { ...d, text: (e.target as HTMLTextAreaElement).value })} data-testid="iee-game-describe-text" />
         <div class="iee-game__row">
           <button type="button" class="iee-game__tile" onClick={() => (describe.value = null)}>

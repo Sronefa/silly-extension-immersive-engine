@@ -204,3 +204,10 @@ screen opens the creator by itself, the game opens once the character exists wit
 in, the narrator's first line as a caption, the walk hint), something said from the game comes back as a caption,
 leaving keeps the game closed, and Continue after a reload lands in the game without the opening shot.
 `tests/game/landing.test.ts` covers the hints, caption lines and reading time in Node.
+
+`tests/browser/st-seamless.spec.ts` checks seamless play (next steps, phase B): a barmaid present in the story stands
+on the map and greets the player from her bark bank (one side call), drinking from a mug in hand takes no narrator
+call, a run of small things (the drink, a search, putting the mug down) becomes one narrated beat after a pause,
+the beat shows as a caption with three reply chips, and the stick moves to the right thumb. The stub answers
+`[Immersive Engine · barks]`, `[Immersive Engine · reply chips]` and beats (`[A beat of play on the map.`).
+`tests/game/seamless.test.ts` covers the beat rules, bark banks, chips, side-model routes and the narrator retry.

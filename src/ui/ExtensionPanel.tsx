@@ -60,6 +60,24 @@ const TOGGLES: Toggle[] = [
     set: (s, on) => ({ ...s, game: { ...s.game, captions: on } }),
   },
   {
+    label: 'Beats: small things you do on the map pile up into one short narrated beat',
+    testId: 'iee-ext-beats',
+    get: (s) => s.game.beats,
+    set: (s, on) => ({ ...s, game: { ...s.game, beats: on } }),
+  },
+  {
+    label: 'People talk on the map (short lines written ahead by the side model)',
+    testId: 'iee-ext-barks',
+    get: (s) => s.game.barks,
+    set: (s, on) => ({ ...s, game: { ...s.game, barks: on } }),
+  },
+  {
+    label: 'Reply chips: three short replies ready when someone speaks to you',
+    testId: 'iee-ext-chips',
+    get: (s) => s.game.chips,
+    set: (s, on) => ({ ...s, game: { ...s.game, chips: on } }),
+  },
+  {
     label: 'Keep the narrator card, world lorebook and player persona installed',
     testId: 'iee-ext-content',
     get: (s) => s.content.install,
@@ -114,6 +132,42 @@ const TOGGLES: Toggle[] = [
     set: (s, on) => ({ ...s, light: { ...s.light, screen: on } }),
   },
 ];
+
+/** The fast, cheap model for the side calls (a SillyTavern connection profile). */
+function SideModel({ app }: { app: EngineApp }) {
+  const s = app.settings.value;
+  let profiles: { id: string; name: string; model?: string }[];
+  try {
+    profiles = app.host.model.listProfiles();
+  } catch {
+    profiles = [];
+  }
+  const missing = s.gateway.side && !profiles.some((p) => p.id === s.gateway.side);
+  return (
+    <label class="iee-ext__side">
+      <span>Side model for the hidden calls (tracker, rules, barks, reply chips). Pick a fast, cheap connection profile:</span>
+      <select
+        class="text_pole"
+        value={s.gateway.side}
+        onChange={(e) => {
+          const side = e.currentTarget.value;
+          app.updateSettings((x) => ({ ...x, gateway: { ...x.gateway, side } }));
+        }}
+        data-testid="iee-ext-side"
+      >
+        <option value="">Same as the chat</option>
+        {profiles.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+            {p.model ? ` (${p.model})` : ''}
+          </option>
+        ))}
+        {missing && <option value={s.gateway.side}>A profile that is gone</option>}
+      </select>
+      {profiles.length === 0 && <small>Make connection profiles in SillyTavern’s Connection Manager to pick one here.</small>}
+    </label>
+  );
+}
 
 export function ExtensionPanel({ app }: { app: EngineApp }) {
   const s = app.settings.value;
@@ -170,6 +224,7 @@ export function ExtensionPanel({ app }: { app: EngineApp }) {
                   <span>{t.label}</span>
                 </label>
               ))}
+              <SideModel app={app} />
             </div>
           )}
           <small class="iee-ext__about">

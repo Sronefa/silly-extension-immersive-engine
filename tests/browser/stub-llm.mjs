@@ -276,6 +276,27 @@ function reply(body) {
       done: true,
     });
   }
+  if (all.includes('[Immersive Engine · barks]')) {
+    log.barks = (log.barks ?? 0) + 1;
+    const who = /Person: ([^,.\n]+)/.exec(all)?.[1] ?? 'someone';
+    return JSON.stringify({
+      greet: [`Evening, stranger. ${who} at your service.`],
+      idle: ['Another long night, then.'],
+      work: ['These mugs will not wash themselves.'],
+      complain: ['My feet ache.'],
+      react: [],
+      chat: [{ to: 'Bram', line: 'Did you hear about the north road?' }],
+    });
+  }
+  if (all.includes('[Immersive Engine · reply chips]')) {
+    log.chips = (log.chips ?? 0) + 1;
+    return JSON.stringify({ replies: ['Good evening to you.', 'Who is asking?', 'Pour me your strongest.'] });
+  }
+  if (all.includes('[A beat of play on the map.')) {
+    log.beats = (log.beats ?? 0) + 1;
+    log.beatPrompts = [...(log.beatPrompts ?? []), all.slice(all.indexOf('[A beat of play on the map.'), all.indexOf('[A beat of play on the map.') + 300)];
+    return 'The floorboards creak under your boots as you settle in. [Mira|warm] "Make yourself at home, love."';
+  }
   if (all.includes('[Immersive Engine · director]')) {
     log.director++;
     const thread = /- (thread:[^:\s]+):/.exec(all)?.[1] ?? 'none';
@@ -400,6 +421,10 @@ const server = createServer((req, res) => {
       log.read = [];
       log.creator = { suggest: 0, cast: 0, look: 0, opening: 0, details: 0 };
       log.images = [];
+      log.barks = 0;
+      log.chips = 0;
+      log.beats = 0;
+      log.beatPrompts = [];
       swipes.clear();
       return send(200, { ok: true });
     }

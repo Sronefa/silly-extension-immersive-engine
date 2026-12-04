@@ -87,6 +87,17 @@ does something, ❝ shows the last words again. First-time hints live in the wor
 few words on the first door, person and item near you, once per device (localStorage `iee:hints`). Leaving the
 game (‹) keeps it closed in that chat until another chat opens.
 
+Seamless play (next steps, phase B): doors, sitting, picking up, putting down, eating and drinking (`use:` on the
+self ring) and walking are the engine's alone, with no AI call. What you do goes on a beat log (`beats.ts`, kept
+in `src/ui/game.ts`): small things pile up, and the narrator writes one short beat when something matters (a new
+place, a discovery, a fall) or after a 20 s pause that follows three small things; saying something covers them
+instead. The story's people present stand on the map (`bridge.people`) and talk from bark banks (`src/ai/barks.ts`:
+greet when you walk up, chatter now and then, as bubbles), written by a cheap side call and refreshed when their
+mood or the situation changes. Look ahead: walking toward a house door plans the building (`bridge.prefetch`), and
+when someone speaks to you three reply chips (`src/ai/chips.ts`) wait above the composer. When the narrator fails,
+one quiet retry, then an engine line and a Backstage note (`safeNarrate`). The stick goes on either thumb (menu ›
+Stick). Side calls go to the side model chosen in the Extensions panel (`gateway.side`, `SIDE_JOBS`).
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.

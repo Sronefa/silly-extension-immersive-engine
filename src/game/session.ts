@@ -160,6 +160,10 @@ export type GameEvent =
   /** The player attacks someone on the map: a fight starts. */
   | { type: 'fight'; id: string }
   | { type: 'pickUp'; id: string }
+  /** Eat or drink a held item (engine only, no AI call). */
+  | { type: 'use'; id: string }
+  /** Something done on the map, for the beat log (`big`: worth a beat at once). */
+  | { type: 'did'; text: string; big?: boolean }
   | { type: 'putDown'; id: string; x: number; y: number }
   | { type: 'fall'; meters: number; harm: { type: string; severity: number; part: string } | null }
   | { type: 'layout' }
@@ -828,7 +832,7 @@ export class PlaceSession {
   }
 
   /** The verbs that fit a target, for the ring. Engine verbs act on the map; the rest go to the story. */
-  verbsFor(t: Target, held: { id: string; name: string }[] = []): Verb[] {
+  verbsFor(t: Target, held: { id: string; name: string; use?: 'eat' | 'drink' }[] = []): Verb[] {
     const p = this.player;
     if (t.kind === 'self' && this.riding) {
       const v = this.riding;
@@ -843,7 +847,10 @@ export class PlaceSession {
       out.push({ id: 'crouch', label: p.crouch ? 'Get up' : 'Crawl' });
       if (!p.seat && p.pose !== 'lie') out.push({ id: 'jump', label: 'Jump' });
       out.push({ id: 'search', label: this.room >= 0 ? 'Search the room' : 'Search around' });
-      for (const h of held) out.push({ id: `drop:${h.id}`, label: `Put down ${h.name}` });
+      for (const h of held) {
+        if (h.use) out.push({ id: `use:${h.id}`, label: `${h.use === 'eat' ? 'Eat' : 'Drink'} ${h.name}` });
+        out.push({ id: `drop:${h.id}`, label: `Put down ${h.name}` });
+      }
       return out;
     }
     if (t.kind === 'actor')
@@ -930,6 +937,7 @@ export class PlaceSession {
     if (verb === 'crouch') return this.toggleCrouch();
     if (verb === 'search') return this.onEvent({ type: 'search', secrets: this.searchable() });
     if (verb.startsWith('pose:')) return this.setPose(verb.slice(5) as Pose);
+    if (verb.startsWith('use:')) return this.onEvent({ type: 'use', id: verb.slice(4) });
     if (verb.startsWith('drop:')) {
       const id = verb.slice(5);
       const { x, y } = this.dropSpot();
@@ -1109,6 +1117,7 @@ export class PlaceSession {
         this.propsVersion++;
         this.refreshSight();
         this.onEvent({ type: 'layout' });
+        this.onEvent({ type: 'did', text: `${pr.open ? 'opened' : 'closed'} the ${pr.def.name}` });
         return;
       case 'enter': {
         // A house door outdoors: the story's buildings open onto their own floor plans.
@@ -1129,6 +1138,7 @@ export class PlaceSession {
         this.tweenTo(p, { x: at.x, y: at.y, z }, 0.35, 0.2);
         p.seat = { prop: pr.index, back };
         p.pose = verb === 'sit' ? 'sit' : 'lie';
+        this.onEvent({ type: 'did', text: `${verb === 'sit' ? 'sat down on' : 'lay down on'} the ${pr.def.name}` });
         const face = pr.params.face ?? (pr.def.art as { params?: Record<string, unknown> }).params?.face;
         if (typeof face === 'string') {
           const v = { '+x': { x: 1, y: 0 }, '-x': { x: -1, y: 0 }, '+y': { x: 0, y: 1 }, '-y': { x: 0, y: -1 } }[face];
@@ -1509,7 +1519,7 @@ export class PlaceSession {
     if (Math.hypot(p.x - a.x, p.y - a.y) < 3) this.lookAt(a, p);
   }
 
-  private lookAt(a: Actor, b: Vec2): void {
+  lookAt(a: Actor, b: Vec2): void {
     const f = facingOf(b.x - a.x, b.y - a.y);
     if (f) {
       a.back = f.back;

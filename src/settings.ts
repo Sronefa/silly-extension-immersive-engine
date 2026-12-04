@@ -1,5 +1,15 @@
 import { z } from 'zod';
 
+/** Hidden side calls that go to the cheap side model when one is chosen (the narrator's own replies never do). */
+export const SIDE_JOBS = ['extraction', 'decider', 'director', 'npc-tick', 'lorebook', 'map-plan', 'npc-look', 'barks', 'chips'] as const;
+
+/** Job routes: the side model for the side calls, then any route set by hand. */
+export function routesOf(gateway: { routes: Record<string, string>; side: string }): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (gateway.side) for (const j of SIDE_JOBS) out[j] = gateway.side;
+  return { ...out, ...gateway.routes };
+}
+
 /** Global extension settings, stored in SillyTavern's extensionSettings. Per-chat state is not here. */
 export const SettingsSchema = z.object({
   settingsVersion: z.literal(1).default(1),
@@ -11,6 +21,8 @@ export const SettingsSchema = z.object({
       routes: z.record(z.string(), z.string()).default({}),
       /** estimated tokens per turn for hidden calls; 0 = unlimited */
       turnBudget: z.number().int().nonnegative().default(0),
+      /** A fast, cheap connection profile for the side calls (tracker, decider, director, barks, chips...); '' = the chat's own. */
+      side: z.string().default(''),
     })
     .prefault({}),
   backstage: z.boolean().default(false),
@@ -122,6 +134,12 @@ export const SettingsSchema = z.object({
       autoOpen: z.boolean().default(true),
       /** Show the narrator's words as captions over the game while they stream in. */
       captions: z.boolean().default(true),
+      /** Beats: small actions pile up and the narrator writes one short beat when something matters. */
+      beats: z.boolean().default(true),
+      /** Bark banks: a cheap call writes short lines per person, played on the map at once. */
+      barks: z.boolean().default(true),
+      /** Reply chips: after someone speaks to you, three short replies are ready above the composer. */
+      chips: z.boolean().default(true),
     })
     .prefault({}),
   content: z

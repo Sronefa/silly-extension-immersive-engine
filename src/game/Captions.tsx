@@ -13,6 +13,8 @@ export interface GameCaption {
   key: number;
   lines: CaptionLine[];
   streaming: boolean;
+  /** Short replies the player might give, ready above the composer (look ahead). */
+  chips?: string[];
 }
 
 /** Where captions come from (the chat). */
@@ -62,7 +64,7 @@ export function Captions({ hold }: { hold: boolean }) {
   const lines = expanded.value ? c.lines : c.lines.slice(-3);
   return (
     <div
-      class={`iee-game__caption ${expanded.value ? 'is-open' : ''}`}
+      class={`iee-game__caption ${expanded.value ? 'is-open' : ''} ${c.chips?.length ? 'has-chips' : ''}`}
       ref={box}
       onClick={() => {
         if (expanded.value || c.lines.length <= 3) {
