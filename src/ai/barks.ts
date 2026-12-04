@@ -22,7 +22,7 @@ export const BarkBankSchema = z.object({
   react: z.array(Line).max(4).default([]),
   /** Lines said aloud to another person here: overheard talk. */
   chat: z
-    .array(z.object({ to: z.string().max(60), line: Line }))
+    .array(z.object({ to: z.string().max(60), line: Line, lead: z.boolean().default(false) }))
     .max(6)
     .default([]),
 });
@@ -55,8 +55,8 @@ export function barkJob(world: Readonly<World>, npcId: string, look: string, oth
     `Time: ${timeOfDayWord(world.clock.seconds, cal.latitude)}. Tension: ${world.scene.tension}.`,
     others.length ? `Also here: ${others.join(', ')}.` : '',
     look ? `The stranger who just came in looks: ${look}.` : '',
-    'Write: greet (to a stranger walking up), idle (to themselves), work (about what they are doing), complain, react (to how the stranger looks; empty if nothing stands out), chat (to one of the others here, with "to").',
-    'JSON: {"greet":[...],"idle":[...],"work":[...],"complain":[...],"react":[...],"chat":[{"to":"name","line":"..."}]}',
+    'Write: greet (to a stranger walking up), idle (to themselves), work (about what they are doing), complain, react (to how the stranger looks; empty if nothing stands out), chat (to one of the others here, with "to"; set "lead": true on a line that passes on a rumour the stranger could follow up).',
+    'JSON: {"greet":[...],"idle":[...],"work":[...],"complain":[...],"react":[...],"chat":[{"to":"name","line":"...","lead":false}]}',
   ]
     .filter(Boolean)
     .join('\n');

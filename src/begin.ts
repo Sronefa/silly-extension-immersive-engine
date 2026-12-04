@@ -5,6 +5,7 @@ import type { Draft } from './systems/creator';
 import { buildCharacter, castOf, problems } from './systems/creator';
 import { createWorld } from './core/world';
 import { calendarFor } from './systems/time';
+import { slicePatches } from './content/slice';
 
 /**
  * Begin a story from the creator (the Phase 4 exit): optionally a new chat, the cast named by the AI, the world
@@ -69,7 +70,14 @@ export async function beginStory(app: EngineApp, draft: Draft, options: BeginOpt
     const fresh = createWorld(world.id, world.clock.seconds);
     const built = buildCharacter(fresh, draft, fills, app.tracker.patches);
     notes.push(...built.notes);
-    const after = await app.beginWorld(built.patches);
+    let after = await app.beginWorld(built.patches);
+    // The slice's village goes on its spot of the world map, with the road out (a placeholder spot for now).
+    const slice = slicePatches(after);
+    if (slice.length) {
+      const why = app.act(slice);
+      if (why) notes.push(`The village could not be put on the map: ${why}`);
+      else after = app.world.value ?? after;
+    }
 
     step('Writing your lorebook entry');
     if (app.settings.value.lore.enabled && app.lore.openChat) {

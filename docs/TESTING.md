@@ -211,3 +211,10 @@ call, a run of small things (the drink, a search, putting the mug down) becomes 
 the beat shows as a caption with three reply chips, and the stick moves to the right thumb. The stub answers
 `[Immersive Engine · barks]`, `[Immersive Engine · reply chips]` and beats (`[A beat of play on the map.`).
 `tests/game/seamless.test.ts` covers the beat rules, bark banks, chips, side-model routes and the narrator retry.
+
+`tests/browser/st-slice.spec.ts` checks the slice's feel (next steps, phase C) in the Tallow Candle at seven in the
+evening: five patrons sit down, the candles are lit and the fire is low, Odo Brack greets a soaked player, reacts to
+it and remembers it, adding wood brings the fire up, the plates job (three plates) earns a meal, a game of dice with a
+patron, and at 23:00 the closing call (Take a room goes to the story), plus the Motion toggle.
+`tests/game/slice.test.ts` covers the tavern's hours, candles, fire, closing night, plates, dice, look words,
+overheard talk and putting the slice on the world map.

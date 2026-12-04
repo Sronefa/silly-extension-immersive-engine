@@ -21,7 +21,8 @@ import type { MicroParent } from './micro';
 import { VEHICLE_DEFS, headingStep, sailSpeed, vehicleDef } from './vehicles';
 import { fighterLook } from './fight';
 import { ITEM_TEMPLATES } from '../systems/inventory/packs';
-import { specFromActorLook } from './chibi/spec';
+import { actorLookSchema, specFromActorLook } from './chibi/spec';
+import { PATRONS, PlatesJob, candleLevel, closingTime, diceRound, fireLevel, nightOf, overheard, patronsAt } from './tavern';
 import type { CaptionLine, GameStory } from './Captions';
 import { Captions, caption, showCaption } from './Captions';
 import type { Hint, HintId } from './hints';
@@ -54,8 +55,29 @@ export interface GameBridge {
   did?(text: string, big?: boolean): void;
   /** The people the story has here with the player, to stand on the map. */
   people?(): GamePerson[];
-  /** A line from this person's bark bank (null while none is written yet). */
-  bark?(id: string, kind: 'greet' | 'idle' | 'work' | 'complain' | 'react'): string | null;
+  /** A line from this person's bark bank (null while none is written yet); `look`: how the player looks now. */
+  bark?(id: string, kind: 'greet' | 'idle' | 'work' | 'complain' | 'react', look?: string): string | null;
+  /** A line this person says aloud to someone else here (overheard talk), with whether it is a lead. */
+  chat?(id: string): { to: string; line: string; lead: boolean } | null;
+  /** The world's clock: seconds and the hour of the day. */
+  clock?(): { seconds: number; hour: number };
+  /** Let time pass on the map (game seconds). */
+  passTime?(seconds: number): void;
+  /** The inn or tavern the player is in: its keeper on the map, and when the fire last had a log. */
+  tavern?(): { keeperId: string | null; lastLog: number | null } | null;
+  addLog?(): void;
+  /** How the player looks now, in the words people react to. */
+  looks?(): string[];
+  /** Someone noticed how the player looks: they remember it. */
+  noticed?(id: string, look: string): void;
+  /** Body cues before words: hunger and cold 0..1, a limp, breath fog, and a word only when it is serious. */
+  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null };
+  /** The help-out job is done: a meal and a bed. */
+  jobDone?(keeper: string): void;
+  /** Closing time: take a room, or leave. */
+  closing?(choice: 'room' | 'leave', keeper: string): void;
+  /** A friendly game of dice was played. */
+  diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
   /** Look ahead: the player is walking toward this building's door; plan it now. */
   prefetch?(buildingId: string): void;
   /** Pick an item up (to a free hand or the pack) or put a held one down here. Returns why it failed, or null. */
@@ -217,6 +239,14 @@ const hint = signal<{ hint: Hint; x: number; y: number } | null>(null);
 /** Speech bubbles over people's heads (barks), placed in screen pixels every frame. */
 const bubbles = signal<{ key: number; actor: string; text: string; until: number; x: number; y: number }[]>([]);
 let bubbleKey = 0;
+/** A body need only shows in words when it is serious (body cues come first). */
+const need = signal<string | null>(null);
+/** Closing time: the keeper asks you to take a room or leave. */
+const closingAsk = signal<{ keeper: string } | null>(null);
+/** The help-out job, kept while the game is open. */
+const plates = signal<PlatesJob | null>(null);
+/** Nights the keeper already called closing time. */
+const closingAsked = new Set<number>();
 let layoutMap: Map<string, string> | undefined;
 
 function setPrefs(change: Partial<GamePrefs>) {
@@ -346,6 +376,7 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         )}
         {tile('FPS meter', prefs.value.fps ? 'On' : 'Off', () => setPrefs({ fps: !prefs.value.fps }), 'fps')}
         {tile('Stick', prefs.value.stick === 'right' ? 'Right thumb' : 'Left thumb', () => setPrefs({ stick: prefs.value.stick === 'right' ? 'left' : 'right' }), 'stick-side')}
+        {tile('Motion', prefs.value.calm ? 'Calm' : 'Lively', () => setPrefs({ calm: !prefs.value.calm }), 'motion')}
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
         {tile('Leave', null, () => handle.current?.close(), 'leave-tile')}
@@ -665,7 +696,76 @@ function PlaceView({
         if (why) showToast(why);
         return;
       }
+      if (e.type === 'fall') {
+        // Game feel: dust where you land, and a squash.
+        renderer.squash(session.player);
+        renderer.puff(session.player.x, session.player.y, session.player.z, 'dust', e.harm ? 10 : 6);
+      }
+      if (e.type === 'extra') return onExtra(e.verb, e.target);
       onGameEvent(e, session, bridge, saveLayout);
+    };
+    /** The tavern's keeper on the map (an `npc:` actor), when there is one. */
+    const keeperActor = () => {
+      const t = bridge?.tavern?.();
+      return t?.keeperId ? (session.actors.find((a) => a.id === `npc:${t.keeperId}`) ?? null) : null;
+    };
+    const isHearth = (pr: { def: { art: unknown } }) => !!pr.def.art && typeof pr.def.art === 'object' && (pr.def.art as { paint?: string }).paint === 'hearth';
+    session.extraVerbs = (t) => {
+      if (!bridge?.tavern?.()) return [];
+      const out: Verb[] = [];
+      if (t.kind === 'actor') {
+        const k = keeperActor();
+        if (k && t.id === k.id) {
+          const job = plates.value;
+          if (!job) out.push({ id: 'x:work', label: 'Ask for work' });
+          else if (job.done) out.push({ id: 'x:paid', label: 'Job done' });
+        }
+        if (t.id.startsWith('patron:') || (t.id.startsWith('npc:') && (!k || t.id !== k.id))) out.push({ id: 'x:dice', label: 'Dice' });
+        if (plates.value?.carrying && t.id.startsWith('patron:')) out.push({ id: 'x:serve', label: 'Serve a plate' });
+      } else if (t.kind === 'prop') {
+        const pr = session.grid.props[t.index];
+        if (!pr) return out;
+        if (isHearth(pr)) out.push({ id: 'x:log', label: 'Add wood' });
+        const job = plates.value;
+        if (job && !job.done && !job.carrying && /counter|bar/.test(pr.id)) out.push({ id: 'x:plate', label: 'Take a plate' });
+        if (job?.carrying && /table/.test(pr.id)) out.push({ id: 'x:serve', label: 'Serve the plate' });
+      }
+      return out;
+    };
+    const onExtra = (verb: string, t: Target) => {
+      const name = t.kind === 'actor' ? (session.actors.find((a) => a.id === t.id)?.name ?? 'them') : '';
+      switch (verb) {
+        case 'x:log':
+          bridge?.addLog?.();
+          renderer.puff(session.player.x, session.player.y, session.player.z, 'dust', 4);
+          return showToast('You set a log on the fire. It catches with a crackle.');
+        case 'x:work':
+          plates.value = new PlatesJob();
+          bridge?.did?.(`asked ${name} for work`);
+          return showToast(`${name}: "Plates, then. Three tables waiting. Do it and there's a hot meal and a bed in it."`);
+        case 'x:plate':
+          if (plates.value) {
+            showToast(plates.value.take());
+            plates.value = Object.assign(Object.create(PlatesJob.prototype) as PlatesJob, plates.value);
+          }
+          return;
+        case 'x:serve':
+          if (plates.value) {
+            showToast(plates.value.serve());
+            plates.value = Object.assign(Object.create(PlatesJob.prototype) as PlatesJob, plates.value);
+          }
+          return;
+        case 'x:paid':
+          plates.value = null;
+          bridge?.jobDone?.(name);
+          return showToast(`${name} sets down a bowl of stew and a key on a string. "Fair work. Room at the top of the stairs."`);
+        case 'x:dice': {
+          const r = diceRound();
+          const sum = (d: [number, number]) => d[0] + d[1];
+          bridge?.diced?.(name, r.result);
+          return showToast(`You throw ${r.mine.join(' and ')} (${sum(r.mine)}), ${name} throws ${r.theirs.join(' and ')} (${sum(r.theirs)}). ${r.result === 'win' ? 'You win!' : r.result === 'lose' ? 'You lose.' : 'A draw.'}`);
+        }
+      }
     };
     const unwatchWorld = bridge?.watch(syncWorld);
     void (outside ? Promise.resolve(null) : (bridge?.loadLayout(place.id) ?? Promise.resolve(null)))
@@ -682,6 +782,8 @@ function PlaceView({
       return { dx: stick.current.dx, dy: stick.current.dy };
     };
     const renderer = new IsoRenderer(session, pack, input);
+    renderer.calm = prefs.value.calm || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    const unprefs = prefs.subscribe((pr) => (renderer.calm = pr.calm || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)));
     // G7: aboard a ship the deck is a moving place: the crew walks its stations and the sea goes by.
     let voyage: ((dt: number) => void) | null = null;
     if (scene.ship && bridge?.ship) {
@@ -770,6 +872,8 @@ function PlaceView({
           if (w) {
             const sp = renderer.screenOf(e.at.x, e.at.y);
             floatText(w.word, sp.x, sp.y - 70 * renderer.zoom, w.tone);
+            // Game juice: a hit lands with a short freeze and a shake.
+            if (w.tone === 'hit') renderer.hit(e.kind === 'fall' || e.kind === 'shove' ? 1.4 : 1);
           }
         } else if (e.type === 'over') {
           fightPop.value = null;
@@ -1015,6 +1119,78 @@ function PlaceView({
       const until = now + Math.max(2600, Math.min(6000, text.length * 70));
       bubbles.value = [...bubbles.value.filter((b) => b.actor !== actor).slice(-2), { key: ++bubbleKey, actor, text, until, x: -999, y: -999 }];
     };
+    const noticed = new Set<string>();
+    const greetedAt = new Map<string, number>();
+    let nextOverheard = performance.now() + 25000;
+    let nextTime = performance.now() + 30000;
+    let nextTavern = 0;
+    let nextBreath = 0;
+    let nextGrowl = performance.now() + 25000;
+    let bodyAt = 0;
+    let lastPatrons = -1;
+    let turned = false;
+    /** The tavern's hours: patrons come and go, candles burn down, the fire dies without logs, closing time. */
+    const tavernTick = (now: number) => {
+      const t = bridge?.tavern?.();
+      const clock = bridge?.clock?.();
+      if (!t || !clock) {
+        renderer.setLightLevels(1, 1);
+        return;
+      }
+      renderer.setLightLevels(candleLevel(clock.hour), fireLevel(clock.seconds - (t.lastLog ?? clock.seconds - 3600)));
+      const want = Math.min(PATRONS.length, patronsAt(clock.hour));
+      if (want !== lastPatrons) {
+        lastPatrons = want;
+        for (const a of [...session.actors]) if (a.id.startsWith('patron:') && Number(a.id.slice(7)) >= want) session.removeActor(a.id);
+        const seats = session.grid.props.filter((pr) => pr.def.seatM);
+        for (let i = 0; i < want; i++) {
+          const id = `patron:${i}`;
+          if (session.actors.some((a) => a.id === id)) continue;
+          const def = PATRONS[i]!;
+          const seat = seats[(i * 3 + 1) % Math.max(1, seats.length)];
+          const pl = session.player;
+          // On the chair itself (it blocks that tile already), so the room's walkways stay clear.
+          const spot = seat ? { x: seat.c + 0.5, y: seat.r + 0.5 } : session.nearestFree(pl, pl.x + 3 + i, pl.y + 2, 4);
+          if (!spot) continue;
+          const spec = specFromActorLook(actorLookSchema.parse(def.look), 1.7, ITEM_TEMPLATES);
+          session.addActor({ id, name: def.name, spec, at: [spot.x, spot.y], heightM: 1.7, pose: seat ? 'sit' : 'stand', behavior: 'stand', route: [], wait: 6 });
+        }
+      }
+      // Heads turn when you come in: one after another, the room looks at the stranger.
+      if (!turned) {
+        turned = true;
+        session.actors.forEach((a, i) => setTimeout(() => !disposed && session.lookAt(a, session.player), 250 + i * 320));
+      }
+      if (closingTime(clock.hour) && !closingAsked.has(nightOf(clock.seconds))) {
+        closingAsked.add(nightOf(clock.seconds));
+        const k = keeperActor();
+        const name = k?.name ?? 'The keeper';
+        if (k) {
+          session.lookAt(k, session.player);
+          say(k.id, 'Closing up! A room for the night, or out the door with you.', now);
+        }
+        closingAsk.value = { keeper: name };
+      }
+    };
+    /** Body cues before words: breath fog in the cold, a shiver, a limp, a growling stomach; words only when serious. */
+    const bodyTick = (now: number) => {
+      if (!bridge?.body) return;
+      if (now - bodyAt < 1500) return;
+      bodyAt = now;
+      const b = bridge.body();
+      renderer.cues.shiver = b.cold >= 0.3 ? b.cold : 0;
+      renderer.cues.limp = b.limp;
+      const p = session.player;
+      if (b.breath && now >= nextBreath) {
+        nextBreath = now + 1600;
+        renderer.puff(p.x, p.y, p.z, 'breath', 2);
+      }
+      if (b.hunger >= 0.5 && now >= nextGrowl) {
+        nextGrowl = now + 40000 + Math.random() * 20000;
+        say('player', '*grrrowl*', now);
+      }
+      need.value = b.serious;
+    };
     const life = (now: number) => {
       raf2 = requestAnimationFrame(life);
       if (!handle.current) return;
@@ -1023,7 +1199,7 @@ function PlaceView({
         const next = bubbles.value
           .filter((b) => b.until > now)
           .map((b) => {
-            const a = session.actors.find((x) => x.id === b.actor);
+            const a = b.actor === 'player' ? session.player : session.actors.find((x) => x.id === b.actor);
             if (!a) return null;
             const sp = renderer.screenOf(a.x, a.y);
             return { ...b, x: sp.x, y: sp.y - 62 * renderer.scale * (a.heightM / 1.7) };
@@ -1035,13 +1211,16 @@ function PlaceView({
       if (now - lifeScan < 300 || session.paused || fight?.active || !bridge) return;
       lifeScan = now;
       const p = session.player;
+      // One bark bank per look: the greeting, chatter and reactions all come from the bank written for how you look now.
+      const lookNow = bridge.looks?.().join(', ') ?? '';
       if (bridge.bark) {
         for (const a of session.actors) {
           if (!a.id.startsWith('npc:') || greeted.has(a.id)) continue;
           if (Math.hypot(a.x - p.x, a.y - p.y) > 2.2) continue;
-          const line = bridge.bark(a.id.slice(4), 'greet');
+          const line = bridge.bark(a.id.slice(4), 'greet', lookNow);
           if (!line) continue;
           greeted.add(a.id);
+          greetedAt.set(a.id, now);
           session.lookAt(a, p);
           say(a.id, line, now);
           break;
@@ -1052,9 +1231,47 @@ function PlaceView({
           const a = near[Math.floor(Math.random() * near.length)];
           if (a) {
             const kind = (['idle', 'work', 'work', 'complain'] as const)[Math.floor(Math.random() * 4)]!;
-            const line = bridge.bark(a.id.slice(4), kind);
+            const line = bridge.bark(a.id.slice(4), kind, lookNow);
             if (line && line !== lastLine.get(a.id)) say(a.id, line, now);
           }
+        }
+      }
+      // Felt time: the clock runs while you are on the map (three game minutes for every half minute of play).
+      if (bridge.passTime && now >= nextTime) {
+        nextTime = now + 30000;
+        bridge.passTime(180);
+      }
+      if (now >= nextTavern) {
+        nextTavern = now + 2000;
+        tavernTick(now);
+      }
+      bodyTick(now);
+      // People notice how you look when you come near: a reaction, and they remember it.
+      if (bridge.bark && lookNow) {
+        for (const a of session.actors) {
+          if (!a.id.startsWith('npc:') || noticed.has(a.id) || now - (greetedAt.get(a.id) ?? Infinity) < 3200) continue;
+          if (Math.hypot(a.x - p.x, a.y - p.y) > 3.5) continue;
+          const line = bridge.bark(a.id.slice(4), 'react', lookNow);
+          if (!line) continue;
+          noticed.add(a.id);
+          bridge.noticed?.(a.id.slice(4), lookNow);
+          say(a.id, line, now);
+          break;
+        }
+      }
+      // Overheard talk: two of them speak to each other; near enough you hear it all, further only some.
+      if (bridge.chat && now >= nextOverheard) {
+        nextOverheard = now + 20000 + Math.random() * 20000;
+        const talkers = session.actors.filter((a) => a.id.startsWith('npc:'));
+        const a = talkers[Math.floor(Math.random() * talkers.length)];
+        const c = a ? bridge.chat(a.id.slice(4)) : null;
+        if (a && c) {
+          const d = Math.hypot(a.x - p.x, a.y - p.y);
+          const heard = overheard(c.line, d);
+          const listener = session.actors.find((x) => x !== a && (x.name === c.to || x.id.startsWith('patron:')));
+          if (listener) session.lookAt(a, listener);
+          say(a.id, heard.text, now);
+          if (heard.whole && c.lead) bridge.did?.(`overheard ${a.name} tell ${c.to}: "${c.line}"`);
         }
       }
       if (outside && bridge.prefetch) {
@@ -1071,7 +1288,10 @@ function PlaceView({
 
     return () => {
       cancelAnimationFrame(raf2);
+      unprefs();
       bubbles.value = [];
+      need.value = null;
+      closingAsk.value = null;
       disposed = true;
       cancelAnimationFrame(raf);
       hint.value = null;
@@ -1131,6 +1351,41 @@ function PlaceView({
       {toast.value && <div class="iee-game__toast">{toast.value}</div>}
       {hint.value && <HintView />}
       <Bubbles />
+      {need.value && (
+        <div class="iee-game__need" data-testid="iee-game-need">
+          {need.value}
+        </div>
+      )}
+      {closingAsk.value && (
+        <div class="iee-game__closing" data-testid="iee-game-closing">
+          <p>{closingAsk.value.keeper} is closing up for the night.</p>
+          <div class="iee-game__row">
+            <button
+              type="button"
+              class="iee-game__tile"
+              onClick={() => {
+                opts.bridge?.closing?.('room', closingAsk.value?.keeper ?? 'the keeper');
+                closingAsk.value = null;
+              }}
+              data-testid="iee-game-closing-room"
+            >
+              Take a room
+            </button>
+            <button
+              type="button"
+              class="iee-game__tile"
+              onClick={() => {
+                opts.bridge?.closing?.('leave', closingAsk.value?.keeper ?? 'the keeper');
+                closingAsk.value = null;
+                onExit(null, null, 'out');
+              }}
+              data-testid="iee-game-closing-leave"
+            >
+              Leave
+            </button>
+          </div>
+        </div>
+      )}
       <Captions hold={!!describe.value} />
       {!describe.value && !inFight() && (caption.value?.chips?.length ?? 0) > 0 && (
         <div class="iee-game__chips iee-game__chips--quick" data-testid="iee-game-quick-chips">

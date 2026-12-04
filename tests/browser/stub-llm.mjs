@@ -284,8 +284,8 @@ function reply(body) {
       idle: ['Another long night, then.'],
       work: ['These mugs will not wash themselves.'],
       complain: ['My feet ache.'],
-      react: [],
-      chat: [{ to: 'Bram', line: 'Did you hear about the north road?' }],
+      react: /looks: [^\n]*soaked/.test(all) ? ['Gods, you are soaked through! Come and stand by the fire.'] : [],
+      chat: [{ to: 'Bram', line: 'Did you hear about the north road?', lead: true }],
     });
   }
   if (all.includes('[Immersive Engine · reply chips]')) {

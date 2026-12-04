@@ -98,6 +98,19 @@ when someone speaks to you three reply chips (`src/ai/chips.ts`) wait above the 
 one quiet retry, then an engine line and a Backstage note (`safeNarrate`). The stick goes on either thumb (menu ›
 Stick). Side calls go to the side model chosen in the Extensions panel (`gateway.side`, `SIDE_JOBS`).
 
+The slice's feel (next steps, phase C): the first polished slice is the Tallow Candle in Hollowmere with the east
+road to Ashford (`src/content/slice.ts`, on a PLACEHOLDER atlas spot until the world atlas is baked; it is the
+creator's default start). Time you can feel in a tavern (`tavern.ts`, any inn or tavern): the clock runs on the map
+(3 game minutes per 30 s), patrons sit at the chairs by the hour (full at evening), candles burn down from dusk, the
+fire dies over 3 hours unless you add wood, and at 23:00 the keeper calls closing time (take a room, or leave). Things
+to do with your hands (`x:` verbs from `session.extraVerbs`): ask the keeper for work and carry three plates from the
+counter to the tables for a meal and a bed, a friendly game of dice with anyone, add wood to the fire. People notice
+you: heads turn when you come in, someone near reacts to how you look (soaked, bloody, armed, tiny...) from their bark
+bank and remembers it, and now and then two of them talk; near you hear it all (a lead goes on the beat log), further
+only the last words. Body cues come before words: breath fog in the cold, a shiver, a limp, a growling stomach; a
+need shows in words only when it is serious. Game juice: a short freeze and shake on hits, a squash and dust on a
+fall; menu › Motion (or the system's reduced motion) keeps it calm.
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.

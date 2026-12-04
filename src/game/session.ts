@@ -164,6 +164,8 @@ export type GameEvent =
   | { type: 'use'; id: string }
   /** Something done on the map, for the beat log (`big`: worth a beat at once). */
   | { type: 'did'; text: string; big?: boolean }
+  /** A verb the game added (`x:` verbs: add a log, ask for work, dice...), done once the player is beside it. */
+  | { type: 'extra'; verb: string; target: Target }
   | { type: 'putDown'; id: string; x: number; y: number }
   | { type: 'fall'; meters: number; harm: { type: string; severity: number; part: string } | null }
   | { type: 'layout' }
@@ -831,8 +833,19 @@ export class PlaceSession {
     return 'the floor';
   }
 
+  /** Verbs the game adds to people and things (ids start with `x:`); one with the same label as a story verb replaces it. */
+  extraVerbs: ((t: Target) => Verb[]) | null = null;
+
   /** The verbs that fit a target, for the ring. Engine verbs act on the map; the rest go to the story. */
   verbsFor(t: Target, held: { id: string; name: string; use?: 'eat' | 'drink' }[] = []): Verb[] {
+    const base = this.baseVerbs(t, held);
+    const more = t.kind === 'actor' || t.kind === 'prop' ? (this.extraVerbs?.(t) ?? []) : [];
+    if (!more.length || !base.length) return base;
+    const labels = new Set(more.map((v) => v.label.toLowerCase()));
+    return [...base.filter((v) => !labels.has(v.label.toLowerCase())), ...more];
+  }
+
+  private baseVerbs(t: Target, held: { id: string; name: string; use?: 'eat' | 'drink' }[]): Verb[] {
     const p = this.player;
     if (t.kind === 'self' && this.riding) {
       const v = this.riding;
@@ -1091,6 +1104,7 @@ export class PlaceSession {
     const p = this.player;
     const at = this.pointOf(t)!;
     this.lookAt(p, at);
+    if (verb.startsWith('x:')) return this.onEvent({ type: 'extra', verb, target: t });
     if (t.kind === 'vehicle') {
       if (verb === 'board') this.mount(t.id);
       return;

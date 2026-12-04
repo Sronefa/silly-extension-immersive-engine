@@ -46,6 +46,8 @@ const VARIED = new Set(['barrel', 'crate', 'tree-oak', 'tree-pine', 'tree-palm',
 interface Light {
   /** The room it is in (-1 for none): a light in a room out of view is not drawn. */
   room: number;
+  /** What gives it (the prop id: candle, hearth, lantern...), for burning down and going out. */
+  kind: string;
   def: LightDef;
   at: Vec2;
   sprite: Sprite;
@@ -567,7 +569,7 @@ export class IsoRenderer {
       if (pr.flip) s.scale.x *= -1;
       this.sorted.addChild(s);
       if (def.fade) this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } });
-      if (def.light && lightAt) view.light = this.addLight(def.light, lightAt, view.rooms[0] ?? -1);
+      if (def.light && lightAt) view.light = this.addLight(def.light, lightAt, view.rooms[0] ?? -1, `${pr.id} ${'paint' in def.art ? def.art.paint : ''}`);
       if (view.open) this.setPropTexture(view);
       this.props.push(view);
     }
@@ -709,7 +711,7 @@ export class IsoRenderer {
     }
   }
 
-  private addLight(def: LightDef, at: Vec2, room = -1): Light {
+  private addLight(def: LightDef, at: Vec2, room = -1, kind = ''): Light {
     const blob = this.atlas.get('blob');
     const sprite = frameSprite(blob);
     sprite.anchor.set(0.5);
@@ -733,7 +735,7 @@ export class IsoRenderer {
       glow.alpha = 0.35 * def.intensity;
       this.glows.addChild(glow);
     }
-    const light = { room, def, at, sprite, glow, phase: Math.random() * 10, baseScale };
+    const light = { room, kind, def, at, sprite, glow, phase: Math.random() * 10, baseScale };
     this.lights.push(light);
     return light;
   }
@@ -757,8 +759,9 @@ export class IsoRenderer {
       const n = animate ? noise(this.time, l.phase) * l.def.flicker : 0;
       const k = 1 + n * 0.12;
       l.sprite.scale.set(l.baseScale * k, l.baseScale * 0.7 * k);
-      l.sprite.alpha = Math.min(1, l.def.intensity * (1 + n * 0.25));
-      if (l.glow) l.glow.alpha = 0.35 * l.def.intensity * (1 + n * 0.5);
+      const lvl = this.levelOf(l.kind);
+      l.sprite.alpha = Math.min(1, l.def.intensity * lvl * (1 + n * 0.25));
+      if (l.glow) l.glow.alpha = 0.35 * l.def.intensity * lvl * (1 + n * 0.5);
     }
     this.app.renderer.render({ container: this.lightLayer, target: this.lightTexture, clear: true });
     this.lightsDirty = false;
@@ -776,8 +779,12 @@ export class IsoRenderer {
       this.zoom = e.from + (e.to - e.from) * (1 - Math.pow(1 - k, 3));
       if (e.t >= e.dur) this.zoomEase = null;
     }
-    this.session.update(dt, this.input());
-    this.onTick?.(dt);
+    // A hit freezes the world for a few frames.
+    const frozen = this.freezeT > 0;
+    if (frozen) this.freezeT -= dt;
+    if (!frozen) this.session.update(dt, this.input());
+    this.onTick?.(frozen ? 0 : dt);
+    const jolt = this.updateJuice(dt);
     const p = this.session.player;
     this.syncProps(dt);
     this.syncItems();
@@ -804,13 +811,17 @@ export class IsoRenderer {
     this.world.scale.set(z);
     // Aboard a moving ship the deck rides the swell.
     const swell = this.session.drift ? Math.sin(this.time * 1.3) * 3 * Math.min(1, Math.hypot(this.session.drift.dx, this.session.drift.dy)) : 0;
-    this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z + swell));
+    this.world.position.set(Math.round(w / 2 - this.cam.x * z + jolt.x), Math.round(h * 0.52 - this.cam.y * z + swell + jolt.y));
     this.updateFade(ps);
     this.cull(w, h, z);
     this.updateMarker();
     if (this.fire) {
       const f = Math.floor(this.time * 12) % FIRE_FRAMES;
       this.fire.sprite.texture = this.fire.frames[f]!.texture;
+      // A fire left without logs dies down to embers.
+      const lvl = this.lightLevels.fire;
+      this.fire.sprite.alpha = lvl <= 0.02 ? 0 : 0.35 + 0.65 * lvl;
+      this.fire.sprite.scale.set((0.55 + 0.45 * lvl) / S);
     }
     if (this.quality === 'full') this.updateEmbers(dt);
     this.renderLights();
@@ -897,9 +908,16 @@ export class IsoRenderer {
     v.body.texture = v.sheet.frames[frameIndex(a.pose, step, a.back)]!;
     const flip = a.flip ? -1 : 1;
     const breathe = a.moving ? 1 : 1 + Math.sin(this.time * 2.2 + v.phase) * 0.012;
-    v.body.scale.set(flip / S, breathe / S);
+    const sq = this.squashes.get(a);
+    // Landing: squashed flat, then stretched back up.
+    const k = sq ? Math.sin((1 - sq / 0.22) * Math.PI) * 0.22 : 0;
+    v.body.scale.set((flip * (1 + k * 0.6)) / S, (breathe * (1 - k)) / S);
     const s = toScreen(a.x, a.y, a.z);
-    v.root.position.set(s.x, s.y);
+    const me = a === this.session.player;
+    // Cold makes the body shiver; a bad leg makes the walk dip on one side.
+    const shiver = me && this.cues.shiver > 0 && !this.calm ? Math.sin(this.time * 55) * 0.8 * this.cues.shiver : 0;
+    const limp = me && this.cues.limp && a.moving ? Math.max(0, Math.sin(a.stride * Math.PI * 1.25)) * 2.5 : 0;
+    v.root.position.set(s.x + shiver, s.y + limp);
     // Shadow stays on what is under the feet (the floor, or a table top).
     const ground = a === this.session.player ? supportAt(this.session.grid, a, a.x, a.y, a.z + 0.2).h : surfaceAt(this.session.grid, a.x, a.y);
     v.shadow.position.set(0, ((a.z - ground) * LEVEL_PX) / v.root.scale.y);
@@ -1132,6 +1150,99 @@ export class IsoRenderer {
   setZoom(z: number): void {
     this.zoomEase = null;
     this.zoom = Math.max(0.45, Math.min(2.6, z));
+  }
+
+  /* ---------- game feel (next steps, the slice) ---------- */
+
+  /** Less motion: no shake, no squash (the reduced-motion toggle, or the system's own setting). */
+  calm = false;
+  /** Burning down: candles and the hearth fire, 0 (out) .. 1 (fresh). */
+  readonly lightLevels = { candle: 1, fire: 1 };
+  /** Body cues on the player: shivering (0..1) and a limp. */
+  cues = { shiver: 0, limp: false };
+  private shakeT = 0;
+  private shakeAmp = 0;
+  private freezeT = 0;
+  private readonly squashes = new Map<Actor, number>();
+  private puffs: { s: Sprite; life: number; max: number; vx: number; vy: number; grow: number; alpha: number }[] = [];
+
+  private levelOf(kind: string): number {
+    if (/hearth|fire/.test(kind)) return this.lightLevels.fire;
+    if (/candle/.test(kind)) return this.lightLevels.candle;
+    return 1;
+  }
+
+  /** Change how far the candles and the fire have burned down. */
+  setLightLevels(candle: number, fire: number): void {
+    const c = Math.max(0, Math.min(1, candle));
+    const f = Math.max(0, Math.min(1, fire));
+    if (Math.abs(c - this.lightLevels.candle) < 0.01 && Math.abs(f - this.lightLevels.fire) < 0.01) return;
+    this.lightLevels.candle = c;
+    this.lightLevels.fire = f;
+    this.lightsDirty = true;
+  }
+
+  /** A hit lands: the world stops for a moment and the camera shakes. */
+  hit(strength = 1): void {
+    this.freezeT = Math.max(this.freezeT, 0.06 + 0.04 * strength);
+    if (this.calm) return;
+    this.shakeAmp = Math.max(this.shakeAmp, 4 + 4 * strength);
+    this.shakeT = Math.max(this.shakeT, 0.25);
+  }
+
+  /** Squash and stretch on landing. */
+  squash(a: Actor): void {
+    if (!this.calm) this.squashes.set(a, 0.22);
+  }
+
+  /** A puff of dust (landing), breath fog (cold) or smoke at a point on the ground (meters, z in levels). */
+  puff(x: number, y: number, z: number, kind: 'dust' | 'breath', n = 1): void {
+    const at = toScreen(x, y, z);
+    for (let i = 0; i < n; i++) {
+      const s = frameSprite(this.atlas.get('blob'));
+      s.anchor.set(0.5);
+      s.tint = kind === 'dust' ? 0xb39a7a : 0xeef4ff;
+      s.scale.set(kind === 'dust' ? 0.05 : 0.035);
+      const lift = kind === 'breath' ? 52 * (this.session.player.heightM / 1.7) : 2;
+      s.position.set(at.x + (Math.random() - 0.5) * 10, at.y - lift);
+      const alpha = kind === 'dust' ? 0.55 : 0.4;
+      s.alpha = alpha;
+      this.glows.addChild(s);
+      const dir = kind === 'dust' ? (i / Math.max(1, n)) * Math.PI * 2 : 0;
+      this.puffs.push({
+        s,
+        life: 0,
+        max: kind === 'dust' ? 0.5 : 1.1,
+        vx: kind === 'dust' ? Math.cos(dir) * 26 : (this.session.player.flip ? -1 : 1) * 10,
+        vy: kind === 'dust' ? Math.sin(dir) * 8 - 4 : -8,
+        grow: kind === 'dust' ? 0.09 : 0.06,
+        alpha,
+      });
+    }
+  }
+
+  private updateJuice(dt: number): { x: number; y: number } {
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const p = this.puffs[i]!;
+      p.life += dt;
+      p.s.x += p.vx * dt;
+      p.s.y += p.vy * dt;
+      p.s.scale.set(p.s.scale.x + p.grow * dt);
+      p.s.alpha = Math.max(0, p.alpha * (1 - p.life / p.max));
+      if (p.life >= p.max) {
+        p.s.destroy();
+        this.puffs.splice(i, 1);
+      }
+    }
+    for (const [a, t] of this.squashes) {
+      const left = t - dt;
+      if (left <= 0) this.squashes.delete(a);
+      else this.squashes.set(a, left);
+    }
+    if (this.shakeT <= 0) return { x: 0, y: 0 };
+    this.shakeT -= dt;
+    const k = Math.max(0, this.shakeT / 0.25);
+    return { x: (Math.random() - 0.5) * 2 * this.shakeAmp * k, y: (Math.random() - 0.5) * 2 * this.shakeAmp * k };
   }
 
   /** Ease the zoom from `from` to `to` over `seconds` (the opening shot: the camera eases in). */

@@ -19,6 +19,15 @@ import { BarkService, pickBark } from '../ai/barks';
 import type { BarkKind } from '../ai/barks';
 import { chipsJob, cleanChips } from '../ai/chips';
 import { BeatLog, beatPrompt, engineLine } from '../game/beats';
+import { lookWords } from '../game/tavern';
+import { SLICE, isSliceInn } from '../content/slice';
+import { needViews } from '../systems/body/views';
+import { environment } from '../systems/body/physiology';
+import { profile } from '../systems/body/profile';
+import { PLAYER } from '../systems/people/schema';
+
+/** When the fire in each inn last had a log (game seconds), kept per world. */
+const fires = new Map<string, number>();
 
 const LOG = '[Immersive Engine]';
 
@@ -170,14 +179,118 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         .filter((n): n is NonNullable<typeof n> => !!n && n.status !== 'dead')
         .map((n) => ({ id: n.id, name: n.nameKnown ? n.name : n.knownAs || n.name, description: n.description, mood: w.people.minds[n.id]?.emotion ?? '', heightM: 1.7 }));
     },
-    bark(id, kind) {
+    bark(id, kind, look = '') {
       const w = world();
       if (!w || !app.settings.value.game.barks) return null;
       const b = barksOf(app);
       const others = w.scene.present.filter((x) => x !== id).map((x) => w.npcs[x]?.name ?? '').filter(Boolean);
       // Fresh or stale, whatever is there plays now; a new bank is written in the background when needed.
-      void b.get(w, id, '', others);
+      void b.get(w, id, look, others);
       return pickBark(b.peek(w.id, id), kind as BarkKind, null);
+    },
+    chat(id) {
+      const w = world();
+      if (!w || !app.settings.value.game.barks) return null;
+      const lines = barksOf(app).peek(w.id, id)?.chat ?? [];
+      const c = lines[Math.floor(Math.random() * lines.length)];
+      return c ? { to: c.to, line: c.line, lead: c.lead } : null;
+    },
+    clock() {
+      const s = world()?.clock.seconds ?? 0;
+      return { seconds: s, hour: Math.floor((s % 86400) / 3600) };
+    },
+    passTime(seconds) {
+      const why = app.act([{ type: 'clock.advance', payload: { seconds: Math.round(seconds) } } as never]);
+      if (why) console.warn(LOG, 'time on the map not kept:', why);
+    },
+    tavern() {
+      const w = world();
+      const here = w?.player.placeId ? w.places[w.player.placeId] : undefined;
+      if (!w || !here) return null;
+      const chain = [here, here.parentId ? w.places[here.parentId] : undefined].filter(Boolean);
+      const inn = isSliceInn(w, here.id) || chain.some((p) => /\b(inn|tavern|alehouse|taproom|common room)\b/i.test(`${p!.name} ${p!.description} ${p!.knownAs}`));
+      if (!inn) return null;
+      const keeper = w.scene.present.find((id) => {
+        const n = w.npcs[id];
+        return n && (n.name === SLICE.keeper || /\b(inn ?keeper|tavern ?keeper|landlord|landlady|keeper)\b/i.test(n.description));
+      });
+      const key = `${w.id}:${chain[chain.length - 1]!.id}`;
+      return { keeperId: keeper ?? null, lastLog: fires.get(key) ?? null };
+    },
+    addLog() {
+      const w = world();
+      const here = w?.player.placeId ? w.places[w.player.placeId] : undefined;
+      if (!w || !here) return;
+      const top = here.parentId && w.places[here.parentId] ? here.parentId : here.id;
+      fires.set(`${w.id}:${top}`, w.clock.seconds);
+      beatsOf(app).push('put a log on the fire', false, Date.now());
+    },
+    looks() {
+      const w = world();
+      if (!w) return [];
+      const worn = Object.values(w.items).filter((i) => i.loc.at === 'worn');
+      const held = Object.values(w.items).filter((i) => i.loc.at === 'hand');
+      const weapon = held.find((i) => i.kind === 'weapon');
+      const p = profile(w.body, w.clock.seconds);
+      return lookWords({
+        wet: w.body.needs.wet,
+        bloody: w.body.wounds.some((x) => x.bleeding > 5) || worn.some((i) => i.state.bloody),
+        armed: weapon ? weapon.name : null,
+        undressed: !worn.some((i) => i.garment?.slots.includes('torso')),
+        heightM: p.heightCm / 100,
+      });
+    },
+    noticed(id, look) {
+      const w = world();
+      if (!w?.npcs[id]) return;
+      const why = app.act([
+        {
+          type: 'people.remember',
+          payload: { npcId: id, placeId: w.player.placeId, who: [PLAYER], about: PLAYER, text: `Saw the stranger come in ${look}.`, emotion: '', importance: 3, source: 'saw', confidence: 1, core: false },
+        } as never,
+      ]);
+      if (why) console.warn(LOG, 'noticing not remembered:', why);
+    },
+    body() {
+      const w = world();
+      if (!w) return { hunger: 0, cold: 0, limp: false, breath: false, serious: null };
+      const views = needViews(w);
+      const hunger = views.find((v) => v.id === 'hunger');
+      const warm = views.find((v) => v.id === 'warmth');
+      const cold = !warm ? 0 : /freezing|hypothermic/.test(warm.word) ? 1 : /cold to the bone/.test(warm.word) ? 0.7 : warm.word === 'chilly' ? 0.3 : 0;
+      const limp = w.body.wounds.some((x) => x.healed < 0.8 && x.severity >= 2 && /leg|foot|knee|thigh|ankle|shin|hip/i.test(x.part));
+      let air: number;
+      try {
+        air = environment(w, w.clock.seconds).airC;
+      } catch {
+        air = 15;
+      }
+      const serious = views.filter((v) => v.urgency >= 70).sort((a, b) => b.urgency - a.urgency)[0];
+      return { hunger: hunger && hunger.urgency > 0 ? Math.min(1, hunger.level / 80) : 0, cold, limp, breath: air < 6 || cold >= 0.7, serious: serious ? serious.word : null };
+    },
+    jobDone(keeper) {
+      const why = app.act([
+        { type: 'body.intake', payload: { kcal: 750, waterL: 0.4, alcohol: false } },
+        { type: 'player.action', payload: { text: `carried plates for ${keeper} and earned a hot meal and a bed for the night` } },
+      ] as never);
+      if (why) console.warn(LOG, 'job reward not kept:', why);
+      beatsOf(app).push(`finished carrying plates for ${keeper}; got a hot meal and a bed for the night`, true, Date.now());
+      checkBeat(app);
+    },
+    closing(choice, keeper) {
+      if (choice === 'room') {
+        beatsOf(app).clear();
+        void app.host.sendAsPlayer(`At closing time I ask ${keeper} for a room for the night.`);
+      } else {
+        beatsOf(app).push(`left the inn at closing time`, true, Date.now());
+        checkBeat(app);
+      }
+    },
+    diced(who, result) {
+      const words = result === 'win' ? 'won' : result === 'lose' ? 'lost' : 'drew';
+      const why = app.act([{ type: 'player.action', payload: { text: `threw dice with ${who} and ${words}` } } as never]);
+      if (why) console.warn(LOG, 'dice not tracked:', why);
+      beatsOf(app).push(`threw dice with ${who} and ${words}`, false, Date.now());
     },
     prefetch(buildingId) {
       const w = world();

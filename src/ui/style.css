@@ -1047,3 +1047,16 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 #iee-game-root .iee-game.is-stick-right .iee-game__jump { right: auto; left: calc(env(safe-area-inset-left, 0px) + 26px); }
 #iee-game-root .iee-game.is-stick-right .iee-game__say { right: auto; left: calc(env(safe-area-inset-left, 0px) + 34px); }
 #iee-game-root .iee-game.is-stick-right .iee-game__recap { right: auto; left: calc(env(safe-area-inset-left, 0px) + 92px); }
+/* Next steps C: a serious body need in words (cues come first), and the keeper's closing call. */
+.iee-game__need {
+  position: absolute; right: calc(env(safe-area-inset-right, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 62px);
+  padding: 4px 10px; border-radius: 999px; background: rgba(120, 30, 20, 0.78); border: 1px solid rgba(255, 180, 150, 0.4);
+  color: #fde8df; font-size: 0.78em; pointer-events: none;
+}
+.iee-game__closing {
+  position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 170px); transform: translateX(-50%); width: min(320px, calc(100vw - 32px));
+  padding: 14px; border-radius: 14px; background: rgba(20, 15, 12, 0.96); border: 1px solid var(--g-line); text-align: center; z-index: 5;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.iee-game__closing p { margin: 0 0 10px; }
+.iee-game__closing .iee-game__row { justify-content: center; }
