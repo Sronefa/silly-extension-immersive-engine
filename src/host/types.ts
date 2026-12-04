@@ -107,6 +107,8 @@ export interface HostAdapter {
   setInterceptor(fn: GenerateInterceptor): void;
   /** Container element the UI renders into (created once, outside the host's own markup). */
   uiRoot(): HTMLElement;
+  /** Container for the settings drawer in the host's Extensions tab, or null when the host has none. */
+  settingsRoot?(): HTMLElement | null;
   readonly lore: LorePort;
   /** The drawn message block of message `id` in the chat, or null (not drawn, or no DOM). */
   messageElement(id: number): HTMLElement | null;

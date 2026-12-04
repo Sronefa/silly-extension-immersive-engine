@@ -89,6 +89,8 @@ const STREET = { id: `iso-test-street-${Date.now().toString(36)}`, name: 'Harbor
 
 /** Put the player somewhere for the test (outdoors the hand-made tavern stands in; in a building the map agent builds it). */
 async function moveTo(page: Page, places: unknown[], placeId: string) {
+  // A tracker update still reading the last message (an earlier test's) could move the player after this.
+  await expect.poll(() => page.evaluate(`${APP_JS}.activity.value`), { timeout: 60_000 }).toBeNull();
   const why = await page.evaluate(([ps, id]) => (window as unknown as AppWin).ImmersiveEngine.app.act([...(ps as unknown[]).map((p) => ({ type: 'place.upsert', payload: p })), { type: 'player.move', payload: { placeId: id } }]), [
     places,
     placeId,
@@ -349,10 +351,13 @@ test('the map agent plans an inn, and the game builds it: rooms, doors, stairs a
   page.on('console', (m) => {
     if (m.type() === 'error' && /Immersive Engine|pixi/i.test(m.text())) errors.push(m.text());
   });
-  await fetch(`${STUB}/stub/reset`, { method: 'POST' });
   await openSt(page);
   await page.evaluate(() => (window as unknown as GameWin).SillyTavern.getContext().selectCharacterById(0));
   await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  // Count only this test's map agent calls: wait out anything an earlier test left running, then reset.
+  await expect.poll(() => page.evaluate(`${APP_JS}.activity.value`), { timeout: 60_000 }).toBeNull();
+  await page.waitForTimeout(1000);
+  await fetch(`${STUB}/stub/reset`, { method: 'POST' });
   const G = 'globalThis.ImmersiveEngine.game';
   const INN = { id: 'iso-test-inn', name: 'The Gilded Gull', knownAs: 'a harbor inn', nameKnown: true, kind: 'building', parentId: null, description: 'A busy inn by the harbor.', firstVisited: null };
   const TAP = { id: 'iso-test-taproom', name: 'the taproom', knownAs: 'a taproom', nameKnown: true, kind: 'room', parentId: INN.id, description: '', firstVisited: null };
