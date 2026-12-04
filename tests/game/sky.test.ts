@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SkyState } from '../../src/game/sky';
-import { ambientFor, hexRgb, indoorAmbient, outdoorAmbient } from '../../src/game/sky';
+import { ambientFor, hexRgb, indoorAmbient, outdoorAmbient, timeWords } from '../../src/game/sky';
 import { sunAzimuth } from '../../src/systems/light/model';
 import { toSeconds } from '../../src/systems/time/calendar';
 
@@ -56,5 +56,13 @@ describe('living light on the map', () => {
     const morning = sunAzimuth(day + 7 * 3600, 48);
     expect(morning).toBeGreaterThan(60);
     expect(morning).toBeLessThan(110);
+  });
+
+  it('tells the time of day in words, from the sun, with the weather outdoors', () => {
+    const at = (h: number) => 86400 * 100 + h * 3600;
+    expect(timeWords(at(15), { ...base, sunAlt: 35, cloud: 0.9 })).toBe('afternoon, overcast');
+    expect(timeWords(at(7), { ...base, sunAlt: 3, cloud: 0 })).toBe('sunrise, clear');
+    expect(timeWords(at(19.5), { ...base, sunAlt: -4, rain: 0.8 })).toBe('dusk, heavy rain');
+    expect(timeWords(at(2), { ...base, outdoors: false, sunAlt: -40 })).toBe('the dead of night');
   });
 });

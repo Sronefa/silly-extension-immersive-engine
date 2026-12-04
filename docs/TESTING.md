@@ -239,3 +239,8 @@ and at night with a lit torch carried (the light follows the player), forced rai
 (localStorage `iee:game:weather` overrides the weather shown, for tests and screenshots), and the tavern at night by
 lamplight. It holds the Full tier (`iee.game.prefs` quality `full`), since the cloud machine draws in software and
 the automatic switch would step down; the real frame-rate check is on the phone. Screenshots go to `test-results/look-*.png`.
+
+`tests/browser/st-menus.spec.ts` checks the menus inside Play: tapping yourself offers Your things (the player kneels
+to rummage, 20 game seconds pass, then the Inventory opens over the game) and Take stock (the world dims behind Self,
+with tabs for what is on your mind, the people you know and your life), no map on the ring without one carried, the
+time of day in words, and the Backstage screens from the game menu. The chat's HUD stays hidden while the game is open.

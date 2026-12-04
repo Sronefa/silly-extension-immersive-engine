@@ -33,7 +33,7 @@ import { Captions, caption, showCaption } from './Captions';
 import type { Hint, HintId } from './hints';
 import { loadShown, nextHint, saveShown } from './hints';
 import type { SkyState } from './sky';
-import { CARRIED_LIGHT, ambientFor, sunShare } from './sky';
+import { CARRIED_LIGHT, ambientFor, sunShare, timeWords } from './sky';
 import { postFor } from './post';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
@@ -92,6 +92,15 @@ export interface GameBridge {
   diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
   /** "This felt off": keep the last turn, the engine's state, what the game saw and a screenshot. Returns the file name. */
   feltOff?(note: string, game: Record<string, unknown>, screenshot: string | null): Promise<string>;
+  /**
+   * Menus inside Play (diegetic): what the player can reach in the world now. `spells`: they know a spell;
+   * `map`: they carry a map; `coins`: they carry money.
+   */
+  menus?(): { spells: boolean; map: boolean };
+  /** Open one of the engine's screens over the game; resolves when it is closed. */
+  openSheet?(id: string): Promise<void>;
+  /** What the player knows of a person (their card), over the game; resolves when it is closed. */
+  openPerson?(npcId: string): Promise<void>;
   /** The sky over the player now (sun, moon, stars, weather, night eyes, a carried light), for living light. */
   sky?(): SkyState | null;
   /** The weather where the player is, for the ambience: rain 0..1 (not snow), wind 0..1. */
@@ -269,6 +278,14 @@ const pose = signal<Pose>('stand');
 const POSE_NEXT: Record<Pose, Pose> = { stand: 'sit', sit: 'kneel', kneel: 'lie', lie: 'stand' };
 const POSE_LABEL: Record<Pose, string> = { stand: 'Standing', sit: 'Sitting', kneel: 'Kneeling', lie: 'Lying down' };
 const knob = signal({ x: 0, y: 0 });
+/** Menus inside Play: set while the game view is open. */
+let menuAction: ((verb: string, t: Target) => void) | null = null;
+/** Rummaging through your things (a moment before the screen opens). */
+const rummaging = signal(false);
+/** Taking stock of yourself: the world dims behind the Self screen. */
+const selfOpen = signal(false);
+/** The time of day in words, from the sky (no hour unless a clock says so). */
+const timeWord = signal<string | null>(null);
 const ring = signal<{ target: Target; name: string; verbs: Verb[]; x: number; y: number; at: number } | null>(null);
 const describe = signal<{ text: string; placeholder: string } | null>(null);
 /** The first-time hint on screen and where its glow sits (screen pixels; null = no glow, words only). */
@@ -380,7 +397,18 @@ function KeysPanel() {
 const QUALITY_LABEL: Record<GamePrefs['quality'], string> = { auto: 'Auto', full: 'Full', balanced: 'Balanced', light: 'Lighter' };
 const TIER_WORD: Record<Quality, string> = { full: 'full', balanced: 'balanced', light: 'lighter' };
 
-function Menu({ handle }: { handle: { current: GameHandle | null } }) {
+/** Screens outside the world (no diegetic form): in the game menu, under Backstage. */
+const BACKSTAGE: [string, string][] = [
+  ['studio', 'Pictures'],
+  ['creator', 'New character'],
+  ['calendar', 'Calendar'],
+  ['state', 'State'],
+  ['fix', 'Fix state'],
+  ['fields', 'Fields'],
+  ['backstage', 'Backstage log'],
+];
+
+function Menu({ handle, backstage }: { handle: { current: GameHandle | null }; backstage?: (id: string) => Promise<void> }) {
   if (!menuOpen.value) return null;
   const q = prefs.value.quality;
   const tile = (label: string, sub: string | null, onClick: () => void, id: string) => (
@@ -425,6 +453,22 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
         {tile('Leave', null, () => handle.current?.close(), 'leave-tile')}
+        {backstage && (
+          <>
+            <div class="iee-game__menuhead">Backstage</div>
+            {BACKSTAGE.map(([id, label]) =>
+              tile(
+                label,
+                null,
+                () => {
+                  menuOpen.value = false;
+                  void backstage(id);
+                },
+                `bs-${id}`,
+              ),
+            )}
+          </>
+        )}
       </nav>
     </div>
   );
@@ -759,7 +803,19 @@ function PlaceView({
       return t?.keeperId ? (session.actors.find((a) => a.id === `npc:${t.keeperId}`) ?? null) : null;
     };
     const isHearth = (pr: { def: { art: unknown } }) => !!pr.def.art && typeof pr.def.art === 'object' && (pr.def.art as { paint?: string }).paint === 'hearth';
-    session.extraVerbs = (t) => {
+    session.extraVerbs = (t) => [...tavernVerbs(t), ...menuVerbs(t)];
+    /** Menus inside Play: a person's card from tapping them, crafts and cooking at the place itself. */
+    const menuVerbs = (t: Target): Verb[] => {
+      if (!bridge?.openSheet) return [];
+      if (t.kind === 'actor' && t.id.startsWith('npc:') && bridge.openPerson) return [{ id: 'm:person', label: 'What you know' }];
+      if (t.kind === 'prop') {
+        const pr = session.grid.props[t.index];
+        const word = pr?.def.verbs.find((v) => STATION.test(v));
+        if (word) return [{ id: `x:craft:${word}`, label: word.charAt(0).toUpperCase() + word.slice(1) }];
+      }
+      return [];
+    };
+    const tavernVerbs = (t: Target): Verb[] => {
       if (!bridge?.tavern?.()) return [];
       const out: Verb[] = [];
       if (t.kind === 'actor') {
@@ -783,6 +839,12 @@ function PlaceView({
     };
     const onExtra = (verb: string, t: Target) => {
       const name = t.kind === 'actor' ? (session.actors.find((a) => a.id === t.id)?.name ?? 'them') : '';
+      if (verb.startsWith('x:craft:')) {
+        // At the hearth or the bench itself: the crafts screen opens over the place.
+        bridge?.did?.(`set to work at the ${t.kind === 'prop' ? session.nameOf(t) : 'bench'}`);
+        void bridge?.openSheet?.('crafts');
+        return;
+      }
       switch (verb) {
         case 'x:log':
           bridge?.addLog?.();
@@ -820,6 +882,43 @@ function PlaceView({
           return showToast(`You throw ${r.mine.join(' and ')} (${sum(r.mine)}), ${name} throws ${r.theirs.join(' and ')} (${sum(r.theirs)}). ${r.result === 'win' ? 'You win!' : r.result === 'lose' ? 'You lose.' : 'A draw.'}`);
         }
       }
+    };
+    /** The menus from the tap-yourself ring and a person's ring (no walking: they are in your head or hands). */
+    menuAction = (verb: string, t: Target) => {
+      const p = session.player;
+      if (verb === 'm:person' && t.kind === 'actor') {
+        void bridge?.openPerson?.(t.id.slice(4));
+        return;
+      }
+      if (verb === 'm:things') {
+        // Rummaging takes a moment: down on one knee, a little time passes, the world keeps going.
+        const was = p.pose;
+        session.act({ kind: 'self' }, 'pose:kneel');
+        audio.play('step', 0.6);
+        bridge?.passTime?.(20);
+        rummaging.value = true;
+        showToast('You go through your things…');
+        const id = setTimeout(() => {
+          rummaging.value = false;
+          void bridge?.openSheet?.('inventory').then(() => {
+            if (session.player.pose === 'kneel' && was !== 'kneel') session.act({ kind: 'self' }, was === 'stand' ? 'stand' : `pose:${was}`);
+          });
+        }, 900);
+        thunders.push(id);
+        return;
+      }
+      if (verb === 'm:self') {
+        // Stopping to feel your body: the world dims around you while you take stock.
+        selfOpen.value = true;
+        void bridge?.openSheet?.('self').then(() => (selfOpen.value = false));
+        return;
+      }
+      if (verb === 'm:map') {
+        audio.play('door', 0.3);
+        void bridge?.openSheet?.('map');
+        return;
+      }
+      if (verb === 'm:magic') void bridge?.openSheet?.('magic');
     };
     const unwatchWorld = bridge?.watch(syncWorld);
     void (outside ? Promise.resolve(null) : (bridge?.loadLayout(place.id) ?? Promise.resolve(null)))
@@ -1252,7 +1351,12 @@ function PlaceView({
       renderer.setCarriedLight(s.carried && c ? { radius: s.carried.radiusM, color: c.color, intensity: c.intensity, flicker: c.flicker, heightM: 1.1 } : null);
       renderer.setWeather({ rain: s.rain, snow: s.snow, wind: s.wind, fog: s.fog, thunder: !!s.thunder, outdoors: s.outdoors });
       const b = bridge?.body?.();
-      renderer.setPost(postFor({ sunAlt: s.sunAlt, outdoors: s.outdoors, rain: s.rain, pain: b?.pain ?? 0, fear: b?.fear ?? 0, drunk: b?.drunk ?? 0, cold: b?.cold ?? 0, calm: renderer.calm }));
+      const look = postFor({ sunAlt: s.sunAlt, outdoors: s.outdoors, rain: s.rain, pain: b?.pain ?? 0, fear: b?.fear ?? 0, drunk: b?.drunk ?? 0, cold: b?.cold ?? 0, calm: renderer.calm });
+      // Taking stock of yourself: the world fades back while you feel your body.
+      if (selfOpen.value) renderer.setPost({ ...look, drain: Math.max(look.drain, 0.7), vignette: look.vignette + 0.35 });
+      else renderer.setPost(look);
+      const clock = bridge?.clock?.();
+      timeWord.value = clock ? timeWords(clock.seconds, s) : null;
       lastSky = s;
     };
     let nextBreath = 0;
@@ -1461,6 +1565,9 @@ function PlaceView({
       }
       if (longTimer) clearTimeout(longTimer);
       for (const t of thunders) clearTimeout(t);
+      menuAction = null;
+      rummaging.value = false;
+      selfOpen.value = false;
       ring.value = null;
       describe.value = null;
       fightSig.value = null;
@@ -1494,6 +1601,11 @@ function PlaceView({
         <span class="iee-game__place" data-testid="iee-game-place">
           {scene.def.name}
         </span>
+        {timeWord.value && (
+          <span class="iee-game__time" data-testid="iee-game-time">
+            {timeWord.value}
+          </span>
+        )}
         <button type="button" class={`iee-game__btn ${paused.value ? 'is-on' : ''}`} onClick={() => togglePause(handle.current)} aria-label={paused.value ? 'Resume' : 'Pause'} data-testid="iee-game-pause">
           {paused.value ? '▶' : '❚❚'}
         </button>
@@ -1600,7 +1712,7 @@ function PlaceView({
       <FightPopover cards={opts.bridge?.fight?.cards() ?? []} />
       <Ring handle={handle} bridge={opts.bridge} />
       <Describe bridge={opts.bridge} />
-      <Menu handle={handle} />
+      <Menu handle={handle} backstage={opts.bridge?.openSheet} />
       {keysOpen.value && <KeysPanel />}
       {feltOff.value && <FeltOff bridge={opts.bridge} handle={handle} place={scene.def} />}
       {artOpen.value && (
@@ -1620,6 +1732,21 @@ function PlaceView({
   );
 }
 
+/** Props you work at: tapping them opens the crafts screen there (a same-named story verb is replaced). */
+const STATION = /^(cook|brew|bake|craft|forge|smith|sew|mend|tan|carve|work)\b/i;
+
+/** Tap yourself: your things, taking stock of yourself, a spell if you know one, your map if you carry one. */
+function selfMenus(bridge: GameBridge): Verb[] {
+  const m = bridge.menus?.() ?? { spells: false, map: false };
+  const out: Verb[] = [
+    { id: 'm:things', label: 'Your things' },
+    { id: 'm:self', label: 'Take stock' },
+  ];
+  if (m.spells) out.push({ id: 'm:magic', label: 'Cast' });
+  if (m.map) out.push({ id: 'm:map', label: 'Your map' });
+  return out;
+}
+
 /** In a fight the player moves only by fight actions, so the joystick and jump button step aside. */
 function inFight(): boolean {
   void fightVer.value;
@@ -1627,7 +1754,8 @@ function inFight(): boolean {
 }
 
 function openRing(session: PlaceSession, t: Target, x: number, y: number, bridge?: GameBridge) {
-  const verbs = session.verbsFor(t, t.kind === 'self' ? (bridge?.heldItems() ?? []) : []);
+  let verbs = session.verbsFor(t, t.kind === 'self' ? (bridge?.heldItems() ?? []) : []);
+  if (t.kind === 'self' && bridge?.openSheet && !session.riding) verbs = [...selfMenus(bridge), ...verbs];
   if (!verbs.length) return;
   const name = t.kind === 'self' ? session.player.name : t.kind === 'floor' ? 'Here' : session.nameOf(t);
   ring.value = { target: t, name: name.charAt(0).toUpperCase() + name.slice(1), verbs, x, y, at: performance.now() };
@@ -1712,6 +1840,7 @@ function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; brid
   const cy = Math.min(Math.max(r.y, radius + 70), vh - radius - 40);
   const pick = (v: Verb) => {
     ring.value = null;
+    if (v.id.startsWith('m:')) return menuAction?.(v.id, r.target);
     handle.current?.session.act(r.target, v.id);
   };
   return (

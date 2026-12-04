@@ -30,6 +30,9 @@ import { needViews } from '../systems/body/views';
 import { environment } from '../systems/body/physiology';
 import { profile } from '../systems/body/profile';
 import { PLAYER } from '../systems/people/schema';
+import { isCarried, items } from '../systems/inventory/rules';
+import type { SheetId } from './state';
+import { inGame, openCard, openPerson, openSheet, show } from './state';
 
 /** When the fire in each inn last had a log (game seconds), kept per world. */
 const fires = new Map<string, number>();
@@ -117,6 +120,22 @@ function barksOf(app: EngineApp): BarkService {
 }
 
 type GameModule = typeof Game;
+/** Open one of the engine's screens over the game view; resolves once it is closed again. */
+function overGame(open: () => void, closed: () => boolean): Promise<void> {
+  open();
+  return new Promise((done) => {
+    let stop: (() => void) | null = null;
+    stop = effect(() => {
+      void openSheet.value;
+      void openCard.value;
+      if (!closed()) return;
+      done();
+      // Stopped after the first run has returned (effect runs once at once).
+      queueMicrotask(() => stop?.());
+    });
+  });
+}
+
 let loading: Promise<GameModule> | null = null;
 let close: (() => void) | null = null;
 
@@ -310,6 +329,21 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     },
     async feltOff(note, game, screenshot) {
       return saveReport(app, buildReport(app, note, game, screenshot));
+    },
+    menus() {
+      const w = world();
+      if (!w) return { spells: false, map: false };
+      const carried = items(w).filter((i) => isCarried(w, i));
+      return {
+        spells: Object.keys(w.magic.grimoire).length > 0,
+        map: carried.some((i) => !!w.geo.maps[i.id] || i.template === 'map' || i.tags.includes('map')),
+      };
+    },
+    openSheet(id) {
+      return overGame(() => show(id as SheetId), () => openSheet.value === null);
+    },
+    openPerson(npcId) {
+      return overGame(() => openPerson(npcId), () => openCard.value === null);
     },
     sky() {
       const w = world();
@@ -781,6 +815,8 @@ export async function openGame(app: EngineApp, options: OpenGameOptions = {}): P
     throw error;
   }
   if (close) return;
+  document.documentElement.classList.add('iee-in-game');
+  inGame.value = true;
   const name = app.world.value?.player.name || app.host.getNames().user || 'You';
   const world = app.world.value;
   const last = [...app.host.getChat()].reverse().find((m) => !m.isUser && !m.isSystem);
@@ -798,6 +834,10 @@ export async function openGame(app: EngineApp, options: OpenGameOptions = {}): P
         if (w) onChange(mod.playerSpec(w));
       }),
     bridge: app.world.value ? bridgeFor(app) : undefined,
-    onClose: () => (close = null),
+    onClose: () => {
+      close = null;
+      inGame.value = false;
+      document.documentElement.classList.remove('iee-in-game');
+    },
   });
 }

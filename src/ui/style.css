@@ -478,6 +478,12 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-shadow: 0 1px 3px #000; opacity: 0.85; pointer-events: none;
 }
+.iee-game__time {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top, 0px) + 40px);
+  font-size: 0.72em; letter-spacing: 0.04em; font-style: italic; white-space: nowrap;
+  text-shadow: 0 1px 3px #000; opacity: 0.75; pointer-events: none;
+}
 .iee-game__btn {
   min-width: 40px; height: 40px; padding: 0 10px; border-radius: 12px;
   background: var(--g-glass); border: 1px solid var(--g-line);
@@ -542,6 +548,10 @@
 .iee-game__drawer {
   position: absolute; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 56px);
   display: grid; grid-template-columns: repeat(2, 84px); gap: 8px;
+  max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+}
+.iee-game__menuhead {
+  grid-column: 1 / -1; margin-top: 6px; font-size: 0.75em; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; text-shadow: 0 1px 3px #000;
 }
 .iee-game__tile {
   width: 84px; height: 84px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
@@ -1082,3 +1092,29 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 /* Next steps F: "this felt off" reports kept on the device. */
 .iee-ext__reports { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .iee-ext__reports span { flex: 1 1 100%; }
+
+/* Menus inside Play: the engine's screens open over the game, with the world showing through. */
+html.iee-in-game #iee-root { z-index: 10010; top: 0; }
+html.iee-in-game #iee-root .iee-top,
+html.iee-in-game #iee-root .iee-drawer-scrim { display: none; }
+html.iee-in-game #iee-root .iee-sheet {
+  top: 0; height: 100vh; height: 100dvh;
+  background: rgba(14, 10, 8, 0.86);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  animation: iee-ingame-in 0.22s ease-out;
+}
+html.iee-in-game #iee-root .iee-card-scrim { top: 0; height: 100vh; height: 100dvh; }
+@keyframes iee-ingame-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+/* Self, what is on your mind, the people you know and your life: one place in your head, switched by tabs. */
+.iee-mindtabs {
+  /* Explicit top and size: on phones SillyTavern's html has a transform and no height, so bottom: 0 misses. */
+  pointer-events: auto; position: fixed; left: 0; width: 100vw; top: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px)); z-index: 70;
+  box-sizing: border-box; flex-wrap: wrap;
+  display: flex; justify-content: center; gap: 6px; padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background: linear-gradient(transparent, rgba(10, 7, 6, 0.9) 40%);
+}
+.iee-mindtabs button {
+  padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; font-size: 0.9em;
+}
+.iee-mindtabs button[aria-pressed='true'] { background: rgba(225, 160, 80, 0.28); border-color: rgba(225, 160, 80, 0.6); }

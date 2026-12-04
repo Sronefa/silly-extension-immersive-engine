@@ -137,3 +137,24 @@ export const CARRIED_LIGHT: Record<string, { color: string; intensity: number; f
   lamp: { color: '#ffc985', intensity: 0.9, flicker: 0.2 },
   magic: { color: '#a8c8ff', intensity: 1, flicker: 0.05 },
 };
+
+/**
+ * The time of day in words, as a person without a clock would know it: from the sun's height and the sky outdoors,
+ * from the light at the windows and the hour's feel indoors. Weather words follow outdoors.
+ */
+export function timeWords(seconds: number, s: Pick<SkyState, 'outdoors' | 'sunAlt' | 'rain' | 'snow' | 'fog' | 'cloud'>): string {
+  const h = ((seconds % 86400) + 86400) % 86400 / 3600;
+  const rising = h < 12;
+  let t: string;
+  if (s.sunAlt > 50) t = 'midday';
+  else if (s.sunAlt > 20) t = rising ? 'morning' : 'afternoon';
+  else if (s.sunAlt > 6) t = rising ? 'early morning' : 'late afternoon';
+  else if (s.sunAlt > -1) t = rising ? 'sunrise' : 'sunset';
+  else if (s.sunAlt > -8) t = rising ? 'dawn' : 'dusk';
+  else if (h >= 18 || h < 1) t = h >= 22 || h < 1 ? 'late evening' : 'evening';
+  else if (h < 4) t = 'the dead of night';
+  else t = 'before dawn';
+  if (!s.outdoors) return t;
+  const sky = s.snow > 0.05 ? 'snow' : s.rain > 0.6 ? 'heavy rain' : s.rain > 0.05 ? 'rain' : s.fog > 0.4 ? 'fog' : s.cloud > 0.75 ? 'overcast' : s.sunAlt > 0 && s.cloud < 0.25 ? 'clear' : null;
+  return sky ? `${t}, ${sky}` : t;
+}
