@@ -35,6 +35,7 @@ export const FighterSpecSchema = z.object({
   massKg: z.number().positive().default(70),
   x: z.number().default(0),
   y: z.number().default(0),
+  z: z.number().default(0),
   cover: z.number().min(0).max(1).default(0),
 });
 export type FighterSpec = z.input<typeof FighterSpecSchema>;
@@ -86,7 +87,7 @@ function pools(anatomyId: string, scale = 1): Combatant['parts'] {
 const SEVERITY_SHARE = [0, 0.08, 0.18, 0.35, 0.6, 0.85];
 
 /** The player as a combatant: current attributes, skill tiers, wounds already on the body, held weapons and worn armor. */
-export function playerCombatant(world: Readonly<World>, at: { x: number; y: number; cover?: number }): Combatant {
+export function playerCombatant(world: Readonly<World>, at: { x: number; y: number; z?: number; cover?: number }): Combatant {
   const body = world.body;
   const now = world.clock.seconds;
   const p = profile(body, now);
@@ -139,6 +140,7 @@ export function playerCombatant(world: Readonly<World>, at: { x: number; y: numb
     ammo,
     x: at.x,
     y: at.y,
+    z: at.z ?? 0,
     cover: at.cover ?? 0,
     prone: false,
     grappling: null,
@@ -194,6 +196,7 @@ export function npcCombatant(world: Readonly<World>, raw: FighterSpec): Combatan
     ammo: spec.ammo ? { itemId: null, ...spec.ammo } : (ranged ? { itemId: null, kind: ranged.ammo === 'self' ? weapon.weapon : ranged.ammo, count: ranged.ammo === 'self' ? 1 : 12 } : null),
     x: spec.x,
     y: spec.y,
+    z: spec.z,
     cover: spec.cover,
     prone: false,
     grappling: null,

@@ -36,7 +36,7 @@ describe('verb ring', () => {
     expect(ids(propAt(s, 'door', 12, 0))).toContain('door');
     expect(ids({ kind: 'self' })).toEqual(expect.arrayContaining(['jump', 'crouch', 'pose:sit']));
     expect(s.verbsFor({ kind: 'self' }, [{ id: 'torch-1', name: 'torch' }]).map((v) => v.id)).toContain('drop:torch-1');
-    expect(ids({ kind: 'actor', id: 'mira' })).toEqual(['talk', 'look', 'goto']);
+    expect(ids({ kind: 'actor', id: 'mira' })).toEqual(['talk', 'look', 'goto', 'attack']);
   });
 
   it('sends story verbs and talk to the story, look to a caption', () => {

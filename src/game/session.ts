@@ -70,6 +70,27 @@ export interface Actor {
   hidden: boolean;
   /** A short scripted move (onto a seat, up onto a table, under it), eased along an arc. */
   tween: { from: Vec3; to: Vec3; t: number; dur: number; arc: number } | null;
+  /** A scripted walk along `path` at this speed (m/s), as in a fight; 0 when none. */
+  drive: number;
+  /** Seconds left of a hit flash. */
+  flash: number;
+  /** In a fight: who they face while standing still. */
+  faceId: string | null;
+}
+
+/** A mark left on the floor (blood for now); saved with the place, washed away later by rain and cleaning. */
+export interface Decal {
+  kind: 'blood';
+  x: number;
+  y: number;
+  size: number;
+}
+
+/** A short-lived line on screen: a shot, a thrown thing. */
+export interface Streak {
+  from: Vec3;
+  to: Vec3;
+  life: number;
 }
 
 interface Vec3 {
@@ -110,6 +131,8 @@ export type GameEvent =
   | { type: 'say'; text: string }
   | { type: 'story'; text: string }
   | { type: 'talk'; id: string; name: string }
+  /** The player attacks someone on the map: a fight starts. */
+  | { type: 'fight'; id: string }
   | { type: 'pickUp'; id: string }
   | { type: 'putDown'; id: string; x: number; y: number }
   | { type: 'fall'; meters: number; harm: { type: string; severity: number; part: string } | null }
@@ -132,6 +155,8 @@ export interface PlaceLayout {
   found?: string[];
   /** Rooms seen (by index): unseen rooms stay dark. */
   seen?: number[];
+  /** Blood and other marks on the floor. */
+  stains?: [number, number, number][];
 }
 
 function radiusOf(a: Pick<Actor, 'heightM'>): number {
@@ -173,8 +198,13 @@ function makeActor(def: MakeDef, grid: Grid): Actor {
     seat: null,
     hidden: false,
     tween: null,
+    drive: 0,
+    flash: 0,
+    faceId: null,
   };
 }
+
+export type { MakeDef };
 
 /** The player's look until the tracker gives one (no character made yet). */
 export const PLAYER_SPEC: ChibiSpec = specFromActorLook(
@@ -233,6 +263,15 @@ export class PlaceSession {
   /** The tile the player was on, to notice stepping onto an exit. */
   private tileKey = -1;
   private lockedSaid = 0;
+  /** In a fight the player moves only by fight actions: no joystick, no tap-to-walk. */
+  locked = false;
+  /** Bumped when people join or leave the place (a fight brings strangers in), so the renderer follows. */
+  actorsVersion = 0;
+  /** Marks on the floor, redrawn when `decalsVersion` changes. */
+  decals: Decal[] = [];
+  decalsVersion = 0;
+  /** Shots and throws in flight, drawn as fading streaks. */
+  streaks: Streak[] = [];
   /** Outdoors: how near the edge of the land (m) the player may walk before an 'edge' event; 0 = never. */
   edgeMargin = 0;
   private edgeSaid = false;
@@ -408,10 +447,91 @@ export class PlaceSession {
     return [this.player, ...this.actors];
   }
 
+  /** Someone new walks into the place (a fighter the story brought, a passenger, a crew member). */
+  addActor(def: MakeDef): Actor {
+    const old = this.actors.findIndex((a) => a.id === def.id);
+    if (old >= 0) this.actors.splice(old, 1);
+    const a = makeActor(def, this.grid);
+    this.actors.push(a);
+    this.actorsVersion++;
+    return a;
+  }
+
+  removeActor(id: string): void {
+    const i = this.actors.findIndex((a) => a.id === id);
+    if (i < 0) return;
+    this.actors.splice(i, 1);
+    this.actorsVersion++;
+  }
+
+  /** Walk someone (or the player) along a path at a set speed, as a fight or a script tells them to. */
+  drive(a: Actor, to: Vec2, speed: number): boolean {
+    if (a.seat && a === this.player) this.standUp();
+    const r = radiusOf(a);
+    let goal: Vec2 | null = to;
+    const [gr, gc] = tileOf(to.x, to.y);
+    if (!canStand(this.grid, to.x, to.y, r, levelOf(this.grid, gr, gc))) goal = nearestWalkable(this.grid, to.x, to.y, r, 2);
+    if (!goal) return false;
+    const path = Math.hypot(goal.x - a.x, goal.y - a.y) < 0.05 ? [] : findPath(this.grid, a, goal, r);
+    if (!path) return false;
+    a.path = path.length ? path : null;
+    a.drive = path.length ? speed : 0;
+    return true;
+  }
+
+  /** A path's length in meters, or null when there is no way (for fight moves and their warnings). */
+  pathLength(a: Actor, to: Vec2): { len: number; path: Vec2[] } | null {
+    const path = findPath(this.grid, a, to, radiusOf(a));
+    if (!path) return null;
+    let len = 0;
+    let at: Vec2 = a;
+    for (const p of path) {
+      len += Math.hypot(p.x - at.x, p.y - at.y);
+      at = p;
+    }
+    return { len, path };
+  }
+
+  /** Is this a spot someone of that size could stand on? */
+  standable(a: Actor, x: number, y: number): boolean {
+    const [r, c] = tileOf(x, y);
+    return inside(this.grid, r, c) && canStand(this.grid, x, y, radiusOf(a), levelOf(this.grid, r, c));
+  }
+
+  nearestFree(a: Actor, x: number, y: number, within = 3): Vec2 | null {
+    return nearestWalkable(this.grid, x, y, radiusOf(a), within);
+  }
+
+  /** A mark on the floor where someone bled. */
+  stain(x: number, y: number, size: number): void {
+    const near = this.decals.find((d) => Math.hypot(d.x - x, d.y - y) < 0.3);
+    if (near) near.size = Math.min(1.4, near.size + size * 0.4);
+    else this.decals.push({ kind: 'blood', x, y, size });
+    if (this.decals.length > 80) this.decals.shift();
+    this.decalsVersion++;
+    this.onEvent({ type: 'layout' });
+  }
+
+  /** Knocked off a ledge or thrown: a short arc down onto `to` (no fall event; the fight counts the harm). */
+  knock(a: Actor, to: Vec2): void {
+    a.path = null;
+    a.drive = 0;
+    a.seat = null;
+    a.air = false;
+    a.vz = 0;
+    this.tweenTo(a, { x: to.x, y: to.y, z: surfaceAt(this.grid, to.x, to.y) }, 0.45, 0.25);
+    a.pose = 'lie';
+  }
+
+  streak(from: Vec3, to: Vec3): void {
+    this.streaks.push({ from, to, life: 0.45 });
+  }
+
   /* ---------------- moving ---------------- */
 
   /** Walk the player to a ground point (from a tap). Returns false when there is no way there. */
   walkTo(x: number, y: number): boolean {
+    if (this.locked) return false;
     this.pending = null;
     return this.goTo(x, y);
   }
@@ -488,7 +608,7 @@ export class PlaceSession {
         p.vel.y += (dir.y * SPEED.walk * paceFor(p.heightM) - p.vel.y) * Math.min(1, dt * 5);
       }
       this.fly(p, dt);
-    } else if (push > 0.05) {
+    } else if (push > 0.05 && !this.locked) {
       // Manual control cancels a tap path and gets up from a seat.
       this.stop();
       this.pending = null;
@@ -500,8 +620,9 @@ export class PlaceSession {
         this.step(p, dir.x * speed * dt, dir.y * speed * dt, dt);
       }
     } else if (p.path) {
-      this.followPath(p, SPEED.stroll * paceFor(p.heightM) * (p.crouch ? 0.35 : 1), dt);
+      this.followPath(p, p.drive || SPEED.stroll * paceFor(p.heightM) * (p.crouch ? 0.35 : 1), dt);
       if (!p.path) {
+        p.drive = 0;
         this.target = null;
         this.arrive();
       }
@@ -510,7 +631,14 @@ export class PlaceSession {
       p.vel = { x: 0, y: 0 };
     }
     for (const a of this.actors) this.think(a, dt);
-    for (const a of this.everyone) this.settle(a, dt);
+    for (const a of this.everyone) {
+      this.settle(a, dt);
+      if (a.flash > 0) a.flash = Math.max(0, a.flash - dt);
+    }
+    if (this.streaks.length) {
+      for (const st of this.streaks) st.life -= dt;
+      this.streaks = this.streaks.filter((st) => st.life > 0);
+    }
     this.afterMove();
   }
 
@@ -592,6 +720,7 @@ export class PlaceSession {
       { id: 'talk', label: 'Talk' },
       { id: 'look', label: 'Look' },
       { id: 'goto', label: 'Go to' },
+      { id: 'attack', label: 'Attack' },
     ];
     if (t.kind === 'item') return [
       { id: 'pickup', label: 'Pick up' },
@@ -621,6 +750,7 @@ export class PlaceSession {
     if (verb === 'look') return this.onEvent({ type: 'say', text: this.describe(t) });
     if (verb.startsWith('story:')) return this.onEvent({ type: 'story', text: `${p.name} will ${verb.slice(6)} the ${this.nameOf(t)}.` });
     if (verb === 'talk' && t.kind === 'actor') return this.onEvent({ type: 'talk', id: t.id, name: this.nameOf(t) });
+    if (verb === 'attack' && t.kind === 'actor') return this.onEvent({ type: 'fight', id: t.id });
     if (t.kind === 'floor') {
       this.walkTo(t.x, t.y);
       return;
@@ -932,7 +1062,8 @@ export class PlaceSession {
     });
     const items: PlaceLayout['items'] = {};
     for (const i of this.items) items[i.id] = [Math.round(i.x * 100) / 100, Math.round(i.y * 100) / 100];
-    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items, found: [...this.found], seen: [...this.seen] };
+    const stains = this.decals.map((d) => [Math.round(d.x * 100) / 100, Math.round(d.y * 100) / 100, Math.round(d.size * 100) / 100] as [number, number, number]);
+    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items, found: [...this.found], seen: [...this.seen], ...(stains.length ? { stains } : {}) };
   }
 
   applyLayout(l: Partial<PlaceLayout>): void {
@@ -949,6 +1080,10 @@ export class PlaceSession {
       for (const pr of this.grid.props) if (pr.secret === id) pr.hidden = false;
     }
     for (const i of l.seen ?? []) this.seen.add(i);
+    if (l.stains?.length) {
+      this.decals = l.stains.map(([x, y, size]) => ({ kind: 'blood' as const, x, y, size }));
+      this.decalsVersion++;
+    }
     this.propsVersion++;
     this.roomsVersion++;
     this.refreshSight();
@@ -957,6 +1092,16 @@ export class PlaceSession {
   /* ---------------- people ---------------- */
 
   private think(a: Actor, dt: number): void {
+    if (a.drive > 0) {
+      if (a.path) return this.followPath(a, a.drive, dt);
+      a.drive = 0;
+    }
+    if (a.faceId) {
+      a.moving = false;
+      const o = a.faceId === 'player' ? this.player : this.actors.find((x) => x.id === a.faceId);
+      if (o) this.lookAt(a, o);
+      return;
+    }
     if (a.behavior === 'routine' && a.route.length) {
       if (a.path) return this.followPath(a, SPEED.walk * paceFor(a.heightM), dt);
       a.moving = false;

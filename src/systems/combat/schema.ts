@@ -80,6 +80,8 @@ export const CombatantSchema = z.object({
   /** Position in meters on the fight's plane. */
   x: z.number(),
   y: z.number(),
+  /** Height of the feet above the fight's ground, in meters (from the iso map's relief; 0 on a flat plane). */
+  z: z.number().default(0),
   /** 0 in the open .. 1 behind full cover (from the map). */
   cover: z.number().min(0).max(1),
   prone: z.boolean(),

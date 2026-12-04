@@ -134,6 +134,11 @@ export class IsoRenderer {
   private lightSprite: Sprite | null = null;
   private readonly atlas = new Atlas();
   private readonly actors: ActorView[] = [];
+  private actorsVersion = -1;
+  private hadStreaks = false;
+  private readonly decalLayer = new Graphics();
+  private decalsVersion = -1;
+  private readonly streakLayer = new Graphics();
   private readonly props: PropView[] = [];
   private itemViews: { id: string; sprite: Sprite }[] = [];
   private readonly itemTextures = new Map<string, Frame>();
@@ -167,6 +172,8 @@ export class IsoRenderer {
   zoom = 1;
   /** Called once a second with fresh stats (for the fps meter and the automatic quality switch). */
   onStats: ((s: FrameStats) => void) | null = null;
+  /** Called every frame after the place moved on (the fight plays its next action here). */
+  onTick: ((dt: number) => void) | null = null;
 
   constructor(
     readonly session: PlaceSession,
@@ -562,16 +569,11 @@ export class IsoRenderer {
       this.props.push(view);
     }
     this.propsVersion = this.session.propsVersion;
-    for (const actor of this.session.everyone) {
-      const root = new Container();
-      const shadow = frameSprite(this.atlas.get('shadow'));
-      const sheet = new ChibiSheet(actor.spec);
-      const body = frameSprite({ texture: sheet.frames[0]!, ox: FRAME.ox, oy: FRAME.oy });
-      root.addChild(shadow, body);
-      root.scale.set(actor.heightM / 1.7);
-      this.sorted.addChild(root);
-      this.actors.push({ actor, root, body, shadow, phase: Math.random() * 6, sheet, painted: actor.spec });
-    }
+    for (const actor of this.session.everyone) this.addActorView(actor);
+    this.actorsVersion = this.session.actorsVersion;
+    this.sorted.addChild(this.decalLayer, this.streakLayer);
+    this.decalLayer.zIndex = -1;
+    this.streakLayer.zIndex = 1e12;
     this.marker = frameSprite(this.atlas.get('marker'));
     this.marker.visible = false;
     this.sorted.addChild(this.marker);
@@ -585,6 +587,62 @@ export class IsoRenderer {
     }
     this.buildLightMap();
     this.stats.sprites = this.ground.children.length + this.sorted.children.length + this.glows.children.length;
+  }
+
+  private addActorView(actor: Actor): void {
+    const root = new Container();
+    const shadow = frameSprite(this.atlas.get('shadow'));
+    const sheet = new ChibiSheet(actor.spec);
+    const body = frameSprite({ texture: sheet.frames[0]!, ox: FRAME.ox, oy: FRAME.oy });
+    root.addChild(shadow, body);
+    root.scale.set(actor.heightM / 1.7);
+    this.sorted.addChild(root);
+    this.actors.push({ actor, root, body, shadow, phase: Math.random() * 6, sheet, painted: actor.spec });
+  }
+
+  /** People who came or went (a fight, passengers): views follow the session's list. */
+  private syncActorList(): void {
+    if (this.actorsVersion === this.session.actorsVersion) return;
+    this.actorsVersion = this.session.actorsVersion;
+    const live = new Set(this.session.everyone);
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      const v = this.actors[i]!;
+      if (live.has(v.actor)) continue;
+      v.root.destroy({ children: true });
+      v.sheet.destroy();
+      this.actors.splice(i, 1);
+    }
+    const shown = new Set(this.actors.map((v) => v.actor));
+    for (const a of this.session.everyone) if (!shown.has(a)) this.addActorView(a);
+  }
+
+  /** Blood on the floor: placeholder ellipses until the pack has decal art. */
+  private syncDecals(): void {
+    if (this.decalsVersion === this.session.decalsVersion) return;
+    this.decalsVersion = this.session.decalsVersion;
+    const g = this.decalLayer;
+    g.clear();
+    for (const d of this.session.decals) {
+      const z = surfaceAt(this.session.grid, d.x, d.y);
+      const p = toScreen(d.x, d.y, z);
+      const w = TILE_W * 0.32 * d.size;
+      g.ellipse(p.x, p.y, w, w * 0.5).fill({ color: 0x6a0c0c, alpha: 0.72 });
+      g.ellipse(p.x + w * 0.35, p.y + w * 0.1, w * 0.35, w * 0.18).fill({ color: 0x7a1010, alpha: 0.6 });
+    }
+  }
+
+  /** Shots in flight: a fading line (placeholder for arrow and bolt sprites). */
+  private drawStreaks(): void {
+    const g = this.streakLayer;
+    g.clear();
+    for (const st of this.session.streaks) {
+      const a = toScreen(st.from.x, st.from.y, st.from.z);
+      const b = toScreen(st.to.x, st.to.y, st.to.z);
+      const k = 1 - st.life / 0.45;
+      const hx = a.x + (b.x - a.x) * Math.min(1, k * 2);
+      const hy = a.y + (b.y - a.y) * Math.min(1, k * 2) - 30;
+      g.moveTo(a.x, a.y - 30).lineTo(hx, hy).stroke({ color: 0xfff2c0, width: 2, alpha: Math.max(0, st.life / 0.45) });
+    }
   }
 
   private addLight(def: LightDef, at: Vec2, room = -1): Light {
@@ -647,11 +705,18 @@ export class IsoRenderer {
   private tick(dt: number): void {
     this.time += dt;
     this.session.update(dt, this.input());
+    this.onTick?.(dt);
     const p = this.session.player;
     this.syncProps(dt);
     this.syncItems();
     this.syncFog();
+    this.syncActorList();
+    this.syncDecals();
     for (const v of this.actors) this.syncActor(v, dt);
+    if (this.session.streaks.length || this.streakLayer.children.length || this.hadStreaks) {
+      this.drawStreaks();
+      this.hadStreaks = this.session.streaks.length > 0;
+    }
     // Camera: follow the player softly; aim a little above the feet.
     const ps = toScreen(p.x, p.y, p.z);
     const k = 1 - Math.exp(-dt * 7);
@@ -768,6 +833,7 @@ export class IsoRenderer {
     // Under a table: drawn beneath it, so the table hides them.
     v.root.zIndex = key(r, c, this.session.underProp(a) ? 299 : 300, a.x + a.y) + 1;
     v.body.alpha = a.hidden ? 0.82 : 1;
+    v.body.tint = a.flash > 0 ? 0xff7a6a : 0xffffff;
     // People in a room out of view are not seen.
     v.root.visible = a === this.session.player || this.shows(a.x, a.y);
   }

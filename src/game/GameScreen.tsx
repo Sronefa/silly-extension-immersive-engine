@@ -12,6 +12,10 @@ import type { FrameStats, Quality } from './renderer';
 import { IsoRenderer } from './renderer';
 import type { FloorItem, GameEvent, MoveInput, PlaceLayout, Target, Verb } from './session';
 import { PlaceSession } from './session';
+import type { Card } from '../systems/combat';
+import type { FightPort } from './fight';
+import { MapFight } from './fight';
+import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
   playerName: string;
@@ -60,6 +64,8 @@ export interface GameBridge {
   strength(): { athletic: number; strength: number };
   /** Called when the tracker changes; returns a function that stops it. */
   watch(onChange: () => void): () => void;
+  /** Fights on the map (G6): the rules' state and patches, the player's saved moves, and the story told at the end. */
+  fight?: FightPort & { cards(): Card[]; told(summary: string): void };
 }
 
 /** The land outdoors around the player: one place for a window of chunks, and where it lies on the map. */
@@ -97,6 +103,7 @@ interface Scene {
 export interface GameHandle {
   session: PlaceSession;
   renderer: IsoRenderer;
+  fight: MapFight | null;
   close: () => void;
 }
 
@@ -407,6 +414,12 @@ function PlaceView({
         return onExit(e.to, e.arrive, e.label);
       }
       if (e.type === 'edge') return onEdge(e.x, e.y);
+      if (e.type === 'fight') {
+        if (!fight) return showToast('Fights need a tracked chat.');
+        const why = fight.start(e.id);
+        if (why) showToast(why);
+        return;
+      }
       onGameEvent(e, session, bridge, saveLayout);
     };
     const unwatchWorld = bridge?.watch(syncWorld);
@@ -424,6 +437,30 @@ function PlaceView({
       return { dx: stick.current.dx, dy: stick.current.dy };
     };
     const renderer = new IsoRenderer(session, pack, input);
+    // G6: fights play on this map. Without a tracked chat there are no rules to fight by.
+    const fight = bridge?.fight ? new MapFight(session, bridge.fight) : null;
+    fightSig.value = fight;
+    fightPop.value = null;
+    if (fight) {
+      fight.onEvent = (e) => {
+        if (e.type === 'start') showToast(e.text);
+        else if (e.type === 'line' && e.at) {
+          const w = floatWord(e.kind, e.text);
+          if (w) {
+            const sp = renderer.screenOf(e.at.x, e.at.y);
+            floatText(w.word, sp.x, sp.y - 70 * renderer.zoom, w.tone);
+          }
+        } else if (e.type === 'over') {
+          fightPop.value = null;
+          showToast(e.player === 'dead' ? 'You fall, and do not get up.' : e.summary);
+          bridge?.fight?.told(e.summary);
+        }
+      };
+      renderer.onTick = (dt) => {
+        fight.update(dt);
+        if (fightVer.value !== fight.version) fightVer.value = fight.version;
+      };
+    }
     const initial: Quality = prefs.value.quality === 'light' ? 'light' : 'full';
     actualQuality.value = initial;
     let started = 0;
@@ -529,6 +566,26 @@ function PlaceView({
       longTimer = null;
       if (p.long) return;
       const moved = Math.hypot(p.x - p.sx, p.y - p.sy);
+      if (moved < 12 && performance.now() - p.t < 400 && fight?.active) {
+        // In a fight: tap yourself, a fighter or the ground for the fight's popovers.
+        if (fightPop.value) {
+          fightPop.value = null;
+          return;
+        }
+        const t = renderer.hitTest(p.x, p.y);
+        if (!t) return;
+        if (t.kind === 'self') fightPop.value = { kind: 'self', id: 'player', x: p.x, y: p.y };
+        else if (t.kind === 'actor') {
+          const cb = fight.combatantOf(t.id);
+          const me = fight.combat?.combatants.player;
+          if (!cb) return showToast(`${session.nameOf(t)} is not in the fight.`);
+          fightPop.value = { kind: me && cb.side === me.side ? 'ally' : 'foe', id: cb.id, x: p.x, y: p.y };
+        } else {
+          const g = t.kind === 'floor' ? t : renderer.pick(p.x, p.y);
+          if (g) fightPop.value = { kind: 'floor', id: '', x: p.x, y: p.y, to: { x: g.x, y: g.y } };
+        }
+        return;
+      }
       if (moved < 12 && performance.now() - p.t < 400 && !session.paused) {
         // Tap: the floor walks there; a thing, a person or yourself opens the verb ring.
         if (ring.value) {
@@ -563,7 +620,7 @@ function PlaceView({
         if (disposed) return renderer.destroy();
         started = performance.now();
         status.value = 'ready';
-        handle.current = { session, renderer, close };
+        handle.current = { session, renderer, fight, close };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
       })
@@ -584,6 +641,8 @@ function PlaceView({
       if (longTimer) clearTimeout(longTimer);
       ring.value = null;
       describe.value = null;
+      fightSig.value = null;
+      fightPop.value = null;
       window.removeEventListener('keydown', kd, true);
       window.removeEventListener('keyup', ku, true);
       window.removeEventListener('blur', blur);
@@ -624,18 +683,27 @@ function PlaceView({
       )}
       {paused.value && <div class="iee-game__paused">Paused</div>}
       {toast.value && <div class="iee-game__toast">{toast.value}</div>}
-      {touchUi.value && <Joystick stick={stick} />}
-      {touchUi.value && (
+      {touchUi.value && !inFight() && <Joystick stick={stick} />}
+      {touchUi.value && !inFight() && (
         <button type="button" class="iee-game__jump" onClick={() => handle.current?.session.jump()} aria-label="Jump" data-testid="iee-game-jump">
           ⤒
         </button>
       )}
+      <FightPanel />
+      <Floaters />
+      <FightPopover cards={opts.bridge?.fight?.cards() ?? []} />
       <Ring handle={handle} bridge={opts.bridge} />
       <Describe bridge={opts.bridge} />
       <Menu handle={handle} />
       {keysOpen.value && <KeysPanel />}
     </div>
   );
+}
+
+/** In a fight the player moves only by fight actions, so the joystick and jump button step aside. */
+function inFight(): boolean {
+  void fightVer.value;
+  return !!fightSig.value?.active;
 }
 
 function openRing(session: PlaceSession, t: Target, x: number, y: number, bridge?: GameBridge) {

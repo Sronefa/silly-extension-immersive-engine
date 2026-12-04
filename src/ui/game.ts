@@ -5,6 +5,8 @@ import { dropAction, pickUpAction } from '../systems/inventory/actions';
 import { OutdoorService } from '../agents/map/outdoor';
 import { mathRandom } from '../core/rng';
 import { siteOf } from '../systems/travel/geo';
+import { lightView } from '../systems/light/model';
+import { calendarFor } from '../systems/time';
 import { isSuccess } from '../systems/mechanics/grades';
 import { rating, resolveCheck } from '../systems/mechanics/resolve';
 
@@ -131,6 +133,32 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       const w = world();
       if (!w) return { athletic: 1, strength: 1 };
       return { athletic: factor(rating(w, 'athletics').value), strength: factor(rating(w, null, 'strength').value) };
+    },
+    fight: {
+      combat: () => world()?.mechanics.combat ?? null,
+      send: (patches) => app.act(patches as never),
+      npcFor: (actorId, name) => {
+        const w = world();
+        if (!w) return null;
+        if (w.npcs[actorId]) return actorId;
+        const lower = name.toLowerCase();
+        return Object.values(w.npcs).find((n) => n.name.toLowerCase() === lower)?.id ?? null;
+      },
+      light: () => {
+        const w = world();
+        if (!w) return 1;
+        // Seen light (log10 lux, after night vision and the eyes adjusting): about 4 in daylight, 1 by lamplight.
+        const seen = lightView(w, calendarFor(w)).seenLog;
+        return Math.max(0.05, Math.min(1, (seen + 1) / 4));
+      },
+      cards: () => world()?.mechanics.techniques ?? [],
+      told: (summary) => {
+        // One beat for the story: the narrator tells the fight that was played on the map.
+        void app.host
+          .narrate(`[The fight was played out on the map.] ${summary} Narrate how it went and how it ends, in a few sentences, true to these results; do not add blows or change who stands.`)
+          .then((text) => (text.trim() ? app.host.appendMessage(text.trim()) : 0))
+          .catch((err: unknown) => console.warn('[Immersive Engine] the fight could not be told', err));
+      },
     },
     watch: (onChange) =>
       effect(() => {

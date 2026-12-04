@@ -475,3 +475,87 @@ test('walks the land outdoors: a village from the world map, in and out of a hou
   await page.evaluate(`${APP_JS}.act([{ type: 'place.remove', payload: { id: '${LANTERN.id}' } }, { type: 'place.remove', payload: { id: '${VIL.id}' } }, { type: 'place.remove', payload: { id: '${KELP.id}' } }])`);
   expect(errors).toEqual([]);
 });
+
+type FightWin = Window & {
+  ImmersiveEngine: {
+    app: { world: { value: { mechanics: { combat: unknown; outcomes: { kind: string }[] } } } };
+    game?: {
+      session: { player: Pos; actors: { id: string; x: number; y: number; pose: string }[]; walkTo(x: number, y: number): boolean; decals: unknown[] };
+      renderer: { screenOfTarget(t: unknown): { x: number; y: number }; screenOf(x: number, y: number): { x: number; y: number } };
+      fight: { phase: string; active: boolean } | null;
+    } | null;
+  };
+  SillyTavern: { getContext(): { chat: unknown[] } };
+};
+
+test('G6: a fight on the map, played from the tap menus to its end, then told in the chat', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Immersive Engine|pixi/i.test(m.text())) errors.push(m.text());
+  });
+  await openSt(page);
+  await openGame(page);
+  await page.waitForTimeout(1500);
+  const chatBefore = await page.evaluate(() => (window as unknown as FightWin).SillyTavern.getContext().chat.length);
+  // Walk up to the hooded stranger.
+  await page.evaluate(() => (window as unknown as FightWin).ImmersiveEngine.game!.session.walkTo(11.2, 1.7));
+  await expect.poll(() => pos(page).then((p) => dist(p, { x: 11.2, y: 1.7, z: 0 })), { timeout: 20_000 }).toBeLessThan(0.3);
+  const at = (t: unknown) => page.evaluate((tt) => (window as unknown as FightWin).ImmersiveEngine.game!.renderer.screenOfTarget(tt), t);
+  // Tap them: the ring offers Attack.
+  let p = await at({ kind: 'actor', id: 'stranger' });
+  await page.mouse.click(p.x, p.y + 10);
+  await page.getByTestId('iee-verb-attack').click();
+  await expect(page.getByTestId('iee-fight')).toBeVisible();
+  await expect(page.getByTestId('iee-fight-bar')).toContainText('Next:');
+  // The tap menus at the player's moment: yourself (stances), the ground (a move with its cost), the foe (odds in words).
+  await expect(page.getByTestId('iee-fight-yours')).toBeVisible({ timeout: 20_000 });
+  p = await at({ kind: 'self' });
+  await page.mouse.click(p.x, p.y + 10);
+  await expect(page.getByTestId('iee-fight-pop')).toHaveAttribute('data-kind', 'self');
+  await expect(page.getByTestId('iee-fight-stance-aggressive')).toBeVisible();
+  await page.getByTestId('iee-fight-stance-aggressive').click();
+  await expect(page.getByTestId('iee-fight-yours')).toBeVisible({ timeout: 20_000 });
+  const ground = await page.evaluate(() => {
+    const g = (window as unknown as FightWin).ImmersiveEngine.game!;
+    return g.renderer.screenOf(g.session.player.x - 1.5, g.session.player.y + 1.5);
+  });
+  await page.mouse.click(ground.x, ground.y);
+  await expect(page.getByTestId('iee-fight-pop')).toHaveAttribute('data-kind', 'floor');
+  await expect(page.getByTestId('iee-fight-pop')).toContainText(/m, about [\d.]+ s/);
+  await page.getByTestId('iee-fight-pop-scrim').click({ position: { x: 5, y: 5 } });
+  let shot = false;
+  for (let round = 0; round < 60; round++) {
+    const state = await page.evaluate(() => {
+      const f = (window as unknown as FightWin).ImmersiveEngine.game!.fight!;
+      return { phase: f.phase, active: f.active };
+    });
+    if (!state.active) break;
+    if (state.phase !== 'yours') {
+      await page.waitForTimeout(250);
+      continue;
+    }
+    p = await at({ kind: 'actor', id: 'stranger' });
+    await page.mouse.click(p.x, p.y + 10);
+    const pop = page.getByTestId('iee-fight-pop');
+    if (!(await pop.isVisible().catch(() => false))) continue;
+    if ((await pop.getAttribute('data-kind')) !== 'foe') {
+      await page.getByTestId('iee-fight-pop-scrim').click({ position: { x: 5, y: 5 } });
+      continue;
+    }
+    await expect(page.getByTestId('iee-fight-strike')).toContainText(/ s/);
+    if (!shot) {
+      await page.screenshot({ path: 'test-results/iso-fight-phone.png' });
+      shot = true;
+    }
+    await page.getByTestId('iee-fight-strike').click();
+  }
+  await expect(page.getByTestId('iee-fight')).toBeHidden({ timeout: 30_000 });
+  const outcome = await page.evaluate(() => (window as unknown as FightWin).ImmersiveEngine.app.world.value.mechanics.outcomes.at(-1)?.kind);
+  expect(outcome).toBe('combat');
+  // One beat for the story: the narrator tells the fight in the chat.
+  await expect.poll(() => page.evaluate(() => (window as unknown as FightWin).SillyTavern.getContext().chat.length), { timeout: 30_000 }).toBeGreaterThan(chatBefore);
+  await page.screenshot({ path: 'test-results/iso-fight-after-phone.png' });
+  expect(errors).toEqual([]);
+});
