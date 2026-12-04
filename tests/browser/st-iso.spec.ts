@@ -747,7 +747,8 @@ test('G8: a tiny player explores a table top, a giant tramples through the villa
   const exit = (await page.evaluate(`${G}.session.place.exits[0].at`)) as [number, number];
   await page.evaluate(`${G}.session.walkTo(${exit[1] + 0.5}, ${exit[0] + 0.5})`);
   await expect(page.getByTestId('iee-game-place')).toHaveText(room, { timeout: 30_000 });
-  expect(await page.evaluate(`${G}.session.unitM`)).toBe(1);
+  // The room's view is built again (the game handle is briefly gone in between).
+  await expect.poll(() => page.evaluate(`${G}?.session.unitM ?? null`), { timeout: 30_000 }).toBe(1);
   await page.getByTestId('iee-game-leave').click();
 
   // An 8 m giant in a village: houses are waist high, and the camera pulls back.
