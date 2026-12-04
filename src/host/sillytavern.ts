@@ -5,6 +5,7 @@ import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdap
 export const MODULE = 'immersive_engine';
 export const INTERCEPTOR_NAME = 'immersiveEngineInterceptor';
 const ROOT_ID = 'iee-root';
+const SETTINGS_ID = 'iee-settings';
 
 /* Minimal typing of the parts of SillyTavern.getContext() we use. Everything is optional on purpose:
    TauriTavern tracks an older ST frontend and some fields may be missing. */
@@ -337,6 +338,18 @@ export class SillyTavernHost implements HostAdapter {
       root.id = ROOT_ID;
       document.body.appendChild(root);
     }
+    return root;
+  }
+
+  /** Our block in the Extensions tab (SillyTavern and TauriTavern both have these two columns). */
+  settingsRoot(): HTMLElement | null {
+    const existing = document.getElementById(SETTINGS_ID);
+    if (existing) return existing;
+    const column = document.getElementById('extensions_settings2') ?? document.getElementById('extensions_settings');
+    if (!column) return null;
+    const root = document.createElement('div');
+    root.id = SETTINGS_ID;
+    column.appendChild(root);
     return root;
   }
 
