@@ -596,6 +596,9 @@ test('G6: a fight on the map, played from the tap menus to its end, then told in
   // One beat for the story: the narrator tells the fight in the chat.
   await expect.poll(() => page.evaluate(() => (window as unknown as FightWin).SillyTavern.getContext().chat.length), { timeout: 30_000 }).toBeGreaterThan(chatBefore);
   await page.screenshot({ path: 'test-results/iso-fight-after-phone.png' });
+  // The told beat is a new message: let the tracker finish reading it before the next test moves the player.
+  await page.waitForTimeout(1500);
+  await expect.poll(() => page.evaluate(`${APP_JS}.activity.value`), { timeout: 60_000 }).toBeNull();
   expect(errors).toEqual([]);
 });
 
