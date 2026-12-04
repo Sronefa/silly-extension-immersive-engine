@@ -1,3 +1,4 @@
+import { bakedPainting } from './artbake';
 import { Application, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import type { Frame } from './atlas';
 import { Atlas } from './atlas';
@@ -177,6 +178,8 @@ export class IsoRenderer {
   zoom = 1;
   /** Called once a second with fresh stats (for the fps meter and the automatic quality switch). */
   onStats: ((s: FrameStats) => void) | null = null;
+  /** Real art for props by prop id (next steps, phase D); set before init. */
+  baked: Map<string, HTMLImageElement> | null = null;
   /** Called every frame after the place moved on (the fight plays its next action here). */
   onTick: ((dt: number) => void) | null = null;
 
@@ -340,7 +343,9 @@ export class IsoRenderer {
         }
       } else if (PROPS[art.paint]) {
         const painter = PROPS[art.paint]!;
-        a.add(k, () => painter(params, hashString(k)));
+        // Real art from the player's image model stands in for the drawing, at its size and on its spot.
+        const img = this.baked?.get(p.id);
+        a.add(k, () => (img ? bakedPainting(painter(params, hashString(k)), img) : painter(params, hashString(k))));
         if (opens && OPEN_ART.has(art.paint)) a.add(this.propKey(p.id, { ...params, open: true }, p.at), () => painter({ ...params, open: true }, hashString(k)));
       }
     }

@@ -6,7 +6,10 @@ import tavernJson from '../../packs/fantasy/iso/places/tavern.json';
 import type { ChibiSpec, Pose } from './chibi/spec';
 import type { GameAction, GamePrefs } from './input';
 import { ACTIONS, DEFAULT_KEYS, actionFor, keyDirection, keyLabel, loadPrefs, rebind, savePrefs } from './input';
-import type { Pack, PlaceDef } from './pack';
+import type { Pack, PlaceDef, PropDef } from './pack';
+import { BAKE_LIST } from './artbake';
+import type { BakedArt } from './artbake';
+import { PROPS } from './paint/props';
 import { parsePack, parsePlace } from './pack';
 import type { FrameStats, Quality } from './renderer';
 import { IsoRenderer } from './renderer';
@@ -78,6 +81,14 @@ export interface GameBridge {
   closing?(choice: 'room' | 'leave', keeper: string): void;
   /** A friendly game of dice was played. */
   diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
+  /** Real art for a pack's props (next steps, phase D), by prop id; null when this host cannot keep it. */
+  bakedArt?(pack: string): Promise<Record<string, BakedArt>>;
+  /** True when an image model is set up in the host. */
+  canBake?(): boolean;
+  /** Paint one prop with the host's image model (kept for judging). */
+  bakeArt?(pack: string, id: string, def: PropDef): Promise<BakedArt>;
+  /** The player's verdict on a painted prop: keep it, or go back to the drawn look (false). */
+  judgeArt?(pack: string, id: string, kept: boolean): Promise<void>;
   /** Look ahead: the player is walking toward this building's door; plan it now. */
   prefetch?(buildingId: string): void;
   /** Pick an item up (to a free hand or the pack) or put a held one down here. Returns why it failed, or null. */
@@ -220,6 +231,10 @@ const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
 const paused = signal(false);
 const menuOpen = signal(false);
 const keysOpen = signal(false);
+/** The art sheet (next steps, phase D): paint the room's props with the player's image model, and judge them. */
+const artOpen = signal(false);
+const artBusy = signal<string | null>(null);
+const bakedNow = signal<Record<string, BakedArt>>({});
 const rebinding = signal<GameAction | null>(null);
 const prefs = signal<GamePrefs>(loadPrefs());
 const stats = signal<FrameStats | null>(null);
@@ -376,6 +391,7 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         )}
         {tile('FPS meter', prefs.value.fps ? 'On' : 'Off', () => setPrefs({ fps: !prefs.value.fps }), 'fps')}
         {tile('Stick', prefs.value.stick === 'right' ? 'Right thumb' : 'Left thumb', () => setPrefs({ stick: prefs.value.stick === 'right' ? 'left' : 'right' }), 'stick-side')}
+        {tile('Art', null, () => ((artOpen.value = true), (menuOpen.value = false)), 'art')}
         {tile('Motion', prefs.value.calm ? 'Calm' : 'Lively', () => setPrefs({ calm: !prefs.value.calm }), 'motion')}
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
@@ -1045,8 +1061,28 @@ function PlaceView({
       .then((m) => (layoutMap = m))
       .catch(() => undefined);
 
-    renderer
-      .init(el, initial)
+    // Real art the player painted and has not turned down stands in for the drawn props (phase D).
+    const loadBaked = async () => {
+      if (!bridge?.bakedArt) return;
+      const all = await bridge.bakedArt(pack.id).catch(() => ({}) as Record<string, BakedArt>);
+      bakedNow.value = all;
+      const m = new Map<string, HTMLImageElement>();
+      await Promise.all(
+        Object.entries(all)
+          .filter(([, a]) => a.kept !== false)
+          .map(([id, a]) =>
+            new Promise<void>((res) => {
+              const img = new Image();
+              img.onload = () => (m.set(id, img), res());
+              img.onerror = () => res();
+              img.src = a.src;
+            }),
+          ),
+      );
+      renderer.baked = m;
+    };
+    loadBaked()
+      .then(() => renderer.init(el, initial))
       .then(() => {
         if (disposed) return renderer.destroy();
         started = performance.now();
@@ -1443,6 +1479,19 @@ function PlaceView({
       <Describe bridge={opts.bridge} />
       <Menu handle={handle} />
       {keysOpen.value && <KeysPanel />}
+      {artOpen.value && (
+        <ArtSheet
+          bridge={opts.bridge}
+          pack={scene.pack}
+          ids={roomArt(handle.current?.session ?? null)}
+          reload={() => {
+            const ss = handle.current?.session;
+            if (!ss) return;
+            if (scene.origin === null) opts.bridge?.saveLayout(scene.def.id, ss.layout());
+            onExit(scene.def.id, [ss.player.x, ss.player.y], 'here');
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1571,6 +1620,104 @@ function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; brid
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** The props in this place that can take real art (drawn props standing on the floor), most important first. */
+function roomArt(session: PlaceSession | null): { id: string; def: PropDef }[] {
+  if (!session) return [];
+  const seen = new Map<string, PropDef>();
+  for (const pr of session.grid.props) {
+    const art = pr.def.art;
+    if (pr.def.onWall || !('paint' in art) || !PROPS[art.paint] || seen.has(pr.id)) continue;
+    seen.set(pr.id, pr.def);
+  }
+  const rank = (id: string) => {
+    const i = (BAKE_LIST as readonly string[]).indexOf(id);
+    return i < 0 ? 99 : i;
+  };
+  return [...seen].map(([id, def]) => ({ id, def })).sort((a, b) => rank(a.id) - rank(b.id));
+}
+
+function ArtSheet({ bridge, pack, ids, reload }: { bridge?: GameBridge; pack: Pack; ids: { id: string; def: PropDef }[]; reload: () => void }) {
+  const all = bakedNow.value;
+  const busy = artBusy.value;
+  const can = !!bridge?.bakeArt && !!bridge.canBake?.();
+  const paint = async (list: { id: string; def: PropDef }[]) => {
+    if (!bridge?.bakeArt || artBusy.value) return;
+    let done = 0;
+    for (const [i, x] of list.entries()) {
+      artBusy.value = `Painting the ${x.def.name} (${i + 1} of ${list.length})…`;
+      try {
+        const a = await bridge.bakeArt(pack.id, x.id, x.def);
+        bakedNow.value = { ...bakedNow.value, [x.id]: a };
+        done++;
+      } catch (err) {
+        showToast(`The image model did not answer: ${err instanceof Error ? err.message : String(err)}`);
+        break;
+      }
+    }
+    artBusy.value = null;
+    if (done) reload();
+  };
+  const judge = async (id: string, kept: boolean) => {
+    if (!bridge?.judgeArt) return;
+    await bridge.judgeArt(pack.id, id, kept);
+    const a = bakedNow.value[id];
+    if (a) bakedNow.value = { ...bakedNow.value, [id]: { ...a, kept } };
+    reload();
+  };
+  const missing = ids.filter((x) => !all[x.id]);
+  return (
+    <div class="iee-game__art" data-testid="iee-game-art-sheet">
+      <div class="iee-game__art-head">
+        <b>Real art</b>
+        <button type="button" class="iee-game__btn" onClick={() => (artOpen.value = false)} aria-label="Close" data-testid="iee-game-art-close">
+          ✕
+        </button>
+      </div>
+      {!can && <p class="iee-game__art-note">Set up image generation in SillyTavern (Extensions › Image Generation) to paint this room with your own image model.</p>}
+      {can && (
+        <p class="iee-game__art-note">
+          {busy ?? (missing.length ? `Paint ${missing.length} thing${missing.length === 1 ? '' : 's'} in this room with your image model, then keep what you like.` : 'Everything here is painted. Keep what you like; the rest goes back to the drawn look.')}
+        </p>
+      )}
+      {can && missing.length > 0 && (
+        <button type="button" class="iee-game__tile" disabled={!!busy} onClick={() => void paint(missing)} data-testid="iee-game-art-paint">
+          Paint the room
+        </button>
+      )}
+      <ul class="iee-game__art-list">
+        {ids.map((x) => {
+          const a = all[x.id];
+          const state = !a ? 'Drawn' : a.kept === null ? 'New: keep it?' : a.kept ? 'Kept' : 'Drawn (turned down)';
+          return (
+            <li key={x.id} data-testid={`iee-art-${x.id}`} data-state={!a ? 'none' : a.kept === null ? 'new' : a.kept ? 'kept' : 'drawn'}>
+              <span class="iee-game__art-thumb">{a && a.kept !== false ? <img src={a.src} alt="" /> : null}</span>
+              <span class="iee-game__art-name">
+                {x.def.name}
+                <small>{state}</small>
+              </span>
+              {a && a.kept !== true && (
+                <button type="button" class="iee-game__chip" disabled={!!busy} onClick={() => void judge(x.id, true)} data-testid={`iee-art-keep-${x.id}`}>
+                  Keep
+                </button>
+              )}
+              {a && a.kept !== false && (
+                <button type="button" class="iee-game__chip" disabled={!!busy} onClick={() => void judge(x.id, false)} data-testid={`iee-art-drawn-${x.id}`}>
+                  Drawn
+                </button>
+              )}
+              {can && (
+                <button type="button" class="iee-game__chip" disabled={!!busy} onClick={() => void paint([x])} data-testid={`iee-art-redo-${x.id}`}>
+                  {a ? 'Redo' : 'Paint'}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

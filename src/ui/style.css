@@ -1060,3 +1060,22 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 }
 .iee-game__closing p { margin: 0 0 10px; }
 .iee-game__closing .iee-game__row { justify-content: center; }
+/* Next steps D: real art, painted by the player's image model and judged in the game. */
+.iee-game__art {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 44vh; overflow: auto; z-index: 6;
+  padding: 12px 16px calc(env(safe-area-inset-bottom, 0px) + 14px); box-sizing: border-box;
+  background: rgba(20, 15, 12, 0.97); border-top: 1px solid var(--g-line); border-radius: 16px 16px 0 0;
+}
+.iee-game__art-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.iee-game__art-note { margin: 4px 0 10px; font-size: 0.85em; opacity: 0.85; }
+.iee-game__art-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.iee-game__art-list li { display: flex; align-items: center; gap: 8px; }
+.iee-game__art-thumb {
+  flex: none; width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--g-line);
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.06) 0 25%, transparent 0 50%) 0 0 / 12px 12px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.iee-game__art-thumb img { max-width: 100%; max-height: 100%; }
+.iee-game__art-name { flex: 1; min-width: 0; display: flex; flex-direction: column; text-transform: capitalize; }
+.iee-game__art-name small { text-transform: none; opacity: 0.65; font-size: 0.78em; }
+.iee-game__art .iee-game__chip { flex: none; }

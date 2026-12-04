@@ -3,6 +3,8 @@
 // fix calls get the JSON delta scripted for the reply they read (marked ⟦d:key⟧ in the reply text).
 // Run: node tests/browser/stub-llm.mjs   (port 5005, or STUB_PORT)
 import { createServer } from 'node:http';
+import { Buffer } from 'node:buffer';
+import { deflateSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 
 const port = Number(process.env.STUB_PORT ?? 5005);
@@ -229,11 +231,51 @@ function creator(all) {
 }
 
 // A stand-in for the AUTOMATIC1111 web UI (SillyTavern's "auto" image source): a flat-colored PNG per request.
+/** A small PNG (RGB) drawn by a function of x and y, for art the stub "paints". */
+function png(w, h, at) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const c = Buffer.alloc(4);
+    c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 3 + 1)] = 0;
+    for (let x = 0; x < w; x++) {
+      const [r, g, b] = at(x, y);
+      const o = y * (w * 3 + 1) + 1 + x * 3;
+      raw[o] = r;
+      raw[o + 1] = g;
+      raw[o + 2] = b;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+}
+/** A purple box on white: obviously not the drawn art, so a test (and a screenshot) can tell it is in use. */
+const PNG_PROP = png(64, 64, (x, y) => (x > 12 && x < 52 && y > 8 && y < 60 ? (x < 16 || x > 48 || y < 12 || y > 56 ? [40, 20, 50] : [150, 70, 190]) : [255, 255, 255]));
 const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 function sdapi(method, url, body) {
   if (url.startsWith('/sdapi/v1/txt2img')) {
     log.images.push({ prompt: body.prompt ?? '', negative: body.negative_prompt ?? '', width: body.width, height: body.height });
-    return { images: [PNG_1PX], parameters: {}, info: '{}' };
+    return { images: [String(body.prompt ?? '').includes('isometric game asset') ? PNG_PROP : PNG_1PX], parameters: {}, info: '{}' };
   }
   if (url.startsWith('/sdapi/v1/options')) return {};
   if (url.startsWith('/sdapi/v1/sd-models')) return [{ title: 'stub.safetensors', model_name: 'stub' }];

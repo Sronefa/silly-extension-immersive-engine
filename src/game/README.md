@@ -111,6 +111,12 @@ only the last words. Body cues come before words: breath fog in the cold, a shiv
 need shows in words only when it is serious. Game juice: a short freeze and shake on hits, a squash and dust on a
 fall; menu › Motion (or the system's reduced motion) keeps it calm.
 
+Real art (next steps, phase D): menu › Art paints the props standing in the room (not the ones on walls yet) with
+the image source set in SillyTavern (`artbake.ts`: one isometric object per prompt on a plain background, cut out,
+kept in bulk storage as `game-art:<pack>:<prop id>`). Each image stands in for the drawn painter at the same size and
+ground point (`bakedPainting`, via `renderer.baked`), so the room rebuilds with it at once. The player judges each one:
+Keep, Drawn (back to the drawn look) or Redo; new ones show until judged.
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.

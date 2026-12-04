@@ -218,3 +218,8 @@ it and remembers it, adding wood brings the fire up, the plates job (three plate
 patron, and at 23:00 the closing call (Take a room goes to the story), plus the Motion toggle.
 `tests/game/slice.test.ts` covers the tavern's hours, candles, fire, closing night, plates, dice, look words,
 overheard talk and putting the slice on the world map.
+
+`tests/browser/st-art.spec.ts` checks real art (next steps, phase D): menu › Art paints every prop standing in the
+room with SillyTavern's image source (the stub answers `isometric game asset` prompts with a purple box on white),
+the room rebuilds with the art in it, and keeping the chair and sending the counter back to the drawn look stick.
+`tests/game/artbake.test.ts` covers the prompt, trimming and fitting the image onto the drawn prop.

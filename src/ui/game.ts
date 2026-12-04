@@ -20,6 +20,9 @@ import type { BarkKind } from '../ai/barks';
 import { chipsJob, cleanChips } from '../ai/chips';
 import { BeatLog, beatPrompt, engineLine } from '../game/beats';
 import { lookWords } from '../game/tavern';
+import { bakePrompt, bakedKey } from '../game/artbake';
+import type { BakedArt } from '../game/artbake';
+import { removeBackground, shrinkImage } from '../media/image';
 import { SLICE, isSliceInn } from '../content/slice';
 import { needViews } from '../systems/body/views';
 import { environment } from '../systems/body/physiology';
@@ -285,6 +288,35 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         beatsOf(app).push(`left the inn at closing time`, true, Date.now());
         checkBeat(app);
       }
+    },
+    async bakedArt(pack) {
+      const out: Record<string, BakedArt> = {};
+      const list = ((await app.host.bulk.get(`game-art:${pack}`)) as string[] | null) ?? [];
+      for (const id of list) {
+        const a = (await app.host.bulk.get(bakedKey(pack, id))) as BakedArt | null;
+        if (a?.src) out[id] = a;
+      }
+      return out;
+    },
+    canBake: () => app.host.images.available(),
+    async bakeArt(pack, id, def) {
+      const p = bakePrompt(id, def, app.studio.styles());
+      let src = await app.host.images.generate({ prompt: p.prompt, negative: p.negative, width: p.width, height: p.height });
+      try {
+        src = await removeBackground(src);
+        src = await shrinkImage(src, 512);
+      } catch (error) {
+        console.warn(LOG, 'art clean-up failed; keeping the image as it came', error);
+      }
+      const art: BakedArt = { src, prompt: p.prompt, at: Date.now(), kept: null };
+      await app.host.bulk.set(bakedKey(pack, id), art);
+      const list = ((await app.host.bulk.get(`game-art:${pack}`)) as string[] | null) ?? [];
+      if (!list.includes(id)) await app.host.bulk.set(`game-art:${pack}`, [...list, id]);
+      return art;
+    },
+    async judgeArt(pack, id, kept) {
+      const a = (await app.host.bulk.get(bakedKey(pack, id))) as BakedArt | null;
+      if (a) await app.host.bulk.set(bakedKey(pack, id), { ...a, kept });
     },
     diced(who, result) {
       const words = result === 'win' ? 'won' : result === 'lose' ? 'lost' : 'drew';
