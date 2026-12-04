@@ -178,6 +178,15 @@ export class IsoRenderer {
   zoom = 1;
   /** Called once a second with fresh stats (for the fps meter and the automatic quality switch). */
   onStats: ((s: FrameStats) => void) | null = null;
+  /** A picture of the map as it is now (JPEG data URL), for a "this felt off" report; null when it cannot be taken. */
+  async snapshot(): Promise<string | null> {
+    try {
+      return await this.app.renderer.extract.base64({ target: this.app.stage, format: 'jpg', quality: 0.7 });
+    } catch {
+      return null;
+    }
+  }
+
   /** Real art for props by prop id (next steps, phase D); set before init. */
   baked: Map<string, HTMLImageElement> | null = null;
   /** Called every frame after the place moved on (the fight plays its next action here). */

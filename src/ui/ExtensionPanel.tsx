@@ -3,6 +3,8 @@ import type { EngineApp } from '../app';
 import type { Settings } from '../settings';
 import { openNarrator } from '../content/install';
 import { NARRATOR_NAME } from '../content/card';
+import { useEffect, useState } from 'preact/hooks';
+import { clearReports, downloadReports, reportCount } from './report';
 
 declare const __IEE_VERSION__: string;
 
@@ -193,6 +195,39 @@ function SideModel({ app }: { app: EngineApp }) {
   );
 }
 
+/** "This felt off" reports kept on this device: download them to share, or clear them. */
+function Reports({ app }: { app: EngineApp }) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    void reportCount(app)
+      .then(setN)
+      .catch(() => setN(0));
+  }, [app]);
+  if (!n) return null;
+  return (
+    <div class="iee-ext__reports" data-testid="iee-ext-reports">
+      <span>
+        {n} “felt off” report{n === 1 ? '' : 's'} kept on this device.
+      </span>
+      <button type="button" class="menu_button" onClick={() => void downloadReports(app)} data-testid="iee-ext-reports-download">
+        Download
+      </button>
+      <button
+        type="button"
+        class="menu_button"
+        onClick={() =>
+          void clearReports(app)
+            .then(() => setN(0))
+            .catch(() => undefined)
+        }
+        data-testid="iee-ext-reports-clear"
+      >
+        Clear
+      </button>
+    </div>
+  );
+}
+
 export function ExtensionPanel({ app }: { app: EngineApp }) {
   const s = app.settings.value;
   const status = app.startError.value ? 'error' : !s.enabled ? 'off' : app.status.value;
@@ -249,6 +284,7 @@ export function ExtensionPanel({ app }: { app: EngineApp }) {
                 </label>
               ))}
               <SideModel app={app} />
+              <Reports app={app} />
             </div>
           )}
           <small class="iee-ext__about">

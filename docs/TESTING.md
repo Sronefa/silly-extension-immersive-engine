@@ -229,3 +229,7 @@ inn's crowd and fire in the ambience, the keeper's greeting is read aloud with v
 a door creaks, a hard fall thuds and vibrates the phone (`navigator.vibrate` recorded), a grave wound brings the
 heartbeat, and menu › Sound mutes it. `tests/game/audio.test.ts` covers the ambience per place, the music notes and
 the defaults.
+
+`tests/browser/st-felt-off.spec.ts` checks "this felt off" (next steps, phase F): from the game menu, a note and Save
+download a report with the note, the last turn, the world, the game view's state and a JPEG of the map, and keep it on
+the device. `tests/game/report.test.ts` covers the last turn and the file name.

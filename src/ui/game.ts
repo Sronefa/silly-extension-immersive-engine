@@ -23,6 +23,7 @@ import { lookWords } from '../game/tavern';
 import { bakePrompt, bakedKey } from '../game/artbake';
 import type { BakedArt } from '../game/artbake';
 import { removeBackground, shrinkImage } from '../media/image';
+import { buildReport, saveReport } from './report';
 import { SLICE, isSliceInn } from '../content/slice';
 import { needViews } from '../systems/body/views';
 import { environment } from '../systems/body/physiology';
@@ -290,6 +291,9 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         beatsOf(app).push(`left the inn at closing time`, true, Date.now());
         checkBeat(app);
       }
+    },
+    async feltOff(note, game, screenshot) {
+      return saveReport(app, buildReport(app, note, game, screenshot));
     },
     weather() {
       const w = world();

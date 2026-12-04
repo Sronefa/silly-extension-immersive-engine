@@ -126,6 +126,12 @@ Phones vibrate on hits and hard falls, and with a heartbeat when you are badly h
 are read aloud through SillyTavern's TTS (`/speak`, off by default). The Extensions panel has the switches; menu ›
 Sound mutes this device.
 
+This felt off (next steps, phase F): menu › This felt off takes an optional note and keeps a report
+(`src/ui/report.ts`): the last turn of the chat, the Backstage notes, what the game view saw (place, player, people,
+caption, bubbles, recent sounds, view), the engine's whole state and settings, and a JPEG of the map
+(`renderer.snapshot`). It is kept on the device (bulk `reports:<name>`, the last 50) and downloads as a JSON file; the
+Extensions panel can download them all or clear them.
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.

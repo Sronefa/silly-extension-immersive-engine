@@ -85,6 +85,8 @@ export interface GameBridge {
   closing?(choice: 'room' | 'leave', keeper: string): void;
   /** A friendly game of dice was played. */
   diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
+  /** "This felt off": keep the last turn, the engine's state, what the game saw and a screenshot. Returns the file name. */
+  feltOff?(note: string, game: Record<string, unknown>, screenshot: string | null): Promise<string>;
   /** The weather where the player is, for the ambience: rain 0..1 (not snow), wind 0..1. */
   weather?(): { rain: number; wind: number };
   /** Read a person's line aloud through the host's text to speech. */
@@ -244,6 +246,8 @@ const keysOpen = signal(false);
 const artOpen = signal(false);
 const artBusy = signal<string | null>(null);
 const bakedNow = signal<Record<string, BakedArt>>({});
+/** The "this felt off" form (phase F): open, and what the player wrote. */
+const feltOff = signal<{ text: string; saving: boolean } | null>(null);
 const rebinding = signal<GameAction | null>(null);
 const prefs = signal<GamePrefs>(loadPrefs());
 const stats = signal<FrameStats | null>(null);
@@ -401,6 +405,7 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         {tile('FPS meter', prefs.value.fps ? 'On' : 'Off', () => setPrefs({ fps: !prefs.value.fps }), 'fps')}
         {tile('Stick', prefs.value.stick === 'right' ? 'Right thumb' : 'Left thumb', () => setPrefs({ stick: prefs.value.stick === 'right' ? 'left' : 'right' }), 'stick-side')}
         {tile('Art', null, () => ((artOpen.value = true), (menuOpen.value = false)), 'art')}
+        {tile('This felt off', null, () => ((feltOff.value = { text: '', saving: false }), (menuOpen.value = false)), 'felt-off')}
         {tile('Sound', prefs.value.muted ? 'Off' : 'On', () => setPrefs({ muted: !prefs.value.muted }), 'sound')}
         {tile('Motion', prefs.value.calm ? 'Calm' : 'Lively', () => setPrefs({ calm: !prefs.value.calm }), 'motion')}
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
@@ -1543,6 +1548,7 @@ function PlaceView({
       <Describe bridge={opts.bridge} />
       <Menu handle={handle} />
       {keysOpen.value && <KeysPanel />}
+      {feltOff.value && <FeltOff bridge={opts.bridge} handle={handle} place={scene.def} />}
       {artOpen.value && (
         <ArtSheet
           bridge={opts.bridge}
@@ -1684,6 +1690,73 @@ function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; brid
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** What the game view saw, for a "this felt off" report. */
+function gameState(h: GameHandle, place: PlaceDef): Record<string, unknown> {
+  const s = h.session;
+  const p = s.player;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return {
+    place: { id: place.id, name: place.name },
+    player: { x: round(p.x), y: round(p.y), z: round(p.z), pose: p.pose, moving: p.moving, seat: !!p.seat },
+    actors: s.actors.map((a) => ({ id: a.id, name: a.name, x: round(a.x), y: round(a.y), pose: a.pose })),
+    paused: s.paused,
+    fight: !!h.fight?.active,
+    caption: caption.value?.lines.map((l) => l.text) ?? null,
+    toast: toast.value,
+    bubbles: bubbles.value.map((b) => ({ actor: b.actor, text: b.text })),
+    sounds: h.audio.recent.slice(-12),
+    ambience: h.audio.ambience,
+    prefs: { ...prefs.value, keys: undefined },
+    view: { zoom: round(h.renderer.zoom), quality: actualQuality.value, fps: stats.value?.fps ?? null },
+  };
+}
+
+function FeltOff({ bridge, handle, place }: { bridge?: GameBridge; handle: { current: GameHandle | null }; place: PlaceDef }) {
+  const f = feltOff.value;
+  if (!f) return null;
+  const save = async () => {
+    const h = handle.current;
+    if (!bridge?.feltOff || !h) {
+      feltOff.value = null;
+      return showToast('Reports need a tracked chat.');
+    }
+    feltOff.value = { ...f, saving: true };
+    try {
+      const shot = await h.renderer.snapshot();
+      const name = await bridge.feltOff(f.text, gameState(h, place), shot);
+      showToast(`Saved for later: ${name}. Thank you.`);
+    } catch (err) {
+      showToast(`Could not save the report: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    feltOff.value = null;
+  };
+  return (
+    <div class="iee-game__scrim" onClick={() => !f.saving && (feltOff.value = null)}>
+      <form
+        class="iee-game__describe"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        data-testid="iee-game-felt-off"
+      >
+        <b>This felt off</b>
+        <p class="iee-game__art-note">The last turn, what the game knows and a picture of the map are kept on this device and downloaded as a file. What broke the spell?</p>
+        <textarea value={f.text} rows={3} placeholder="Optional: what felt wrong" ref={(el) => el?.focus()} onInput={(e) => (feltOff.value = { ...f, text: (e.target as HTMLTextAreaElement).value })} data-testid="iee-game-felt-off-text" />
+        <div class="iee-game__row">
+          <button type="button" class="iee-game__tile" disabled={f.saving} onClick={() => (feltOff.value = null)}>
+            Cancel
+          </button>
+          <button type="submit" class="iee-game__tile" disabled={f.saving} data-testid="iee-game-felt-off-save">
+            {f.saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

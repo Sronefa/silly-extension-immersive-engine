@@ -1079,3 +1079,6 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
 .iee-game__art-name { flex: 1; min-width: 0; display: flex; flex-direction: column; text-transform: capitalize; }
 .iee-game__art-name small { text-transform: none; opacity: 0.65; font-size: 0.78em; }
 .iee-game__art .iee-game__chip { flex: none; }
+/* Next steps F: "this felt off" reports kept on the device. */
+.iee-ext__reports { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.iee-ext__reports span { flex: 1 1 100%; }
