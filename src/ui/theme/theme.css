@@ -1,0 +1,419 @@
+/* Game look for the whole host app (SillyTavern / TauriTavern) while the engine is on.
+   Everything hangs off html.iee-game, which src/ui/theme/theme.ts adds and removes: the player's own theme is
+   never edited, so switching the engine (or this look) off restores it exactly. Theme colors are set with
+   !important because SillyTavern writes the player's theme as inline styles on <html>. */
+
+html.iee-game {
+  --iee-g-ink: #0f0b08;
+  --iee-g-panel: rgba(21, 15, 11, 0.94);
+  --iee-g-panel-2: rgba(33, 24, 17, 0.96);
+  --iee-g-gold: #c9a45c;
+  --iee-g-gold-hi: #ecca82;
+  --iee-g-gold-dim: rgba(201, 164, 92, 0.38);
+  --iee-g-parch: #ead9b8;
+  --iee-g-muted: #b29f80;
+  --iee-g-blood: #8e2b22;
+  --iee-g-serif: 'Palatino Linotype', 'Book Antiqua', Palatino, 'Noto Serif', 'Droid Serif', Georgia, serif;
+  --iee-g-caps: 'Trajan Pro', 'Cinzel', 'Palatino Linotype', 'Noto Serif', Georgia, serif;
+
+  --SmartThemeBodyColor: #e6d6b6 !important;
+  --SmartThemeEmColor: #b8a688 !important;
+  --SmartThemeUnderlineColor: #c9a45c !important;
+  --SmartThemeQuoteColor: #e7c27a !important;
+  --SmartThemeBlurTintColor: rgba(19, 14, 10, 0.9) !important;
+  --SmartThemeChatTintColor: rgba(10, 7, 5, 0.35) !important;
+  --SmartThemeUserMesBlurTintColor: rgba(74, 52, 30, 0.42) !important;
+  --SmartThemeBotMesBlurTintColor: rgba(0, 0, 0, 0) !important;
+  --SmartThemeShadowColor: rgba(0, 0, 0, 0.9) !important;
+  --SmartThemeBorderColor: rgba(201, 164, 92, 0.32) !important;
+  --SmartThemeCheckboxBgColorR: 201 !important;
+  --SmartThemeCheckboxBgColorG: 164 !important;
+  --SmartThemeCheckboxBgColorB: 92 !important;
+  --SmartThemeBlurStrength: 6px !important;
+  --mainFontFamily: var(--iee-g-serif) !important;
+  --interactable-outline-color: var(--iee-g-gold-hi) !important;
+  --interactable-outline-color-faint: var(--iee-g-gold-dim) !important;
+  --golden: #ecca82 !important;
+  --avatar-base-border-radius: 50% !important;
+  --avatar-base-border-radius-rounded: 50% !important;
+}
+
+/* ---------- background: the painted night (placeholder art until the image studio paints the scene) ---------- */
+
+html.iee-game body {
+  background-color: var(--iee-g-ink) !important;
+}
+
+html.iee-game #bg1,
+html.iee-game #bg_custom {
+  background-image: url('./bg.svg') !important;
+  background-size: cover !important;
+  background-position: center bottom !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* ---------- top bar: a dark wood beam with a gold edge; SillyTavern's icons wait behind "Backstage" ---------- */
+
+html.iee-game #top-bar {
+  background:
+    linear-gradient(180deg, rgba(58, 40, 26, 0.96), rgba(22, 15, 10, 0.97)) !important;
+  border-bottom: 1px solid var(--iee-g-gold-dim) !important;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(0, 0, 0, 0.6) !important;
+}
+
+html.iee-game #top-settings-holder .drawer-icon {
+  color: var(--iee-g-gold);
+  filter: drop-shadow(0 1px 1px #000);
+  opacity: 0.85;
+}
+html.iee-game #top-settings-holder .drawer-icon.openIcon {
+  color: var(--iee-g-gold-hi);
+  opacity: 1;
+}
+
+/* Collapsed backstage: only the engine's title shows; any open SillyTavern panel keeps its icons visible. */
+html.iee-game.iee-backstage-hidden:not(.iee-backstage-open) #top-settings-holder:not(:has(.openDrawer)) > .drawer > .drawer-toggle {
+  visibility: hidden;
+}
+/* Open backstage: the icons make room for the ⚙ button (slightly smaller so all of them still fit a phone). */
+html.iee-game.iee-backstage-hidden.iee-backstage-open #top-settings-holder > .drawer:first-child > .drawer-toggle,
+html.iee-game.iee-backstage-hidden #top-settings-holder:has(.openDrawer) > .drawer:first-child > .drawer-toggle {
+  margin-left: calc(var(--topBarBlockSize) - 4px);
+}
+html.iee-game.iee-backstage-hidden.iee-backstage-open #top-settings-holder .drawer-icon,
+html.iee-game.iee-backstage-hidden #top-settings-holder:has(.openDrawer) .drawer-icon {
+  font-size: min(var(--topBarIconSize), calc((100vw - var(--topBarBlockSize)) / 9 - 6px));
+}
+
+#iee-gamebar {
+  display: none;
+}
+html.iee-game.iee-backstage-hidden #iee-gamebar {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--topBarBlockSize);
+  z-index: 3006;
+  pointer-events: none;
+  align-items: center;
+  justify-content: center;
+}
+#iee-gamebar .iee-gamebar__title {
+  font-family: var(--iee-g-caps);
+  font-variant: small-caps;
+  letter-spacing: 0.18em;
+  font-size: calc(var(--mainFontSize) * 1.02);
+  color: var(--iee-g-gold-hi);
+  text-shadow: 0 1px 2px #000, 0 0 10px rgba(236, 202, 130, 0.25);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: calc(100vw - 2 * var(--topBarBlockSize) - 16px);
+}
+#iee-gamebar .iee-gamebar__title::before,
+#iee-gamebar .iee-gamebar__title::after {
+  content: '⚜';
+  margin: 0 0.5em;
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+html.iee-game.iee-backstage-open #iee-gamebar .iee-gamebar__title,
+html.iee-game #top-settings-holder:has(.openDrawer) ~ #iee-gamebar .iee-gamebar__title,
+html.iee-game:has(#top-settings-holder .openDrawer) #iee-gamebar .iee-gamebar__title {
+  visibility: hidden;
+}
+#iee-gamebar .iee-gamebar__backstage {
+  pointer-events: auto;
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: calc(var(--topBarBlockSize) - 8px);
+  height: calc(var(--topBarBlockSize) - 8px);
+  border-radius: 50%;
+  border: 1px solid var(--iee-g-gold-dim);
+  background: radial-gradient(circle at 35% 30%, rgba(90, 64, 40, 0.95), rgba(25, 17, 11, 0.95));
+  color: var(--iee-g-gold-hi);
+  font-size: calc(var(--mainFontSize) * 1.05);
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+#iee-gamebar .iee-gamebar__backstage:focus-visible {
+  outline: 2px solid var(--iee-g-gold-hi);
+}
+
+/* ---------- panels, drawers, menus and pop-ups: dark leather with a gold hairline ---------- */
+
+html.iee-game .drawer-content,
+html.iee-game #character_popup,
+html.iee-game #world_popup,
+html.iee-game .popup,
+html.iee-game #options .options-content,
+html.iee-game #extensionsMenu,
+html.iee-game .list-group,
+html.iee-game #floatingPrompt,
+html.iee-game #cfgConfig,
+html.iee-game #logprobsViewer,
+html.iee-game .shadow_popup .popup {
+  background: linear-gradient(180deg, var(--iee-g-panel-2), var(--iee-g-panel)) !important;
+  border: 1px solid var(--iee-g-gold-dim) !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(0, 0, 0, 0.5) !important;
+  color: var(--iee-g-parch);
+}
+
+html.iee-game .inline-drawer-header,
+html.iee-game .inline-drawer-toggle.inline-drawer-header {
+  border-bottom: 1px solid rgba(201, 164, 92, 0.18);
+}
+html.iee-game .inline-drawer-header b,
+html.iee-game .drawer-content h3,
+html.iee-game .drawer-content h4,
+html.iee-game .popup h3 {
+  font-family: var(--iee-g-caps);
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  color: var(--iee-g-gold-hi);
+}
+
+html.iee-game .menu_button,
+html.iee-game .menu_button_icon {
+  background: linear-gradient(180deg, rgba(74, 52, 32, 0.9), rgba(38, 26, 17, 0.95)) !important;
+  border: 1px solid var(--iee-g-gold-dim) !important;
+  color: var(--iee-g-parch) !important;
+}
+html.iee-game .menu_button:hover {
+  border-color: var(--iee-g-gold) !important;
+  color: var(--iee-g-gold-hi) !important;
+}
+
+html.iee-game .list-group-item:hover,
+html.iee-game #options a:hover,
+html.iee-game #extensionsMenu .list-group-item:hover {
+  background: rgba(201, 164, 92, 0.14) !important;
+  color: var(--iee-g-gold-hi) !important;
+}
+
+html.iee-game input[type='text'],
+html.iee-game input[type='search'],
+html.iee-game input[type='number'],
+html.iee-game textarea.text_pole,
+html.iee-game .text_pole,
+html.iee-game select {
+  background-color: rgba(8, 6, 4, 0.55) !important;
+  border-color: rgba(201, 164, 92, 0.28) !important;
+  color: var(--iee-g-parch) !important;
+}
+
+html.iee-game ::-webkit-scrollbar-thumb {
+  background-color: rgba(201, 164, 92, 0.35) !important;
+}
+
+/* ---------- the chat: the story reads like a book over the painted night ---------- */
+
+html.iee-game #chat {
+  background: linear-gradient(180deg, rgba(8, 6, 4, 0.2), rgba(8, 6, 4, 0.55)) !important;
+}
+
+html.iee-game #chat .mes {
+  border: none;
+}
+html.iee-game #chat .mes .mes_text {
+  font-family: var(--iee-g-serif);
+  line-height: 1.55;
+  color: var(--iee-g-parch);
+}
+html.iee-game #chat .mes .mes_text q,
+html.iee-game #chat .mes .mes_text q::before,
+html.iee-game #chat .mes .mes_text q::after {
+  color: var(--iee-g-gold-hi);
+}
+html.iee-game #chat .mes .name_text {
+  font-family: var(--iee-g-caps);
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  color: var(--iee-g-gold);
+}
+html.iee-game #chat .mes .avatar img {
+  border: 1px solid var(--iee-g-gold) !important;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+html.iee-game #chat .mes .timestamp,
+html.iee-game #chat .mes .mesIDDisplay,
+html.iee-game #chat .mes .tokenCounterDisplay {
+  color: var(--iee-g-muted);
+}
+html.iee-game #chat .mes .mes_buttons,
+html.iee-game #chat .mes .swipe_left,
+html.iee-game #chat .mes .swipe_right {
+  color: var(--iee-g-gold);
+}
+
+/* The narrator is not a speaker: in the engine's own narrator chats its messages lose the avatar and name row
+   chrome and read as plain prose across the page (speaker bubbles still come from the chat view). */
+html.iee-game body.iee-narrator-chat #chat .mes .mesAvatarWrapper {
+  display: none;
+}
+html.iee-game body.iee-narrator-chat #chat .mes:not([is_user='true']) .ch_name .name_text {
+  font-size: 0.8em;
+  opacity: 0.55;
+}
+html.iee-game body.iee-narrator-chat #chat .mes {
+  padding-left: 14px;
+}
+html.iee-game #chat .mes[is_user='true'] .mes_block {
+  border-left: 2px solid var(--iee-g-gold-dim);
+  padding-left: 8px;
+}
+
+/* ---------- the input: a leather bar with a gold rim ---------- */
+
+html.iee-game #send_form {
+  background: linear-gradient(180deg, rgba(48, 34, 22, 0.97), rgba(20, 14, 9, 0.98)) !important;
+  border: 1px solid var(--iee-g-gold-dim) !important;
+  border-radius: 14px 14px 0 0 !important;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.7);
+}
+html.iee-game #send_textarea {
+  font-family: var(--iee-g-serif) !important;
+  color: var(--iee-g-parch) !important;
+}
+html.iee-game #send_textarea::placeholder {
+  color: var(--iee-g-muted);
+  font-style: italic;
+  opacity: 0.8;
+}
+html.iee-game #send_form .fa-solid,
+html.iee-game #send_form .fa-regular,
+html.iee-game #leftSendForm > div,
+html.iee-game #rightSendForm > div {
+  color: var(--iee-g-gold);
+}
+html.iee-game #send_but {
+  color: var(--iee-g-gold-hi) !important;
+}
+
+/* ---------- welcome screen and toasts ---------- */
+
+html.iee-game #toast-container > div {
+  background-color: rgba(30, 21, 14, 0.97) !important;
+  border: 1px solid var(--iee-g-gold-dim);
+  color: var(--iee-g-parch);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.8) !important;
+  opacity: 1;
+}
+html.iee-game #toast-container > .toast-error {
+  border-color: rgba(200, 70, 60, 0.7);
+}
+
+/* ---------- the engine's own UI picks up the same materials ---------- */
+
+html.iee-game #iee-root {
+  --iee-bg: linear-gradient(180deg, rgba(38, 27, 19, 0.985), rgba(20, 14, 10, 0.985));
+  --iee-solid: #17110c;
+  --iee-accent: #e7c27a;
+  --iee-border: rgba(201, 164, 92, 0.34);
+}
+html.iee-game #iee-root .iee-hud {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- title screen (no chat open) ---------- */
+
+.iee-title {
+  pointer-events: auto;
+  position: fixed;
+  /* Explicit size: on phones SillyTavern puts a transform on <html>, so bottom/right of a fixed box are unreliable. */
+  top: var(--topBarBlockSize, 40px);
+  left: 0;
+  width: 100vw;
+  height: calc(100vh - var(--topBarBlockSize, 40px));
+  height: calc(100dvh - var(--topBarBlockSize, 40px));
+  z-index: 29;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 16px 18vh;
+  box-sizing: border-box;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(236, 202, 130, 0.1), transparent 55%),
+    url('./bg.svg') center bottom / cover no-repeat;
+  color: var(--iee-g-parch, #ead9b8);
+  font-family: var(--iee-g-serif, Georgia, serif);
+  animation: iee-title-in 0.6s ease-out;
+}
+@keyframes iee-title-in {
+  from {
+    opacity: 0;
+  }
+}
+.iee-title__crest {
+  font-size: 44px;
+  color: var(--iee-g-gold-hi, #ecca82);
+  text-shadow: 0 0 18px rgba(236, 202, 130, 0.45), 0 2px 3px #000;
+}
+.iee-title__name {
+  margin: 0;
+  font-family: var(--iee-g-caps, Georgia, serif);
+  font-variant: small-caps;
+  font-weight: 400;
+  font-size: clamp(26px, 8.5vw, 44px);
+  letter-spacing: 0.12em;
+  color: var(--iee-g-gold-hi, #ecca82);
+  text-shadow: 0 2px 4px #000, 0 0 22px rgba(236, 202, 130, 0.3);
+}
+.iee-title__tag {
+  margin: 0 0 18px;
+  font-style: italic;
+  color: var(--iee-g-muted, #b29f80);
+  text-shadow: 0 1px 2px #000;
+}
+.iee-title__menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(260px, 80vw);
+}
+#iee-root .iee-title__btn {
+  appearance: none;
+  padding: 11px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(201, 164, 92, 0.45);
+  background: linear-gradient(180deg, rgba(70, 49, 30, 0.95), rgba(30, 21, 14, 0.97));
+  color: var(--iee-g-parch, #ead9b8);
+  font-family: var(--iee-g-caps, Georgia, serif);
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  font-size: 17px;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 230, 180, 0.12);
+}
+#iee-root .iee-title__btn--main {
+  border-color: var(--iee-g-gold, #c9a45c);
+  color: var(--iee-g-gold-hi, #ecca82);
+}
+#iee-root .iee-title__btn--quiet {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--iee-g-muted, #b29f80);
+  font-size: 15px;
+}
+#iee-root .iee-title__btn:disabled {
+  opacity: 0.6;
+}
+.iee-title__hint {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--iee-g-muted, #b29f80);
+  opacity: 0.8;
+}

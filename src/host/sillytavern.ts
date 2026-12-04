@@ -1,5 +1,6 @@
 import type { CompletionRequest, ConnectionProfile, ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
+import { StContent, WI_ENTRY_DEFAULTS, type StContentContext } from './stContent';
 import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, HostKind, ImagePort, ImageRequest, LoreBook, LoreEntry, LorePort } from './types';
 
 export const MODULE = 'immersive_engine';
@@ -79,15 +80,6 @@ const EVENT_MAP: Record<HostEvent, string[]> = {
   'more-messages-loaded': ['MORE_MESSAGES_LOADED'],
 };
 
-/** Every field SillyTavern's World Info editor expects on an entry (its newWorldInfoEntryTemplate defaults). */
-const WI_ENTRY_DEFAULTS: Record<string, unknown> = {
-  key: [], keysecondary: [], comment: '', content: '', constant: false, vectorized: false, selective: true, selectiveLogic: 0,
-  addMemo: true, order: 100, position: 0, disable: false, ignoreBudget: false, excludeRecursion: false, preventRecursion: false,
-  matchPersonaDescription: false, matchCharacterDescription: false, matchCharacterPersonality: false, matchCharacterDepthPrompt: false,
-  matchScenario: false, matchCreatorNotes: false, delayUntilRecursion: 0, probability: 100, useProbability: true, depth: 4,
-  outletName: '', group: '', groupOverride: false, groupWeight: 100, scanDepth: null, caseSensitive: null, matchWholeWords: null,
-  useGroupScoring: null, automationId: '', role: 0, sticky: null, cooldown: null, delay: null, triggers: [],
-};
 
 export function isSillyTavernAvailable(): boolean {
   return typeof globalThis.SillyTavern?.getContext === 'function';
@@ -105,6 +97,7 @@ export class SillyTavernHost implements HostAdapter {
   readonly model: ModelPort;
   readonly lore: LorePort;
   readonly images: ImagePort;
+  readonly content: StContent;
   /** Raw World Info entries last loaded, so fields the engine does not use survive a save. */
   private readonly rawBooks = new Map<string, Record<string, Record<string, unknown>>>();
 
@@ -125,6 +118,7 @@ export class SillyTavernHost implements HostAdapter {
       complete: (req) => this.complete(req),
     };
     this.lore = { load: (name) => this.loadBook(name), save: (book) => this.saveBook(book) };
+    this.content = new StContent(() => this.ctx() as unknown as StContentContext);
     this.images = {
       available: () => {
         const sd = this.ctx().extensionSettings.sd as { source?: string } | undefined;

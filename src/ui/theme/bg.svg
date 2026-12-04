@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1600" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07070f"/><stop offset=".45" stop-color="#1b1626"/><stop offset=".7" stop-color="#3a2a2a"/><stop offset="1" stop-color="#140d0a"/></linearGradient>
+<radialGradient id="moon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#f4e7c4"/><stop offset=".6" stop-color="#e7d3a1"/><stop offset="1" stop-color="#e7d3a1" stop-opacity="0"/></radialGradient>
+<radialGradient id="halo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e9cf96" stop-opacity=".35"/><stop offset="1" stop-color="#e9cf96" stop-opacity="0"/></radialGradient>
+<linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5444" stop-opacity="0"/><stop offset=".5" stop-color="#6b5444" stop-opacity=".25"/><stop offset="1" stop-color="#6b5444" stop-opacity="0"/></linearGradient>
+<radialGradient id="vig" cx=".5" cy=".45" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient>
+</defs>
+<rect width="900" height="1600" fill="url(#sky)"/>
+<g fill="#f1e6c8" opacity=".7">
+<circle cx="80" cy="120" r="1.6"/><circle cx="210" cy="260" r="1.1"/><circle cx="330" cy="90" r="1.4"/><circle cx="470" cy="210" r="1"/><circle cx="560" cy="60" r="1.7"/><circle cx="760" cy="150" r="1.2"/><circle cx="860" cy="300" r="1.5"/><circle cx="140" cy="420" r="1"/><circle cx="420" cy="380" r="1.3"/><circle cx="700" cy="420" r="1"/><circle cx="40" cy="560" r="1.2"/><circle cx="610" cy="300" r=".9"/><circle cx="250" cy="520" r="1"/><circle cx="820" cy="540" r="1.1"/>
+</g>
+<circle cx="660" cy="330" r="190" fill="url(#halo)"/>
+<circle cx="660" cy="330" r="62" fill="url(#moon)"/>
+<path d="M0 900 L90 820 L170 860 L260 760 L340 830 L430 720 L520 800 L600 740 L700 820 L790 760 L900 830 L900 1600 L0 1600Z" fill="#241b24"/>
+<rect y="820" width="900" height="200" fill="url(#mist)"/>
+<path d="M0 1010 L60 980 L120 1000 L180 960 L250 990 L320 950 L380 985 L450 960 L520 1000 L600 970 L680 995 L760 955 L840 985 L900 970 L900 1600 L0 1600Z" fill="#191319"/>
+<g fill="#100c0e">
+<path d="M560 980 v-90 h16 v-26 l10 -14 l10 14 v26 h14 v-40 l12 -18 l12 18 v40 h16 v90z"/>
+<rect x="520" y="930" width="160" height="60"/>
+<path d="M520 930 l0 -14 h10 v8 h10 v-8 h10 v8 h10 v-8 h10 v14z M610 930 v-14 h10 v8 h10 v-8 h10 v8 h10 v-8 h10 v8 h10 v-8 h10 v14z"/>
+</g>
+<rect x="594" y="912" width="6" height="9" fill="#e8b45a" opacity=".9"/>
+<rect x="545" y="950" width="5" height="8" fill="#e8b45a" opacity=".7"/>
+<g fill="#0c090a">
+<path d="M0 1600 V1120 l30 -80 l30 80 l20 -120 l26 120 l22 -90 l28 90 l30 -150 l34 150 l20 -70 l26 70 l30 -130 l30 130 l22 -60 l24 60 l30 -110 l34 110 l26 -80 l26 80 l30 -140 l30 140 l22 -70 l26 70 l30 -120 l32 120 l24 -60 l26 60 l30 -130 l30 130 l24 -90 l28 90 l26 -70 l24 70 V1600Z"/>
+</g>
+<rect width="900" height="1600" fill="url(#vig)"/>
+</svg>

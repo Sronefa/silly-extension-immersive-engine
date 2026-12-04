@@ -26,6 +26,9 @@ import { SelfSheet } from './sheets/SelfSheet';
 import { StateSheet } from './sheets/StateSheet';
 import { StudioSheet } from './sheets/StudioSheet';
 import { openSheet } from './state';
+import { startGameLook } from './theme/theme';
+import { TitleScreen } from './theme/TitleScreen';
+import { startContent } from '../content/install';
 
 function Sheets({ app }: { app: EngineApp }) {
   if (app.status.value === 'no-chat' || !app.settings.value.enabled) return null;
@@ -81,6 +84,7 @@ function Root({ app }: { app: EngineApp }) {
         <MarketStrip app={app} />
       </div>
       {app.status.value !== 'no-chat' && <Drawer onPlay={() => void openGame(app).catch((e) => console.error('[Immersive Engine] game view failed to load', e))} />}
+      <TitleScreen app={app} />
       <Sheets app={app} />
       {app.status.value === 'ready' && <PeopleCard app={app} />}
     </>
@@ -93,6 +97,8 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   render(<Root app={app} />, root);
   const stopChatView = new ChatViewController(app).start();
   const stopScreen = startLightScreen(app);
+  const stopLook = startGameLook(app);
+  const stopContent = startContent(app);
   void loadCreator(app.host.bulk);
   // Automatic portraits: whenever the scene or the album changes, paint the next missing face (one at a time).
   const stopAuto = effect(() => {
@@ -103,6 +109,8 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   return () => {
     stopAuto();
     stopScreen();
+    stopLook();
+    stopContent();
     stopChatView();
     render(null, root);
   };

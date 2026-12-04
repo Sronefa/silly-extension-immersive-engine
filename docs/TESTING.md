@@ -191,3 +191,10 @@ and the notice board; a goal is added; a reload keeps it all.
 cast on `fantasy 2`): Wenna teaches Glow, a cast from chat leaves an echo, the Magic screen lists and casts it, a
 research project is started, the player swears to Aurel and prays, a crypt costs sanity and the Mind tab shows it, the
 Crafts screen lists the stew everyone knows, and a reload keeps it all.
+
+`tests/browser/st-game-look.spec.ts` checks the game mode on a phone-sized screen: the narrator card, its lorebook
+and the persona are installed and connected; switching the engine off and on removes and restores the game look
+(the player's inline theme is never written) and opens the narrator with the Traveler persona; SillyTavern's icons
+fold behind Backstage; the title screen starts a new game; the persona takes the created character's name; the
+game look alone can be switched off. `scripts/st-use-stub.mjs` starts the other tests with Backstage folding off
+and the narrator's first automatic opening already done, since they drive SillyTavern's own icons and characters.

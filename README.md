@@ -104,6 +104,18 @@ and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The en
 
 ## Using it
 
+- **Game mode**: while the engine is on, the whole app wears the engine's look (painted night background, dark
+  leather panels with gold edges, serif type, "What do you do?" input). SillyTavern's top icons fold behind the ⚙
+  **Backstage** button at the top left; tap it to reach every SillyTavern panel, tap the story to fold them again.
+  With no chat open, a title screen offers *Continue*, *New game* and *Other stories*. Your own theme is never
+  edited: switch the engine (or *Game look* in the Extensions tab) off and it is back exactly as it was.
+- **The engine's own card and persona**: on first start the engine installs and opens **The Chronicler**, a
+  narrator / game master card for its shared world (with the *Immersive Engine · World* lorebook), and the
+  **Traveler** persona, connected to that card so SillyTavern picks it in the narrator's chats. When you finish the
+  creator, the persona takes your character's name. Switching the engine on again opens the narrator; the
+  Extensions tab has *Play: open The Chronicler*. The engine updates these when it ships new versions of them, so
+  duplicate the card before customizing it. Source: `src/content/card.ts`; art: `assets/` (painted from
+  `assets/src/*.svg` by `node scripts/render-art.mjs`).
 - **HUD strip** (top of the chat): time of day in words (the clock only with a timepiece), where you are, and the
   most urgent words. Tap it for the date, moon, season and who is with you.
 - **☰ menu**: a drawer of tiles.
