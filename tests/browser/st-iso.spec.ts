@@ -401,12 +401,15 @@ test('the map agent plans an inn, and the game builds it: rooms, doors, stairs a
 
   // Search the taproom: the keeper's stash turns up (an easy Perception check; a few tries at most).
   let found = false;
+  let said = '';
   for (let n = 0; n < 12 && !found; n++) {
     await page.evaluate(`${G}.session.act({ kind: 'self' }, 'search')`);
     found = (await page.evaluate(`${G}.session.found.size`)) === 1;
+    // Read the toast at once: on a slow machine the switch to the lighter mode can replace it moments later.
+    if (found) said = (await page.locator('.iee-game__toast').textContent()) ?? '';
   }
   expect(found).toBe(true);
-  await expect(page.locator('.iee-game__toast')).toContainText('30 silver');
+  expect(said).toContain('30 silver');
   expect(await page.evaluate(`${G}.session.grid.props.some((p) => p.id === 'loose-board' && !p.hidden)`)).toBe(true);
 
   // Up the stairs: the upper floor, one storey at a time.
