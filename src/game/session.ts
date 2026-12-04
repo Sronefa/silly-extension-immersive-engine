@@ -9,7 +9,8 @@ import { canStand, findPath, moveWithCollision, nearestWalkable } from './nav';
 import type { ActorDef, Pack, PlaceDef } from './pack';
 import type { VehicleDef } from './vehicles';
 import { gaitFor } from './vehicles';
-import { GRAVITY, bodyHeight, canOccupy, climbReach, fallHarm, jumpHeight, moveBody, passesUnder, supportAt } from './physics';
+import { microKindOf, microVerb, TINY_M } from './micro';
+import { GIANT_M, GRAVITY, bodyHeight, canOccupy, climbReach, fallHarm, jumpHeight, moveBody, passesUnder, supportAt } from './physics';
 
 /** Speeds in meters per second. */
 export const SPEED = { walk: 1.4, stroll: 2.4, jog: 3.2 } as const;
@@ -26,7 +27,7 @@ export function paceFor(heightM: number): number {
 
 /** Camera zoom for the player's size: closer for a tiny person, farther out for a giant. */
 export function sizeZoom(heightM: number): number {
-  return Math.max(0.35, Math.min(6, (1.7 / heightM) ** 0.75));
+  return Math.max(0.2, Math.min(6, (1.7 / heightM) ** 0.75));
 }
 
 export interface Actor {
@@ -82,7 +83,7 @@ export interface Actor {
 
 /** A mark left on the floor (blood for now); saved with the place, washed away later by rain and cleaning. */
 export interface Decal {
-  kind: 'blood';
+  kind: 'blood' | 'debris';
   x: number;
   y: number;
   size: number;
@@ -173,6 +174,11 @@ export type GameEvent =
   | { type: 'unboard'; id: string; x: number; y: number; thrown: boolean }
   /** A ship's station was used: the helm, the sails, the anchor, the gangplank. */
   | { type: 'ship'; verb: string }
+  /** G8: a tiny player goes into the small world of a piece of furniture (a table top, a drawer, under the bed). */
+  | { type: 'micro'; index: number; kind: string }
+  /** G8: a giant's foot came down on something (a prop broken) or someone (`id`, when they did not get away). */
+  | { type: 'crush'; name: string }
+  | { type: 'stomp'; id: string; name: string; dodged: boolean }
   /** Searching: the hidden things near enough to be found, each with how hard it is. */
   | { type: 'search'; secrets: { id: string; kind: string; difficulty: string }[] };
 
@@ -187,6 +193,8 @@ export interface PlaceLayout {
   seen?: number[];
   /** Blood and other marks on the floor. */
   stains?: [number, number, number][];
+  /** Props broken underfoot (by index). */
+  broken?: number[];
 }
 
 function radiusOf(a: Pick<Actor, 'heightM'>): number {
@@ -315,14 +323,24 @@ export class PlaceSession {
   /** Outdoors: how near the edge of the land (m) the player may walk before an 'edge' event; 0 = never. */
   edgeMargin = 0;
   private edgeSaid = false;
+  /** Real meters per tile: 1 on ordinary maps, less on a micro map (where the player is drawn at their own scale). */
+  unitM = 1;
+  /** Props a giant broke underfoot (by index). */
+  readonly broken = new Set<number>();
+  /** People under a giant's foot just now, so one step counts once. */
+  private underfoot = new Set<string>();
+  /** Chance source for dodging a giant's foot (tests replace it). */
+  rand: () => number = Math.random;
 
   constructor(
     readonly place: PlaceDef,
     readonly pack: Pack,
-    player: { name: string; spec?: ChibiSpec; heightM?: number } = { name: 'You' },
+    player: { name: string; spec?: ChibiSpec; heightM?: number; unitM?: number } = { name: 'You' },
   ) {
     this.grid = compileGrid(place, pack);
-    const heightM = player.heightM ?? player.spec?.heightM ?? 1.7;
+    this.unitM = player.unitM ?? 1;
+    const heightM = (player.heightM ?? player.spec?.heightM ?? 1.7) / this.unitM;
+    if (player.spec && this.unitM !== 1) player = { ...player, spec: { ...player.spec, heightM } };
     this.player = makeActor({ id: 'player', name: player.name, spec: player.spec ?? PLAYER_SPEC, at: place.spawn, heightM, pose: 'stand', behavior: 'stand', route: [], wait: 0 }, this.grid);
     this.actors = place.actors.map((a) => makeActor({ ...a, spec: specFromActorLook(a.look, a.heightM, ITEM_TEMPLATES) }, this.grid));
     this.tileKey = this.tileIndex(this.player);
@@ -467,8 +485,9 @@ export class PlaceSession {
 
   /** The tracker changed the player (clothes, wounds, mood, size): the renderer paints it again. */
   setPlayer(spec: ChibiSpec): void {
-    this.player.spec = spec;
-    this.player.heightM = spec.heightM;
+    const heightM = spec.heightM / this.unitM;
+    this.player.spec = this.unitM === 1 ? spec : { ...spec, heightM };
+    this.player.heightM = heightM;
   }
 
   /** Sit, kneel, lie down or stand up where the player is. */
@@ -680,7 +699,71 @@ export class PlaceSession {
       for (const st of this.streaks) st.life -= dt;
       this.streaks = this.streaks.filter((st) => st.life > 0);
     }
+    if (p.heightM > GIANT_M && !p.air && !p.crouch && !this.riding) this.trample();
     this.afterMove();
+  }
+
+  /**
+   * A giant's feet (G8): small things underfoot break, small people scramble clear or are stepped on. Walking
+   * crouched means careful steps: nothing breaks.
+   */
+  private trample(): void {
+    const p = this.player;
+    const foot = radiusOf(p) * 1.1;
+    if (p.moving) {
+      const r0 = Math.floor(p.y - foot);
+      const c0 = Math.floor(p.x - foot);
+      for (let r = r0; r <= Math.floor(p.y + foot); r++)
+        for (let c = c0; c <= Math.floor(p.x + foot); c++) {
+          if (!inside(this.grid, r, c)) continue;
+          for (const pr of this.grid.props) {
+            if (pr.r !== r || pr.c !== c || pr.hidden || pr.wall || this.broken.has(pr.index)) continue;
+            if (/door/.test(pr.id) || pr.def.heightM * 6 > p.heightM) continue;
+            this.breakProp(pr);
+            this.onEvent({ type: 'crush', name: pr.def.name });
+          }
+        }
+    }
+    for (const a of this.actors) {
+      if (a.heightM * 3.5 > p.heightM || a.tween) continue;
+      const d = Math.hypot(a.x - p.x, a.y - p.y);
+      if (d > foot + radiusOf(a)) {
+        this.underfoot.delete(a.id);
+        continue;
+      }
+      if (!p.moving || this.underfoot.has(a.id)) continue;
+      this.underfoot.add(a.id);
+      // Most see the foot coming and throw themselves clear; the unlucky one does not.
+      const dodged = this.rand() < 0.7;
+      if (dodged) {
+        const ux = d > 0.01 ? (a.x - p.x) / d : 1;
+        const uy = d > 0.01 ? (a.y - p.y) / d : 0;
+        const to = this.nearestFree(a, a.x + ux * (foot + 0.6), a.y + uy * (foot + 0.6), 3);
+        if (to) this.knock(a, to);
+      } else {
+        a.pose = 'lie';
+        a.flash = 0.5;
+        a.behavior = 'stand';
+        a.path = null;
+        this.stain(a.x, a.y, 0.9);
+      }
+      this.onEvent({ type: 'stomp', id: a.id, name: a.name, dodged });
+    }
+  }
+
+  /** Something small broken underfoot: gone from the map, splinters left on the floor. */
+  breakProp(pr: PlacedProp, quiet = false): void {
+    this.broken.add(pr.index);
+    pr.hidden = true;
+    const k = pr.r * this.grid.cols + pr.c;
+    if (this.grid.propAt[k] === pr.index) {
+      this.grid.propAt[k] = -1;
+      this.grid.walk[k] = this.grid.floorWalk[k]!;
+    }
+    this.decals.push({ kind: 'debris', x: pr.c + 0.5 + pr.offset[0], y: pr.r + 0.5 + pr.offset[1], size: Math.min(1.4, 0.5 + pr.def.heightM * 0.5) });
+    this.decalsVersion++;
+    this.propsVersion++;
+    if (!quiet) this.onEvent({ type: 'layout' });
   }
 
   private fly(p: Actor, dt: number): void {
@@ -698,8 +781,9 @@ export class PlaceSession {
       p.ground = s.h;
       p.air = false;
       p.vz = 0;
-      const meters = (p.peak - s.h) * LEVEL_M;
-      const harm = fallHarm(meters, p.heightM);
+      // In real meters: on a micro map the table edge is a long way down for the eye, not for the body.
+      const meters = (p.peak - s.h) * LEVEL_M * this.unitM;
+      const harm = fallHarm(meters, p.heightM * this.unitM);
       if (harm) {
         const parts = harm.type === 'bruise' ? ['left knee', 'right knee', 'left hip', 'right ankle'] : ['left ankle', 'right ankle', 'left wrist', 'right shin'];
         const part = parts[Math.floor((p.x * 7 + p.y * 13) % parts.length)] ?? parts[0]!;
@@ -796,8 +880,16 @@ export class PlaceSession {
     }
     if (prop.def.seatM && !out.some((v) => v.id === 'sit')) out.unshift({ id: 'sit', label: 'Sit' });
     if (prop.def.climb && !out.some((v) => v.id === 'climb')) out.push({ id: 'climb', label: 'Climb on' });
+    const micro = microKindOf(prop.id);
+    if (micro && this.canGoMicro(prop)) out.unshift({ id: 'micro', label: microVerb(micro) });
     out.push({ id: 'look', label: 'Look' });
     return out;
+  }
+
+  /** Small enough for the micro world of this furniture (G8): tiny, on an ordinary map. */
+  canGoMicro(pr: PlacedProp): boolean {
+    const h = this.player.heightM * this.unitM;
+    return this.unitM === 1 && h < TINY_M && h < pr.def.heightM * 0.6;
   }
 
   /** Do a verb on a target: walk there first when it is out of reach. */
@@ -996,6 +1088,12 @@ export class PlaceSession {
       return;
     }
     if (/^(helm|ashore|sail:|anchor:)/.test(verb)) return this.onEvent({ type: 'ship', verb });
+    if (verb === 'micro' && t.kind === 'prop') {
+      const pr = this.grid.props[t.index];
+      const kind = pr && microKindOf(pr.id);
+      if (pr && kind && this.canGoMicro(pr)) return this.onEvent({ type: 'micro', index: t.index, kind });
+      return this.onEvent({ type: 'say', text: 'You are far too big for that.' });
+    }
     if (t.kind === 'item') {
       if (verb === 'pickup') this.onEvent({ type: 'pickUp', id: t.id });
       return;
@@ -1332,8 +1430,8 @@ export class PlaceSession {
     });
     const items: PlaceLayout['items'] = {};
     for (const i of this.items) items[i.id] = [Math.round(i.x * 100) / 100, Math.round(i.y * 100) / 100];
-    const stains = this.decals.map((d) => [Math.round(d.x * 100) / 100, Math.round(d.y * 100) / 100, Math.round(d.size * 100) / 100] as [number, number, number]);
-    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items, found: [...this.found], seen: [...this.seen], ...(stains.length ? { stains } : {}) };
+    const stains = this.decals.filter((d) => d.kind === 'blood').map((d) => [Math.round(d.x * 100) / 100, Math.round(d.y * 100) / 100, Math.round(d.size * 100) / 100] as [number, number, number]);
+    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items, found: [...this.found], seen: [...this.seen], ...(stains.length ? { stains } : {}), ...(this.broken.size ? { broken: [...this.broken] } : {}) };
   }
 
   applyLayout(l: Partial<PlaceLayout>): void {
@@ -1353,6 +1451,10 @@ export class PlaceSession {
     if (l.stains?.length) {
       this.decals = l.stains.map(([x, y, size]) => ({ kind: 'blood' as const, x, y, size }));
       this.decalsVersion++;
+    }
+    for (const i of l.broken ?? []) {
+      const pr = this.grid.props[i];
+      if (pr && !this.broken.has(i)) this.breakProp(pr, true);
     }
     this.propsVersion++;
     this.roomsVersion++;

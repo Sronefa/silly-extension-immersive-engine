@@ -703,3 +703,72 @@ test('G7: rides a horse through the village, then sails a ship and goes ashore',
   await page.evaluate(`${APP_JS}.act([{ type: 'place.remove', payload: { id: '${DECK}' } }])`);
   expect(errors).toEqual([]);
 });
+
+test('G8: a tiny player explores a table top, a giant tramples through the village', async ({ page }) => {
+  test.setTimeout(200_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Immersive Engine|pixi/i.test(m.text())) errors.push(m.text());
+  });
+  const G = 'globalThis.ImmersiveEngine.game';
+  const size = (cm: number) => page.evaluate(`${APP_JS}.act([{ type: 'body.profile', payload: { heightCm: ${cm} } }])`);
+  await openSt(page);
+  await openGame(page);
+  const heightCm = (await page.evaluate(`${APP_JS}.world.value.body.heightCm`)) as number;
+  await page.getByTestId('iee-game-leave').click();
+  expect(await size(10)).toBeNull();
+  await page.getByTestId('iee-menu').click();
+  await page.getByTestId('iee-tile-play').click();
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  const room = (await page.getByTestId('iee-game-place').textContent()) ?? '';
+  // A 10 cm player: the table offers its top.
+  const table = (await page.evaluate(`${G}.session.grid.props.findIndex((p) => p.id.startsWith('table-'))`)) as number;
+  expect(table).toBeGreaterThanOrEqual(0);
+  const verbs = (await page.evaluate(`${G}.session.verbsFor({ kind: 'prop', index: ${table} }).map((v) => v.id)`)) as string[];
+  expect(verbs[0]).toBe('micro');
+  await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${table} }, 'micro')`);
+  await expect(page.getByTestId('iee-game-place')).toHaveText('the table top', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  expect(await page.evaluate(`${G}.session.unitM`)).toBe(0.05);
+  expect(await page.evaluate(`Math.round(${G}.session.player.heightM * 10) / 10`)).toBe(2);
+  expect(await page.evaluate(`${G}.session.grid.props.filter((p) => p.id.startsWith('micro-') && !p.id.endsWith('~solid')).length`)).toBeGreaterThan(5);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/iso-micro-phone.png' });
+  // Down a leg and back in the room, beside the table.
+  const exit = (await page.evaluate(`${G}.session.place.exits[0].at`)) as [number, number];
+  await page.evaluate(`${G}.session.walkTo(${exit[1] + 0.5}, ${exit[0] + 0.5})`);
+  await expect(page.getByTestId('iee-game-place')).toHaveText(room, { timeout: 30_000 });
+  expect(await page.evaluate(`${G}.session.unitM`)).toBe(1);
+  await page.getByTestId('iee-game-leave').click();
+
+  // An 8 m giant in a village: houses are waist high, and the camera pulls back.
+  await page.evaluate(() => localStorage.removeItem('iee:game:tavern'));
+  const tag = Date.now().toString(36);
+  const VIL = { id: `iso-g8-village-${tag}`, name: 'Stoneford', knownAs: '', nameKnown: true, kind: 'settlement', parentId: null, description: '', firstVisited: null };
+  await moveTo(page, [VIL], VIL.id);
+  const known = { level: 'seen', bx: 900, by: 900, r: 0, source: 'seen', at: 0 };
+  const why = await page.evaluate(
+    ([site]) =>
+      (window as unknown as AppWin).ImmersiveEngine.app.act([
+        { type: 'geo.site', payload: site },
+        { type: 'geo.pos', payload: { x: 900, y: 900 } },
+        { type: 'body.profile', payload: { heightCm: 800 } },
+      ]),
+    [{ placeId: VIL.id, x: 900, y: 900, altM: 30, terrain: 'farmland', climate: null, coast: false, walled: false, known }] as const,
+  );
+  expect(why).toBeNull();
+  await page.getByTestId('iee-menu').click();
+  await page.getByTestId('iee-tile-play').click();
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  expect(await page.evaluate(`${G}.session.player.heightM`)).toBe(8);
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(2500);
+  await page.keyboard.up('KeyS');
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(`${G}.renderer.scale < 0.5`)).toBe(true);
+  await page.screenshot({ path: 'test-results/iso-giant-phone.png' });
+  await page.getByTestId('iee-game-leave').click();
+  expect(await size(heightCm)).toBeNull();
+  expect(errors).toEqual([]);
+});

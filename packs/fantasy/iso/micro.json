@@ -1,0 +1,43 @@
+{
+  "_about": "Micro maps (G8): the small world a tiny person explores, built on demand from ordinary furniture (a table top, a drawer, under the bed, a mouse hole) and saved. Things are given at their REAL size in meters (w across, d deep, h tall); the game scales them to the player, so a 9 cm cup is a tower to a 10 cm person. Art is the block painter until the pack has sprites (see docs/ASSETS.md).",
+  "places": {
+    "tabletop": { "name": "the table top", "w": 1.2, "d": 0.8, "floor": "planks", "walls": false, "exit": "climb down a leg", "things": ["plate", "plate", "cup", "candle", "coin", "crumb", "crumb", "apple", "cheese", "knife", "spoon", "book"] },
+    "drawer": { "name": "inside the drawer", "w": 0.6, "d": 0.4, "floor": "planks-dark", "walls": true, "exit": "climb out", "things": ["button", "thimble", "spool", "needle", "coin", "key", "letter", "seal"] },
+    "underbed": { "name": "under the bed", "w": 2, "d": 1.4, "floor": "planks-dark", "walls": true, "exit": "crawl out", "dark": true, "things": ["dust", "dust", "dust", "coin", "nail", "crumb", "sock", "button"], "leads": "mousehole" },
+    "mousehole": { "name": "the mouse hole", "w": 0.24, "d": 1.6, "floor": "dirt", "walls": true, "exit": "back out", "dark": true, "things": ["crumb", "seed", "seed", "nest", "button"] }
+  },
+  "furniture": {
+    "table-round": "tabletop",
+    "table-round-candle": "tabletop",
+    "table-long": "tabletop",
+    "desk": "tabletop",
+    "counter": "tabletop",
+    "chest": "drawer",
+    "cupboard": "drawer",
+    "bed": "underbed"
+  },
+  "things": {
+    "plate": { "name": "plate", "w": 0.22, "d": 0.22, "h": 0.02, "color": "#e8e0d0", "climb": true, "verbs": ["climb on"] },
+    "cup": { "name": "cup", "w": 0.08, "d": 0.08, "h": 0.09, "color": "#b0b8c0", "verbs": ["look inside", "push"] },
+    "candle": { "name": "candle", "w": 0.03, "d": 0.03, "h": 0.12, "color": "#f0e6c0", "light": { "radius": 0.6, "color": "#ffcc80", "flicker": 0.5, "heightM": 0.13 } },
+    "coin": { "name": "coin", "w": 0.025, "d": 0.025, "h": 0.002, "color": "#d8b040", "block": false, "verbs": ["lift"] },
+    "crumb": { "name": "crumb", "w": 0.006, "d": 0.006, "h": 0.004, "color": "#c8a060", "block": false, "verbs": ["eat"] },
+    "apple": { "name": "apple", "w": 0.08, "d": 0.08, "h": 0.08, "color": "#b83a2a", "climb": true, "verbs": ["bite", "climb on"] },
+    "cheese": { "name": "wedge of cheese", "w": 0.1, "d": 0.06, "h": 0.05, "color": "#e8c050", "climb": true, "verbs": ["eat", "climb on"] },
+    "knife": { "name": "knife", "w": 0.2, "d": 0.02, "h": 0.01, "color": "#a8a8b0", "block": false, "verbs": ["lift"] },
+    "spoon": { "name": "spoon", "w": 0.15, "d": 0.03, "h": 0.01, "color": "#c0c0c8", "block": false, "verbs": ["lift"] },
+    "book": { "name": "book", "w": 0.15, "d": 0.22, "h": 0.04, "color": "#6a2a2a", "climb": true, "verbs": ["climb on", "read"] },
+    "button": { "name": "button", "w": 0.015, "d": 0.015, "h": 0.003, "color": "#5a4a3a", "block": false, "verbs": ["lift"] },
+    "thimble": { "name": "thimble", "w": 0.018, "d": 0.018, "h": 0.022, "color": "#b0a890", "verbs": ["hide in", "push"] },
+    "spool": { "name": "spool of thread", "w": 0.03, "d": 0.03, "h": 0.04, "color": "#a04040", "climb": true, "verbs": ["pull thread", "climb on"] },
+    "needle": { "name": "needle", "w": 0.05, "d": 0.002, "h": 0.002, "color": "#d0d0d8", "block": false, "verbs": ["lift"] },
+    "key": { "name": "key", "w": 0.06, "d": 0.015, "h": 0.004, "color": "#8a7a50", "block": false, "verbs": ["lift"] },
+    "letter": { "name": "folded letter", "w": 0.1, "d": 0.07, "h": 0.005, "color": "#efe4c8", "block": false, "verbs": ["read", "unfold"] },
+    "seal": { "name": "stick of sealing wax", "w": 0.08, "d": 0.012, "h": 0.012, "color": "#a02020", "block": false, "verbs": ["lift"] },
+    "dust": { "name": "ball of dust", "w": 0.05, "d": 0.05, "h": 0.03, "color": "#9a948a", "verbs": ["push"] },
+    "nail": { "name": "bent nail", "w": 0.05, "d": 0.004, "h": 0.004, "color": "#5a5a5a", "block": false, "verbs": ["lift"] },
+    "sock": { "name": "lost sock", "w": 0.2, "d": 0.08, "h": 0.02, "color": "#7a6a8a", "climb": true, "block": false, "verbs": ["hide under"] },
+    "seed": { "name": "seed", "w": 0.006, "d": 0.004, "h": 0.003, "color": "#8a6a30", "block": false, "verbs": ["eat"] },
+    "nest": { "name": "mouse nest", "w": 0.12, "d": 0.12, "h": 0.05, "color": "#b89a60", "climb": true, "verbs": ["search", "climb on"] }
+  }
+}

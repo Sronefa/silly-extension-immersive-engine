@@ -253,6 +253,12 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
           .catch((err: unknown) => console.warn('[Immersive Engine] the fight could not be told', err));
       },
     },
+    trampled: (name) => {
+      void app.host
+        .narrate(`[On the map, the player is a giant and just stepped on ${name}, who did not get clear in time.] Narrate in a few sentences what that foot did to ${name}, realistically for their sizes, and how people around react.`)
+        .then((text) => (text.trim() ? app.host.appendMessage(text.trim()) : 0))
+        .catch((err: unknown) => console.warn('[Immersive Engine] the step could not be told', err));
+    },
     watch: (onChange) =>
       effect(() => {
         void app.logVersion.value;

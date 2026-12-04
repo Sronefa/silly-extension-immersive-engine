@@ -677,6 +677,16 @@ export class IsoRenderer {
       const z = surfaceAt(this.session.grid, d.x, d.y);
       const p = toScreen(d.x, d.y, z);
       const w = TILE_W * 0.32 * d.size;
+      if (d.kind === 'debris') {
+        // Splinters and shards: placeholder slivers until the pack has broken-prop art.
+        for (let i = 0; i < 6; i++) {
+          const a = i * 2.4 + d.x * 3;
+          const sx = p.x + Math.cos(a) * w * 0.7;
+          const sy = p.y + Math.sin(a) * w * 0.35;
+          g.rect(sx - w * 0.18, sy - w * 0.05, w * 0.36, w * 0.1).fill({ color: i % 2 ? 0x6a4a2a : 0x8a6a40, alpha: 0.9 });
+        }
+        continue;
+      }
       g.ellipse(p.x, p.y, w, w * 0.5).fill({ color: 0x6a0c0c, alpha: 0.72 });
       g.ellipse(p.x + w * 0.35, p.y + w * 0.1, w * 0.35, w * 0.18).fill({ color: 0x7a1010, alpha: 0.6 });
     }

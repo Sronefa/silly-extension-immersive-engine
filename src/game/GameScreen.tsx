@@ -16,6 +16,8 @@ import type { Card } from '../systems/combat';
 import type { FightPort } from './fight';
 import { MapFight } from './fight';
 import { HelmPanel, helm, shipSpeed } from './ShipUi';
+import { microPack, microPlaces, microUnit } from './micro';
+import type { MicroParent } from './micro';
 import { VEHICLE_DEFS, headingStep, sailSpeed, vehicleDef } from './vehicles';
 import { fighterLook } from './fight';
 import { ITEM_TEMPLATES } from '../systems/inventory/packs';
@@ -81,6 +83,8 @@ export interface GameBridge {
   ashore?(): Promise<GameOutdoor | null>;
   /** Fights on the map (G6): the rules' state and patches, the player's saved moves, and the story told at the end. */
   fight?: FightPort & { cards(): Card[]; told(summary: string): void };
+  /** A giant stepped on someone who did not get clear (G8): the story tells what it did to them. */
+  trampled?(name: string): void;
 }
 
 /** The land outdoors around the player: one place for a window of chunks, and where it lies on the map. */
@@ -146,6 +150,10 @@ interface Scene {
   n: number;
   /** Aboard a ship: its deck and hold are the storeys, and its crew walks them. */
   ship: GameShip | null;
+  /** Real meters per tile: below 1 on a micro map, where the player is drawn at their own scale (G8). */
+  unitM: number;
+  /** On a micro map: the ordinary scene it was entered from, to go back to. */
+  back: Scene | null;
 }
 
 /** What tests and the console can reach while the game is open. */
@@ -325,21 +333,21 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
     const storeys = b.storeys.map((d) => parsePlace(d, pack));
     const def = storeys[b.start.storey] ?? storeys[0]!;
     bridge?.seen(b.buildingId);
-    return { pack, storeys, def, arrive: b.start.at, buildingId: b.buildingId, origin: null, n, ship: null };
+    return { pack, storeys, def, arrive: b.start.at, buildingId: b.buildingId, origin: null, n, ship: null, unitM: 1, back: null };
   };
   const outdoor = (o: GameOutdoor, n: number): Scene => {
     const def = parsePlace(o.place, pack);
-    return { pack, storeys: [def], def, arrive: o.start, buildingId: null, origin: o.origin, n, ship: null };
+    return { pack, storeys: [def], def, arrive: o.start, buildingId: null, origin: o.origin, n, ship: null, unitM: 1, back: null };
   };
   const shipScene = (sh: GameShip, n: number): Scene => {
     const storeys = sh.storeys.map((d) => parsePlace(d, pack));
-    return { pack, storeys, def: storeys[0]!, arrive: null, buildingId: null, origin: null, n, ship: sh };
+    return { pack, storeys, def: storeys[0]!, arrive: null, buildingId: null, origin: null, n, ship: sh, unitM: 1, back: null };
   };
   useEffect(() => {
     let gone = false;
     const tavern = (): Scene => {
       const def = parsePlace(tavernJson, pack);
-      return { pack, storeys: [def], def, arrive: null, buildingId: null, origin: null, n: 0, ship: null };
+      return { pack, storeys: [def], def, arrive: null, buildingId: null, origin: null, n: 0, ship: null, unitM: 1, back: null };
     };
     void (async () => {
       let next: Scene;
@@ -399,6 +407,12 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
         return o ? outdoor(o, scene.n + 1) : null;
       }, 'The street outside is not on the map yet.');
     }
+    // Out of the small world: back to the room (or the land) it was entered from, beside the furniture.
+    if (scene.back && to === scene.back.def.id) {
+      status.value = 'loading';
+      setScene({ ...scene.back, arrive, n: scene.n + 1 });
+      return;
+    }
     const def = scene.storeys.find((d) => d.id === to);
     if (!def) return showToast(`The way ${label} leads nowhere yet.`);
     status.value = 'loading';
@@ -412,6 +426,13 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
       return o ? outdoor(o, scene.n + 1) : null;
     }, 'The land ahead is not on the map yet.');
   };
+  const micro = (kind: string, parent: MicroParent, heightM: number) => {
+    const unitM = microUnit(heightM);
+    const mp = microPack(pack, unitM);
+    const storeys = microPlaces(kind, parent, unitM).map((d) => parsePlace(d, mp));
+    status.value = 'loading';
+    setScene({ pack: mp, storeys, def: storeys[0]!, arrive: null, buildingId: null, origin: null, n: scene.n + 1, ship: null, unitM, back: scene.back ?? scene });
+  };
   const aboard = (id: string) =>
     swap(async () => {
       const sh = bridge?.board ? await bridge.board(id) : null;
@@ -422,7 +443,7 @@ function GameScreen({ opts, close }: { opts: GameOptions; close: () => void }) {
       const o = bridge?.ashore ? await bridge.ashore() : null;
       return o ? outdoor(o, scene.n + 1) : null;
     }, 'There is no shore to go to here.');
-  return <PlaceView key={`${scene.def.id}:${scene.n}`} opts={opts} close={close} scene={scene} onExit={exit} onEdge={moved} onAboard={aboard} onAshore={ashore} />;
+  return <PlaceView key={`${scene.def.id}:${scene.n}`} opts={opts} close={close} scene={scene} onExit={exit} onEdge={moved} onAboard={aboard} onAshore={ashore} onMicro={micro} />;
 }
 
 function PlaceView({
@@ -433,7 +454,9 @@ function PlaceView({
   onEdge,
   onAboard,
   onAshore,
+  onMicro,
 }: {
+  onMicro: (kind: string, parent: MicroParent, heightM: number) => void;
   onAboard: (id: string) => void;
   onAshore: () => void;
   opts: GameOptions;
@@ -451,8 +474,13 @@ function PlaceView({
     const held = new Set<string>();
     const pack = scene.pack;
     const place = scene.def;
-    const session = new PlaceSession(place, pack, { name: opts.playerName, spec: opts.player ?? undefined });
-    if (scene.arrive) session.placePlayer(scene.arrive[0], scene.arrive[1]);
+    const session = new PlaceSession(place, pack, { name: opts.playerName, spec: opts.player ?? undefined, unitM: scene.unitM });
+    if (scene.arrive) {
+      // Arriving beside furniture (back from a table top) may land on a chair: take the nearest free spot.
+      const [ax, ay] = scene.arrive;
+      const spot = session.standable(session.player, ax, ay) ? { x: ax, y: ay } : (session.nearestFree(session.player, ax, ay, 3) ?? { x: ax, y: ay });
+      session.placePlayer(spot.x, spot.y);
+    }
     // Outdoors the land on screen moves on before the player reaches its edge.
     const outside = scene.origin !== null;
     if (outside) session.edgeMargin = 12;
@@ -557,6 +585,24 @@ function PlaceView({
                   ? 'The anchor splashes down and bites.'
                   : 'The anchor comes up, dripping.'),
         );
+        return;
+      }
+      if (e.type === 'micro') {
+        const pr = session.grid.props[e.index];
+        if (!pr) return;
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = null;
+        if (!outside) bridge?.saveLayout(place.id, session.layout());
+        return onMicro(e.kind, { placeId: place.id, index: e.index, at: [pr.r, pr.c] }, session.player.heightM * session.unitM);
+      }
+      if (e.type === 'crush') {
+        showToast(`Crunch: the ${e.name} breaks under your foot.`);
+        return;
+      }
+      if (e.type === 'stomp') {
+        if (e.dodged) return showToast(`${e.name} throws themselves clear of your foot!`);
+        showToast(`Your foot comes down on ${e.name}!`);
+        bridge?.trampled?.(e.name);
         return;
       }
       if (e.type === 'fight') {
