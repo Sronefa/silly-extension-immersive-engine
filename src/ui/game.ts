@@ -169,6 +169,9 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       beatsOf(app).push(done, false, Date.now());
       return { ok: true, text: done };
     },
+    heard(text) {
+      beatsOf(app).hear(text, Date.now());
+    },
     did(text, big) {
       beatsOf(app).push(text, !!big, Date.now());
       const why = app.act([{ type: 'player.action', payload: { text } } as never]);

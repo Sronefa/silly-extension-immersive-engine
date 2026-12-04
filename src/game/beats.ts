@@ -8,6 +8,8 @@ export interface BeatEntry {
   text: string;
   at: number;
   big: boolean;
+  /** Something heard, not done (overheard talk): told in the beat, but it neither starts one nor holds one back. */
+  heard?: boolean;
 }
 
 export interface BeatRules {
@@ -29,20 +31,27 @@ export class BeatLog {
 
   constructor(readonly rules: BeatRules = BEAT_RULES) {}
 
+  /** Something overheard: kept once for the next beat, without counting as a thing done. */
+  hear(text: string, now: number): void {
+    if (this.entries.some((e) => e.text === text)) return;
+    this.entries.push({ text, at: now, big: false, heard: true });
+  }
+
   push(text: string, big: boolean, now: number): void {
-    const prev = this.entries[this.entries.length - 1];
+    const prev = this.entries.filter((e) => !e.heard).at(-1);
     // The same thing twice in a row (opened, closed, opened the door) reads as fidgeting: keep the last only.
-    if (prev && !prev.big && !big && prev.text.replace(/^(opened|closed) /, '') === text.replace(/^(opened|closed) /, '')) this.entries.pop();
+    if (prev && !prev.big && !big && prev.text.replace(/^(opened|closed) /, '') === text.replace(/^(opened|closed) /, '')) this.entries.splice(this.entries.lastIndexOf(prev), 1);
     this.entries.push({ text, at: now, big });
   }
 
   /** Is a beat due now? */
   due(now: number): boolean {
-    const n = this.entries.length;
+    const done = this.entries.filter((e) => !e.heard);
+    const n = done.length;
     if (n === 0 || now - this.lastBeat < this.rules.gapMs) return false;
-    if (this.entries.some((e) => e.big)) return true;
+    if (done.some((e) => e.big)) return true;
     if (n >= this.rules.maxRun) return true;
-    const last = this.entries[n - 1]!;
+    const last = done[n - 1]!;
     return n >= this.rules.minRun && now - last.at >= this.rules.pauseMs;
   }
 

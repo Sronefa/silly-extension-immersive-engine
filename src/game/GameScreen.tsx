@@ -60,6 +60,8 @@ export interface GameBridge {
   use?(id: string): { ok: boolean; text: string };
   /** Something done on the map, for the beat log (`big`: a new place, a discovery, a risk). */
   did?(text: string, big?: boolean): void;
+  /** Something the player overheard (a rumour): told in the next beat, without counting as a thing done. */
+  heard?(text: string): void;
   /** The people the story has here with the player, to stand on the map. */
   people?(): GamePerson[];
   /** A line from this person's bark bank (null while none is written yet); `look`: how the player looks now. */
@@ -1374,7 +1376,7 @@ function PlaceView({
           const listener = session.actors.find((x) => x !== a && (x.name === c.to || x.id.startsWith('patron:')));
           if (listener) session.lookAt(a, listener);
           say(a.id, heard.text, now);
-          if (heard.whole && c.lead) bridge.did?.(`overheard ${a.name} tell ${c.to}: "${c.line}"`);
+          if (heard.whole && c.lead) bridge.heard?.(`overheard ${a.name} tell ${c.to}: "${c.line}"`);
         }
       }
       if (outside && bridge.prefetch) {

@@ -25,6 +25,20 @@ describe('beats', () => {
     expect(log.due(31_000)).toBe(true);
   });
 
+  it('tells overheard talk in the next beat without letting it start or hold one back', () => {
+    const log = new BeatLog();
+    log.push('opened the door', false, 0);
+    log.push('sat down on the chair', false, 1000);
+    log.push('picked up the mug', false, 2000);
+    log.hear('overheard Bram tell Mira: "the north road is closed"', 15_000);
+    log.hear('overheard Bram tell Mira: "the north road is closed"', 16_000);
+    // The pause counts from the last thing done, not from what was heard.
+    expect(log.due(22_000)).toBe(true);
+    expect(log.take(22_000).map((e) => e.text)).toEqual(['opened the door', 'sat down on the chair', 'picked up the mug', 'overheard Bram tell Mira: "the north road is closed"']);
+    log.hear('overheard a rumour', 40_000);
+    expect(log.due(90_000)).toBe(false);
+  });
+
   it('reads fidgeting with a door and repeated searches as one thing', () => {
     const log = new BeatLog();
     log.push('opened the door', false, 0);
