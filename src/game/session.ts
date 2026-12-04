@@ -7,7 +7,10 @@ import type { Vec2 } from './iso';
 import { LEVEL_M, facingOf, screenDirToWorld } from './iso';
 import { canStand, findPath, moveWithCollision, nearestWalkable } from './nav';
 import type { ActorDef, Pack, PlaceDef } from './pack';
-import { GRAVITY, bodyHeight, canOccupy, climbReach, fallHarm, jumpHeight, moveBody, passesUnder, supportAt } from './physics';
+import type { VehicleDef } from './vehicles';
+import { gaitFor } from './vehicles';
+import { microKindOf, microVerb, TINY_M } from './micro';
+import { GIANT_M, GRAVITY, bodyHeight, canOccupy, climbReach, fallHarm, jumpHeight, moveBody, passesUnder, supportAt } from './physics';
 
 /** Speeds in meters per second. */
 export const SPEED = { walk: 1.4, stroll: 2.4, jog: 3.2 } as const;
@@ -24,7 +27,7 @@ export function paceFor(heightM: number): number {
 
 /** Camera zoom for the player's size: closer for a tiny person, farther out for a giant. */
 export function sizeZoom(heightM: number): number {
-  return Math.max(0.35, Math.min(6, (1.7 / heightM) ** 0.75));
+  return Math.max(0.2, Math.min(6, (1.7 / heightM) ** 0.75));
 }
 
 export interface Actor {
@@ -70,6 +73,50 @@ export interface Actor {
   hidden: boolean;
   /** A short scripted move (onto a seat, up onto a table, under it), eased along an arc. */
   tween: { from: Vec3; to: Vec3; t: number; dur: number; arc: number } | null;
+  /** A scripted walk along `path` at this speed (m/s), as in a fight; 0 when none. */
+  drive: number;
+  /** Seconds left of a hit flash. */
+  flash: number;
+  /** In a fight: who they face while standing still. */
+  faceId: string | null;
+}
+
+/** A mark left on the floor (blood for now); saved with the place, washed away later by rain and cleaning. */
+export interface Decal {
+  kind: 'blood' | 'debris';
+  x: number;
+  y: number;
+  size: number;
+}
+
+/** A mount, cart or boat standing on the map (ships are their own places: see vehicles.ts). */
+export interface VehicleBody {
+  id: string;
+  name: string;
+  type: string;
+  def: VehicleDef;
+  x: number;
+  y: number;
+  z: number;
+  /** Facing as a unit step on the map. */
+  dir: Vec2;
+  moving: boolean;
+  stride: number;
+  /** Mounts: 0 fresh .. 100 blown; how easily it spooks. */
+  fatigue: number;
+  nerves: number;
+  gait: string;
+}
+
+/** A short-lived line on screen: a shot, a thrown thing. */
+export interface Streak {
+  from: Vec3;
+  to: Vec3;
+  life: number;
+  max: number;
+  /** Pixels above the ground it is drawn (a shot flies at chest height; foam lies on the water). */
+  lift?: number;
+  color?: number;
 }
 
 interface Vec3 {
@@ -97,7 +144,7 @@ export interface FloorItem {
 }
 
 /** What can be tapped. */
-export type Target = { kind: 'prop'; index: number } | { kind: 'actor'; id: string } | { kind: 'item'; id: string } | { kind: 'self' } | { kind: 'floor'; x: number; y: number };
+export type Target = { kind: 'vehicle'; id: string } | { kind: 'prop'; index: number } | { kind: 'actor'; id: string } | { kind: 'item'; id: string } | { kind: 'self' } | { kind: 'floor'; x: number; y: number };
 
 /** A verb on the ring: `id` is what the engine does, `label` what the button says. */
 export interface Verb {
@@ -110,6 +157,8 @@ export type GameEvent =
   | { type: 'say'; text: string }
   | { type: 'story'; text: string }
   | { type: 'talk'; id: string; name: string }
+  /** The player attacks someone on the map: a fight starts. */
+  | { type: 'fight'; id: string }
   | { type: 'pickUp'; id: string }
   | { type: 'putDown'; id: string; x: number; y: number }
   | { type: 'fall'; meters: number; harm: { type: string; severity: number; part: string } | null }
@@ -120,6 +169,16 @@ export type GameEvent =
   | { type: 'room'; index: number }
   /** Outdoors: the player walked near the edge of the land on screen, so the map should move on. */
   | { type: 'edge'; x: number; y: number }
+  /** Got on or off a mount or vehicle, or was thrown (`at`: where it stands now, in place meters). */
+  | { type: 'board'; id: string }
+  | { type: 'unboard'; id: string; x: number; y: number; thrown: boolean }
+  /** A ship's station was used: the helm, the sails, the anchor, the gangplank. */
+  | { type: 'ship'; verb: string }
+  /** G8: a tiny player goes into the small world of a piece of furniture (a table top, a drawer, under the bed). */
+  | { type: 'micro'; index: number; kind: string }
+  /** G8: a giant's foot came down on something (a prop broken) or someone (`id`, when they did not get away). */
+  | { type: 'crush'; name: string }
+  | { type: 'stomp'; id: string; name: string; dodged: boolean }
   /** Searching: the hidden things near enough to be found, each with how hard it is. */
   | { type: 'search'; secrets: { id: string; kind: string; difficulty: string }[] };
 
@@ -132,6 +191,10 @@ export interface PlaceLayout {
   found?: string[];
   /** Rooms seen (by index): unseen rooms stay dark. */
   seen?: number[];
+  /** Blood and other marks on the floor. */
+  stains?: [number, number, number][];
+  /** Props broken underfoot (by index). */
+  broken?: number[];
 }
 
 function radiusOf(a: Pick<Actor, 'heightM'>): number {
@@ -173,15 +236,16 @@ function makeActor(def: MakeDef, grid: Grid): Actor {
     seat: null,
     hidden: false,
     tween: null,
+    drive: 0,
+    flash: 0,
+    faceId: null,
   };
 }
 
+export type { MakeDef };
+
 /** The player's look until the tracker gives one (no character made yet). */
-export const PLAYER_SPEC: ChibiSpec = specFromActorLook(
-  actorLookSchema.parse({ hair: 'black', eyes: 'violet', hairLength: 20, wears: ['linen-shirt:sea green', 'breeches', 'leather-boots', 'wool-cloak:teal'] }),
-  1.7,
-  ITEM_TEMPLATES,
-);
+export const PLAYER_SPEC: ChibiSpec = specFromActorLook(actorLookSchema.parse({ hair: 'black', eyes: 'violet', hairLength: 20, wears: ['linen-shirt:sea green', 'breeches', 'leather-boots', 'wool-cloak:teal'] }), 1.7, ITEM_TEMPLATES);
 
 /** Engine verbs and the pack words that mean them ("sit at" a table is sitting on a chair next to it). */
 const VERB_WORDS: [RegExp, string][] = [
@@ -193,6 +257,12 @@ const VERB_WORDS: [RegExp, string][] = [
   [/^(open|close)$/, 'door'],
   [/^(go in|go inside|enter)$/, 'enter'],
   [/^(go out|go outside|leave)$/, 'leave'],
+  [/^steer$/, 'helm'],
+  [/^set sail$/, 'sail:set'],
+  [/^furl sail$/, 'sail:furl'],
+  [/^drop anchor$/, 'anchor:drop'],
+  [/^weigh anchor$/, 'anchor:weigh'],
+  [/^go ashore$/, 'ashore'],
 ];
 
 /** How much a body of this size can shove, in kg (an average adult moves about 80 kg of furniture). */
@@ -233,21 +303,45 @@ export class PlaceSession {
   /** The tile the player was on, to notice stepping onto an exit. */
   private tileKey = -1;
   private lockedSaid = 0;
+  /** In a fight the player moves only by fight actions: no joystick, no tap-to-walk. */
+  locked = false;
+  /** Bumped when people join or leave the place (a fight brings strangers in), so the renderer follows. */
+  actorsVersion = 0;
+  /** Marks on the floor, redrawn when `decalsVersion` changes. */
+  decals: Decal[] = [];
+  decalsVersion = 0;
+  /** Mounts, carts and boats on the map, and the one the player is on. */
+  vehicles: VehicleBody[] = [];
+  vehiclesVersion = 0;
+  riding: VehicleBody | null = null;
+  /** Aboard a moving ship: how the sea goes by (m/s on the map), for the foam and the swell. */
+  drift: { dx: number; dy: number } | null = null;
+  /** Ask for the fastest gait (a gallop) while the key or button is held. */
+  sprint = false;
+  /** Shots and throws in flight, drawn as fading streaks. */
+  streaks: Streak[] = [];
   /** Outdoors: how near the edge of the land (m) the player may walk before an 'edge' event; 0 = never. */
   edgeMargin = 0;
   private edgeSaid = false;
+  /** Real meters per tile: 1 on ordinary maps, less on a micro map (where the player is drawn at their own scale). */
+  unitM = 1;
+  /** Props a giant broke underfoot (by index). */
+  readonly broken = new Set<number>();
+  /** People under a giant's foot just now, so one step counts once. */
+  private underfoot = new Set<string>();
+  /** Chance source for dodging a giant's foot (tests replace it). */
+  rand: () => number = Math.random;
 
   constructor(
     readonly place: PlaceDef,
     readonly pack: Pack,
-    player: { name: string; spec?: ChibiSpec; heightM?: number } = { name: 'You' },
+    player: { name: string; spec?: ChibiSpec; heightM?: number; unitM?: number } = { name: 'You' },
   ) {
     this.grid = compileGrid(place, pack);
-    const heightM = player.heightM ?? player.spec?.heightM ?? 1.7;
-    this.player = makeActor(
-      { id: 'player', name: player.name, spec: player.spec ?? PLAYER_SPEC, at: place.spawn, heightM, pose: 'stand', behavior: 'stand', route: [], wait: 0 },
-      this.grid,
-    );
+    this.unitM = player.unitM ?? 1;
+    const heightM = (player.heightM ?? player.spec?.heightM ?? 1.7) / this.unitM;
+    if (player.spec && this.unitM !== 1) player = { ...player, spec: { ...player.spec, heightM } };
+    this.player = makeActor({ id: 'player', name: player.name, spec: player.spec ?? PLAYER_SPEC, at: place.spawn, heightM, pose: 'stand', behavior: 'stand', route: [], wait: 0 }, this.grid);
     this.actors = place.actors.map((a) => makeActor({ ...a, spec: specFromActorLook(a.look, a.heightM, ITEM_TEMPLATES) }, this.grid));
     this.tileKey = this.tileIndex(this.player);
     this.refreshSight();
@@ -391,8 +485,9 @@ export class PlaceSession {
 
   /** The tracker changed the player (clothes, wounds, mood, size): the renderer paints it again. */
   setPlayer(spec: ChibiSpec): void {
-    this.player.spec = spec;
-    this.player.heightM = spec.heightM;
+    const heightM = spec.heightM / this.unitM;
+    this.player.spec = this.unitM === 1 ? spec : { ...spec, heightM };
+    this.player.heightM = heightM;
   }
 
   /** Sit, kneel, lie down or stand up where the player is. */
@@ -408,10 +503,91 @@ export class PlaceSession {
     return [this.player, ...this.actors];
   }
 
+  /** Someone new walks into the place (a fighter the story brought, a passenger, a crew member). */
+  addActor(def: MakeDef): Actor {
+    const old = this.actors.findIndex((a) => a.id === def.id);
+    if (old >= 0) this.actors.splice(old, 1);
+    const a = makeActor(def, this.grid);
+    this.actors.push(a);
+    this.actorsVersion++;
+    return a;
+  }
+
+  removeActor(id: string): void {
+    const i = this.actors.findIndex((a) => a.id === id);
+    if (i < 0) return;
+    this.actors.splice(i, 1);
+    this.actorsVersion++;
+  }
+
+  /** Walk someone (or the player) along a path at a set speed, as a fight or a script tells them to. */
+  drive(a: Actor, to: Vec2, speed: number): boolean {
+    if (a.seat && a === this.player) this.standUp();
+    const r = radiusOf(a);
+    let goal: Vec2 | null = to;
+    const [gr, gc] = tileOf(to.x, to.y);
+    if (!canStand(this.grid, to.x, to.y, r, levelOf(this.grid, gr, gc))) goal = nearestWalkable(this.grid, to.x, to.y, r, 2);
+    if (!goal) return false;
+    const path = Math.hypot(goal.x - a.x, goal.y - a.y) < 0.05 ? [] : findPath(this.grid, a, goal, r);
+    if (!path) return false;
+    a.path = path.length ? path : null;
+    a.drive = path.length ? speed : 0;
+    return true;
+  }
+
+  /** A path's length in meters, or null when there is no way (for fight moves and their warnings). */
+  pathLength(a: Actor, to: Vec2): { len: number; path: Vec2[] } | null {
+    const path = findPath(this.grid, a, to, radiusOf(a));
+    if (!path) return null;
+    let len = 0;
+    let at: Vec2 = a;
+    for (const p of path) {
+      len += Math.hypot(p.x - at.x, p.y - at.y);
+      at = p;
+    }
+    return { len, path };
+  }
+
+  /** Is this a spot someone of that size could stand on? */
+  standable(a: Actor, x: number, y: number): boolean {
+    const [r, c] = tileOf(x, y);
+    return inside(this.grid, r, c) && canStand(this.grid, x, y, radiusOf(a), levelOf(this.grid, r, c));
+  }
+
+  nearestFree(a: Actor, x: number, y: number, within = 3): Vec2 | null {
+    return nearestWalkable(this.grid, x, y, radiusOf(a), within);
+  }
+
+  /** A mark on the floor where someone bled. */
+  stain(x: number, y: number, size: number): void {
+    const near = this.decals.find((d) => Math.hypot(d.x - x, d.y - y) < 0.3);
+    if (near) near.size = Math.min(1.4, near.size + size * 0.4);
+    else this.decals.push({ kind: 'blood', x, y, size });
+    if (this.decals.length > 80) this.decals.shift();
+    this.decalsVersion++;
+    this.onEvent({ type: 'layout' });
+  }
+
+  /** Knocked off a ledge or thrown: a short arc down onto `to` (no fall event; the fight counts the harm). */
+  knock(a: Actor, to: Vec2): void {
+    a.path = null;
+    a.drive = 0;
+    a.seat = null;
+    a.air = false;
+    a.vz = 0;
+    this.tweenTo(a, { x: to.x, y: to.y, z: surfaceAt(this.grid, to.x, to.y) }, 0.45, 0.25);
+    a.pose = 'lie';
+  }
+
+  streak(from: Vec3, to: Vec3, life = 0.45, look: { lift?: number; color?: number } = {}): void {
+    this.streaks.push({ from, to, life, max: life, ...look });
+  }
+
   /* ---------------- moving ---------------- */
 
   /** Walk the player to a ground point (from a tap). Returns false when there is no way there. */
   walkTo(x: number, y: number): boolean {
+    if (this.locked) return false;
     this.pending = null;
     return this.goTo(x, y);
   }
@@ -478,7 +654,9 @@ export class PlaceSession {
   private tick(dt: number, input: MoveInput): void {
     const p = this.player;
     const push = Math.min(1, Math.hypot(input.dx, input.dy));
-    if (p.tween) {
+    if (this.riding && !p.tween) {
+      this.ride(this.riding, input, dt);
+    } else if (p.tween) {
       this.runTween(p, dt);
     } else if (p.air) {
       if (push > 0.05) {
@@ -488,7 +666,7 @@ export class PlaceSession {
         p.vel.y += (dir.y * SPEED.walk * paceFor(p.heightM) - p.vel.y) * Math.min(1, dt * 5);
       }
       this.fly(p, dt);
-    } else if (push > 0.05) {
+    } else if (push > 0.05 && !this.locked) {
       // Manual control cancels a tap path and gets up from a seat.
       this.stop();
       this.pending = null;
@@ -500,8 +678,9 @@ export class PlaceSession {
         this.step(p, dir.x * speed * dt, dir.y * speed * dt, dt);
       }
     } else if (p.path) {
-      this.followPath(p, SPEED.stroll * paceFor(p.heightM) * (p.crouch ? 0.35 : 1), dt);
+      this.followPath(p, p.drive || SPEED.stroll * paceFor(p.heightM) * (p.crouch ? 0.35 : 1), dt);
       if (!p.path) {
+        p.drive = 0;
         this.target = null;
         this.arrive();
       }
@@ -510,8 +689,81 @@ export class PlaceSession {
       p.vel = { x: 0, y: 0 };
     }
     for (const a of this.actors) this.think(a, dt);
-    for (const a of this.everyone) this.settle(a, dt);
+    for (const v of this.vehicles) if (v !== this.riding) this.rest(v, dt);
+    for (const a of this.everyone) {
+      if (a === p && this.riding) continue;
+      this.settle(a, dt);
+      if (a.flash > 0) a.flash = Math.max(0, a.flash - dt);
+    }
+    if (this.streaks.length) {
+      for (const st of this.streaks) st.life -= dt;
+      this.streaks = this.streaks.filter((st) => st.life > 0);
+    }
+    if (p.heightM > GIANT_M && !p.air && !p.crouch && !this.riding) this.trample();
     this.afterMove();
+  }
+
+  /**
+   * A giant's feet (G8): small things underfoot break, small people scramble clear or are stepped on. Walking
+   * crouched means careful steps: nothing breaks.
+   */
+  private trample(): void {
+    const p = this.player;
+    const foot = radiusOf(p) * 1.1;
+    if (p.moving) {
+      const r0 = Math.floor(p.y - foot);
+      const c0 = Math.floor(p.x - foot);
+      for (let r = r0; r <= Math.floor(p.y + foot); r++)
+        for (let c = c0; c <= Math.floor(p.x + foot); c++) {
+          if (!inside(this.grid, r, c)) continue;
+          for (const pr of this.grid.props) {
+            if (pr.r !== r || pr.c !== c || pr.hidden || pr.wall || this.broken.has(pr.index)) continue;
+            if (/door/.test(pr.id) || pr.def.heightM * 6 > p.heightM) continue;
+            this.breakProp(pr);
+            this.onEvent({ type: 'crush', name: pr.def.name });
+          }
+        }
+    }
+    for (const a of this.actors) {
+      if (a.heightM * 3.5 > p.heightM || a.tween) continue;
+      const d = Math.hypot(a.x - p.x, a.y - p.y);
+      if (d > foot + radiusOf(a)) {
+        this.underfoot.delete(a.id);
+        continue;
+      }
+      if (!p.moving || this.underfoot.has(a.id)) continue;
+      this.underfoot.add(a.id);
+      // Most see the foot coming and throw themselves clear; the unlucky one does not.
+      const dodged = this.rand() < 0.7;
+      if (dodged) {
+        const ux = d > 0.01 ? (a.x - p.x) / d : 1;
+        const uy = d > 0.01 ? (a.y - p.y) / d : 0;
+        const to = this.nearestFree(a, a.x + ux * (foot + 0.6), a.y + uy * (foot + 0.6), 3);
+        if (to) this.knock(a, to);
+      } else {
+        a.pose = 'lie';
+        a.flash = 0.5;
+        a.behavior = 'stand';
+        a.path = null;
+        this.stain(a.x, a.y, 0.9);
+      }
+      this.onEvent({ type: 'stomp', id: a.id, name: a.name, dodged });
+    }
+  }
+
+  /** Something small broken underfoot: gone from the map, splinters left on the floor. */
+  breakProp(pr: PlacedProp, quiet = false): void {
+    this.broken.add(pr.index);
+    pr.hidden = true;
+    const k = pr.r * this.grid.cols + pr.c;
+    if (this.grid.propAt[k] === pr.index) {
+      this.grid.propAt[k] = -1;
+      this.grid.walk[k] = this.grid.floorWalk[k]!;
+    }
+    this.decals.push({ kind: 'debris', x: pr.c + 0.5 + pr.offset[0], y: pr.r + 0.5 + pr.offset[1], size: Math.min(1.4, 0.5 + pr.def.heightM * 0.5) });
+    this.decalsVersion++;
+    this.propsVersion++;
+    if (!quiet) this.onEvent({ type: 'layout' });
   }
 
   private fly(p: Actor, dt: number): void {
@@ -529,8 +781,9 @@ export class PlaceSession {
       p.ground = s.h;
       p.air = false;
       p.vz = 0;
-      const meters = (p.peak - s.h) * LEVEL_M;
-      const harm = fallHarm(meters, p.heightM);
+      // In real meters: on a micro map the table edge is a long way down for the eye, not for the body.
+      const meters = (p.peak - s.h) * LEVEL_M * this.unitM;
+      const harm = fallHarm(meters, p.heightM * this.unitM);
       if (harm) {
         const parts = harm.type === 'bruise' ? ['left knee', 'right knee', 'left hip', 'right ankle'] : ['left ankle', 'right ankle', 'left wrist', 'right shin'];
         const part = parts[Math.floor((p.x * 7 + p.y * 13) % parts.length)] ?? parts[0]!;
@@ -570,12 +823,17 @@ export class PlaceSession {
     if (t.kind === 'actor') return this.actors.find((a) => a.id === t.id)?.name ?? 'someone';
     if (t.kind === 'item') return this.items.find((i) => i.id === t.id)?.name ?? 'thing';
     if (t.kind === 'self') return this.player.name;
+    if (t.kind === 'vehicle') return this.vehicles.find((v) => v.id === t.id)?.name ?? 'mount';
     return 'the floor';
   }
 
   /** The verbs that fit a target, for the ring. Engine verbs act on the map; the rest go to the story. */
   verbsFor(t: Target, held: { id: string; name: string }[] = []): Verb[] {
     const p = this.player;
+    if (t.kind === 'self' && this.riding) {
+      const v = this.riding;
+      return [{ id: 'unboard', label: v.def.cls === 'mount' ? 'Dismount' : v.def.cls === 'boat' ? 'Get out' : v.def.pushed ? 'Let go' : 'Climb down' }];
+    }
     if (t.kind === 'self') {
       const out: Verb[] = [];
       if (p.pose !== 'stand' || p.seat) out.push({ id: 'stand', label: 'Stand up' });
@@ -588,16 +846,28 @@ export class PlaceSession {
       for (const h of held) out.push({ id: `drop:${h.id}`, label: `Put down ${h.name}` });
       return out;
     }
-    if (t.kind === 'actor') return [
-      { id: 'talk', label: 'Talk' },
-      { id: 'look', label: 'Look' },
-      { id: 'goto', label: 'Go to' },
-    ];
-    if (t.kind === 'item') return [
-      { id: 'pickup', label: 'Pick up' },
-      { id: 'look', label: 'Look' },
-    ];
+    if (t.kind === 'actor')
+      return [
+        { id: 'talk', label: 'Talk' },
+        { id: 'look', label: 'Look' },
+        { id: 'goto', label: 'Go to' },
+        { id: 'attack', label: 'Attack' },
+      ];
+    if (t.kind === 'item')
+      return [
+        { id: 'pickup', label: 'Pick up' },
+        { id: 'look', label: 'Look' },
+      ];
     if (t.kind === 'floor') return [{ id: 'goto', label: 'Go here' }];
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      if (!v) return [];
+      const on = v.def.cls === 'mount' ? 'Mount' : v.def.cls === 'boat' ? 'Get in' : v.def.pushed ? 'Take the handles' : 'Climb on';
+      return [
+        { id: 'board', label: on },
+        { id: 'look', label: 'Look' },
+      ];
+    }
     const prop = this.grid.props[t.index];
     if (!prop || prop.hidden) return [];
     const out: Verb[] = [];
@@ -610,8 +880,16 @@ export class PlaceSession {
     }
     if (prop.def.seatM && !out.some((v) => v.id === 'sit')) out.unshift({ id: 'sit', label: 'Sit' });
     if (prop.def.climb && !out.some((v) => v.id === 'climb')) out.push({ id: 'climb', label: 'Climb on' });
+    const micro = microKindOf(prop.id);
+    if (micro && this.canGoMicro(prop)) out.unshift({ id: 'micro', label: microVerb(micro) });
     out.push({ id: 'look', label: 'Look' });
     return out;
+  }
+
+  /** Small enough for the micro world of this furniture (G8): tiny, on an ordinary map. */
+  canGoMicro(pr: PlacedProp): boolean {
+    const h = this.player.heightM * this.unitM;
+    return this.unitM === 1 && h < TINY_M && h < pr.def.heightM * 0.6;
   }
 
   /** Do a verb on a target: walk there first when it is out of reach. */
@@ -621,6 +899,7 @@ export class PlaceSession {
     if (verb === 'look') return this.onEvent({ type: 'say', text: this.describe(t) });
     if (verb.startsWith('story:')) return this.onEvent({ type: 'story', text: `${p.name} will ${verb.slice(6)} the ${this.nameOf(t)}.` });
     if (verb === 'talk' && t.kind === 'actor') return this.onEvent({ type: 'talk', id: t.id, name: this.nameOf(t) });
+    if (verb === 'attack' && t.kind === 'actor') return this.onEvent({ type: 'fight', id: t.id });
     if (t.kind === 'floor') {
       this.walkTo(t.x, t.y);
       return;
@@ -639,6 +918,10 @@ export class PlaceSession {
 
   private actSelf(verb: string): void {
     const p = this.player;
+    if (verb === 'unboard') {
+      this.dismount(false);
+      return;
+    }
     if (verb === 'stand') return this.setPose('stand');
     if (verb === 'jump') {
       this.jump();
@@ -697,6 +980,12 @@ export class PlaceSession {
       return `${cap(d.name)}: ${d.material}, ${size}${weight}.`;
     }
     if (t.kind === 'item') return `${cap(this.nameOf(t))}, lying on the floor.`;
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      if (!v) return 'Gone.';
+      const tired = v.def.cls === 'mount' ? (v.fatigue < 20 ? ', fresh' : v.fatigue < 70 ? ', warm from work' : ', worn out') : '';
+      return `${cap(v.name)}: a ${v.def.name}${tired}.`;
+    }
     return cap(this.nameOf(t));
   }
 
@@ -716,6 +1005,10 @@ export class PlaceSession {
       const i = this.items.find((x) => x.id === t.id);
       return i ? { x: i.x, y: i.y } : null;
     }
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      return v ? { x: v.x, y: v.y } : null;
+    }
     return null;
   }
 
@@ -731,6 +1024,10 @@ export class PlaceSession {
     const arm = Math.max(0.25, this.player.heightM * 0.55);
     if (t.kind === 'prop') return 0.5 + arm;
     if (t.kind === 'actor') return 0.6 + arm;
+    if (t.kind === 'vehicle') {
+      const v = this.vehicles.find((x) => x.id === t.id);
+      return (v ? Math.max(v.def.lengthM, v.def.widthM) / 2 : 0.5) + arm;
+    }
     return arm * 0.8;
   }
 
@@ -786,6 +1083,17 @@ export class PlaceSession {
     const p = this.player;
     const at = this.pointOf(t)!;
     this.lookAt(p, at);
+    if (t.kind === 'vehicle') {
+      if (verb === 'board') this.mount(t.id);
+      return;
+    }
+    if (/^(helm|ashore|sail:|anchor:)/.test(verb)) return this.onEvent({ type: 'ship', verb });
+    if (verb === 'micro' && t.kind === 'prop') {
+      const pr = this.grid.props[t.index];
+      const kind = pr && microKindOf(pr.id);
+      if (pr && kind && this.canGoMicro(pr)) return this.onEvent({ type: 'micro', index: t.index, kind });
+      return this.onEvent({ type: 'say', text: 'You are far too big for that.' });
+    }
     if (t.kind === 'item') {
       if (verb === 'pickup') this.onEvent({ type: 'pickUp', id: t.id });
       return;
@@ -908,8 +1216,198 @@ export class PlaceSession {
     };
     for (const it of this.items) consider({ kind: 'item', id: it.id }, it);
     for (const a of this.actors) consider({ kind: 'actor', id: a.id }, a);
+    for (const v of this.vehicles) if (v !== this.riding) consider({ kind: 'vehicle', id: v.id }, v);
     for (const pr of this.grid.props) if (pr.def.verbs.length && !pr.hidden) consider({ kind: 'prop', index: pr.index }, this.pointOf({ kind: 'prop', index: pr.index }));
     return (best as { t: Target } | null)?.t ?? null;
+  }
+
+  /* ---------------- mounts and vehicles ---------------- */
+
+  /** Mounts, carts and boats standing here (from the tracker). */
+  setVehicles(list: Omit<VehicleBody, 'z' | 'dir' | 'moving' | 'stride'>[]): void {
+    const old = new Map(this.vehicles.map((v) => [v.id, v]));
+    this.vehicles = list.map((v) => {
+      const prev = old.get(v.id);
+      if (prev) return Object.assign(prev, { name: v.name, fatigue: prev === this.riding ? prev.fatigue : v.fatigue, nerves: v.nerves });
+      return { ...v, z: surfaceAt(this.grid, v.x, v.y), dir: { x: 1, y: 0 }, moving: false, stride: 0 };
+    });
+    if (this.riding && !this.vehicles.includes(this.riding)) this.vehicles.push(this.riding);
+    this.vehiclesVersion++;
+  }
+
+  /** Get on: the player sits on the mount or the cart, or in the boat, and steers it. */
+  mount(id: string): boolean {
+    const v = this.vehicles.find((x) => x.id === id);
+    const p = this.player;
+    if (!v || this.riding) return false;
+    if (p.heightM > Math.max(v.def.heightM, v.def.lengthM * 0.6) * 2.2) {
+      this.onEvent({ type: 'say', text: `You are far too big for the ${v.def.name}.` });
+      return false;
+    }
+    if (p.heightM < v.def.seatM * 0.5 && v.def.cls !== 'boat' && !v.def.pushed) {
+      this.onEvent({ type: 'say', text: `The ${v.def.name} is far too tall for you to get on.` });
+      return false;
+    }
+    this.stop();
+    this.pending = null;
+    p.crouch = false;
+    p.hidden = false;
+    this.riding = v;
+    p.pose = v.def.pushed ? 'stand' : 'sit';
+    this.place2(v);
+    this.onEvent({ type: 'board', id });
+    return true;
+  }
+
+  /** Get off beside it (or be thrown: then the fall is counted from the seat). */
+  dismount(thrown: boolean): void {
+    const v = this.riding;
+    const p = this.player;
+    if (!v) return;
+    this.riding = null;
+    v.moving = false;
+    v.gait = 'still';
+    const side = { x: -v.dir.y, y: v.dir.x };
+    const want = { x: v.x + side.x * (v.def.widthM / 2 + 0.4), y: v.y + side.y * (v.def.widthM / 2 + 0.4) };
+    const spot = nearestWalkable(this.grid, want.x, want.y, radiusOf(p), 3) ?? { x: v.x, y: v.y };
+    p.pose = 'stand';
+    p.x = spot.x;
+    p.y = spot.y;
+    const ground = surfaceAt(this.grid, spot.x, spot.y);
+    if (thrown) {
+      // Off the saddle and onto the ground: physics counts the fall from the seat's height.
+      p.z = ground + (v.def.seatM + 0.3) / LEVEL_M;
+      p.ground = ground;
+      p.air = true;
+      p.vz = 0;
+      p.peak = p.z;
+    } else {
+      p.z = ground;
+      p.ground = ground;
+    }
+    this.tileKey = -2;
+    this.onEvent({ type: 'unboard', id: v.id, x: v.x, y: v.y, thrown });
+  }
+
+  /**
+   * Something frightening (a fight breaking out, thunder, a snake): a mount may spook. A calm one or a good rider
+   * holds it; otherwise the rider is thrown.
+   */
+  spook(strength = 1): boolean {
+    const v = this.riding;
+    if (!v || v.def.cls !== 'mount') return false;
+    const chance = Math.max(0, Math.min(0.95, v.nerves * strength * (1.3 - (this.athletic - 1) * 1.2) - 0.05));
+    if (Math.random() >= chance) {
+      this.onEvent({ type: 'say', text: `The ${v.def.name} shies, but you keep your seat.` });
+      return false;
+    }
+    this.onEvent({ type: 'say', text: `The ${v.def.name} rears and throws you!` });
+    this.dismount(true);
+    return true;
+  }
+
+  /** The rider's seat on the vehicle. */
+  private place2(v: VehicleBody): void {
+    const p = this.player;
+    if (v.def.pushed) {
+      // Pushing a handcart: walk behind its handles.
+      p.x = v.x - v.dir.x * (v.def.lengthM / 2 + 0.35);
+      p.y = v.y - v.dir.y * (v.def.lengthM / 2 + 0.35);
+      p.z = surfaceAt(this.grid, p.x, p.y);
+    } else {
+      p.x = v.x - v.dir.x * 0.15;
+      p.y = v.y - v.dir.y * 0.15;
+      p.z = v.z + v.def.seatM / LEVEL_M;
+    }
+    p.ground = p.z;
+    const f = facingOf(v.dir.x, v.dir.y);
+    if (f) {
+      p.back = f.back;
+      p.flip = f.flip;
+    }
+  }
+
+  /** Can this vehicle be here: firm ground for land ones, water deep enough for boats, nothing in the way. */
+  canVehicleBe(v: VehicleBody, x: number, y: number): boolean {
+    const g = this.grid;
+    const r = Math.max(0.2, v.def.widthM / 2);
+    const half = v.def.lengthM / 2;
+    const pts: Vec2[] = [
+      { x, y },
+      { x: x + v.dir.x * half * 0.8, y: y + v.dir.y * half * 0.8 },
+      { x: x - v.dir.x * half * 0.8, y: y - v.dir.y * half * 0.8 },
+      { x: x - v.dir.y * r, y: y + v.dir.x * r },
+      { x: x + v.dir.y * r, y: y - v.dir.x * r },
+    ];
+    const lvl = levelOf(g, ...tileOf(v.x, v.y));
+    for (const pt of pts) {
+      const [tr, tc] = tileOf(pt.x, pt.y);
+      if (!inside(g, tr, tc)) return false;
+      const i = tr * g.cols + tc;
+      const id = g.floor[i] ?? '';
+      if (v.def.on === 'water') {
+        if (!id.startsWith('water')) return false;
+        if (id === 'water-shallow' && v.def.draftM > 0.4) return false;
+        continue;
+      }
+      if (!g.floorWalk[i] || g.propAt[i] !== -1) return false;
+      if (Math.abs(levelOf(g, tr, tc) - lvl) > (v.def.cls === 'mount' ? 1 : 0.5)) return false;
+    }
+    return !this.actors.some((a) => Math.hypot(a.x - x, a.y - y) < r + radiusOf(a));
+  }
+
+  /** Steer what the player rides: the stick turns it and sets the gait; the rider moves with it. */
+  private ride(v: VehicleBody, input: MoveInput, dt: number): void {
+    const p = this.player;
+    const push = Math.min(1, Math.hypot(input.dx, input.dy));
+    const gait = this.locked ? null : gaitFor(v.def, push, !!input.slow, this.sprint);
+    let speed = gait ? (v.def.gaits[gait] ?? 1) : 0;
+    // A blown mount will not gallop or trot; it walks.
+    if (v.def.cls === 'mount' && v.fatigue >= 88) speed = Math.min(speed, Object.values(v.def.gaits)[0] ?? 1);
+    v.gait = gait ?? 'still';
+    if (gait && v.def.cls === 'mount') v.fatigue = Math.max(0, Math.min(100, v.fatigue + ((v.def.tire[gait] ?? 0) * dt) / 60));
+    else if (v.def.cls === 'mount') this.rest(v, dt);
+    if (speed > 0 && push > 0.05) {
+      const dir = screenDirToWorld(input.dx / push, input.dy / push);
+      // Turn toward the stick, a little at a time (a cart cannot spin on the spot).
+      const k = Math.min(1, dt * (v.def.cls === 'mount' ? 8 : 3));
+      const nx = v.dir.x + (dir.x - v.dir.x) * k;
+      const ny = v.dir.y + (dir.y - v.dir.y) * k;
+      const n = Math.hypot(nx, ny) || 1;
+      v.dir = { x: nx / n, y: ny / n };
+      const step = speed * dt;
+      let moved = false;
+      for (const [dx, dy] of [
+        [v.dir.x * step, v.dir.y * step],
+        [v.dir.x * step, 0],
+        [0, v.dir.y * step],
+      ] as const) {
+        if (this.canVehicleBe(v, v.x + dx, v.y + dy)) {
+          v.x += dx;
+          v.y += dy;
+          moved = true;
+          v.stride += Math.hypot(dx, dy);
+          break;
+        }
+      }
+      v.moving = moved;
+      p.moving = moved && !!v.def.pushed;
+      if (moved) p.stride += step;
+    } else {
+      v.moving = false;
+      p.moving = false;
+    }
+    if (v.def.on === 'land') {
+      const ground = surfaceAt(this.grid, v.x, v.y);
+      v.z += (ground - v.z) * Math.min(1, dt * 10);
+    }
+    this.place2(v);
+  }
+
+  /** A mount at rest gets its breath back. */
+  private rest(v: VehicleBody, dt: number): void {
+    if (v.def.cls !== 'mount' || v.fatigue <= 0) return;
+    v.fatigue = Math.max(0, v.fatigue + ((v.def.tire.walk ?? -2) * 1.5 * dt) / 60);
   }
 
   /** Get up from a seat or a bed and step back to where the player came from. */
@@ -932,7 +1430,8 @@ export class PlaceSession {
     });
     const items: PlaceLayout['items'] = {};
     for (const i of this.items) items[i.id] = [Math.round(i.x * 100) / 100, Math.round(i.y * 100) / 100];
-    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items, found: [...this.found], seen: [...this.seen] };
+    const stains = this.decals.filter((d) => d.kind === 'blood').map((d) => [Math.round(d.x * 100) / 100, Math.round(d.y * 100) / 100, Math.round(d.size * 100) / 100] as [number, number, number]);
+    return { props, open: this.grid.props.filter((pr) => pr.open).map((pr) => pr.index), items, found: [...this.found], seen: [...this.seen], ...(stains.length ? { stains } : {}), ...(this.broken.size ? { broken: [...this.broken] } : {}) };
   }
 
   applyLayout(l: Partial<PlaceLayout>): void {
@@ -949,6 +1448,14 @@ export class PlaceSession {
       for (const pr of this.grid.props) if (pr.secret === id) pr.hidden = false;
     }
     for (const i of l.seen ?? []) this.seen.add(i);
+    if (l.stains?.length) {
+      this.decals = l.stains.map(([x, y, size]) => ({ kind: 'blood' as const, x, y, size }));
+      this.decalsVersion++;
+    }
+    for (const i of l.broken ?? []) {
+      const pr = this.grid.props[i];
+      if (pr && !this.broken.has(i)) this.breakProp(pr, true);
+    }
     this.propsVersion++;
     this.roomsVersion++;
     this.refreshSight();
@@ -957,6 +1464,16 @@ export class PlaceSession {
   /* ---------------- people ---------------- */
 
   private think(a: Actor, dt: number): void {
+    if (a.drive > 0) {
+      if (a.path) return this.followPath(a, a.drive, dt);
+      a.drive = 0;
+    }
+    if (a.faceId) {
+      a.moving = false;
+      const o = a.faceId === 'player' ? this.player : this.actors.find((x) => x.id === a.faceId);
+      if (o) this.lookAt(a, o);
+      return;
+    }
     if (a.behavior === 'routine' && a.route.length) {
       if (a.path) return this.followPath(a, SPEED.walk * paceFor(a.heightM), dt);
       a.moving = false;

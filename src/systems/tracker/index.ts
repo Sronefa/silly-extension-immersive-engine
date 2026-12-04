@@ -21,6 +21,7 @@ import { lifeModule } from '../life';
 import { livingModule } from '../living';
 import { magicModule } from '../magic';
 import { stealthModule } from '../stealth';
+import { vehiclesModule } from '../vehicles';
 import { craftingModule } from '../crafting';
 import { scaleModule } from '../scale';
 import { spicyModule } from '../modules/spicy';
@@ -59,6 +60,7 @@ export function createTracker(): ModuleRegistry {
     .register(livingModule)
     .register(magicModule)
     .register(stealthModule)
+    .register(vehiclesModule)
     .register(craftingModule)
     .register(scaleModule)
     .register(bladderModule)

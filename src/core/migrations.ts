@@ -16,6 +16,7 @@ import { defaultLiving } from '../systems/living/schema';
 import { defaultFaith, defaultMagic, defaultPsyche } from '../systems/magic/schema';
 import { defaultCrafting } from '../systems/crafting/schema';
 import { defaultStealth } from '../systems/stealth/schema';
+import { defaultVehicles } from '../systems/vehicles/schema';
 import { DEFAULT_START_SECONDS, WORLD_SCHEMA_VERSION, WorldSchema } from './world';
 import type { World } from './world';
 
@@ -93,6 +94,8 @@ export const migrations: Record<number, Migration> = {
     const clock = (w.clock ?? { seconds: 0 }) as { seconds: number };
     return { ...w, schemaVersion: 11, magic: defaultMagic(clock.seconds), faith: defaultFaith(clock.seconds), psyche: defaultPsyche(clock.seconds), stealth: defaultStealth(), crafting: defaultCrafting() };
   },
+  // 11 -> 12 (G7 vehicles and ships): no mounts, carts, boats or ships yet.
+  11: (w) => ({ ...w, schemaVersion: 12, vehicles: defaultVehicles() }),
 };
 
 /** A plausible climate for a latitude when nothing else is known. */

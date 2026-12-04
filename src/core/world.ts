@@ -17,13 +17,14 @@ import { defaultLiving, LivingSchema } from '../systems/living/schema';
 import { defaultFaith, defaultMagic, defaultPsyche, FaithSchema, MagicSchema, PsycheSchema } from '../systems/magic/schema';
 import { CraftingSchema, defaultCrafting } from '../systems/crafting/schema';
 import { defaultStealth, StealthSchema } from '../systems/stealth/schema';
+import { defaultVehicles, VehiclesSchema } from '../systems/vehicles/schema';
 import { JsonSchema } from './json';
 
 /**
  * Current world schema version. Bump it together with a migration in `migrations.ts`
  * whenever the persisted shape of `World` changes.
  */
-export const WORLD_SCHEMA_VERSION = 11;
+export const WORLD_SCHEMA_VERSION = 12;
 
 /** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
 export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
@@ -178,6 +179,8 @@ export const WorldSchema = z.object({
   psyche: PsycheSchema,
   /** Stealth (W6): who is suspicious of the player, thefts noticed later. */
   stealth: StealthSchema,
+  /** Mounts, carts, boats and ships: owned, ridden, aboard (G7). */
+  vehicles: VehiclesSchema,
   /** Crafting (W6): recipes known and discovered, what the player has made. */
   crafting: CraftingSchema,
 });
@@ -218,6 +221,7 @@ export function createWorld(id: string, start: number = DEFAULT_START_SECONDS): 
     faith: defaultFaith(start),
     psyche: defaultPsyche(start),
     stealth: defaultStealth(),
+    vehicles: defaultVehicles(),
     crafting: defaultCrafting(),
   };
 }

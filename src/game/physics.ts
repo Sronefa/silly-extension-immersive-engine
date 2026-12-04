@@ -31,7 +31,18 @@ export function passesUnder(b: BodyLike, p: PlacedProp): boolean {
 
 /** How far up a body steps without climbing, in levels (a person takes a 0.4 m step; size scales it). */
 export function stepUp(g: Grid, b: BodyLike): number {
-  return Math.max(0.15, g.maxStep * Math.min(3, b.heightM / 1.7)) + 0.01;
+  const base = Math.max(0.15, g.maxStep * Math.min(3, b.heightM / 1.7));
+  // A giant lifts a foot onto what reaches its thigh: a cottage roof is a step for someone 7 m tall.
+  const giant = b.heightM > GIANT_M ? (b.heightM * 0.45) / LEVEL_M : 0;
+  return Math.max(base, giant) + 0.01;
+}
+
+/** From this height (m) a body is a giant on the ordinary map: it steps over carts and fences, onto roofs. */
+export const GIANT_M = 2.5;
+
+/** Can this body simply step over the prop (a giant over a fence, a cart, a barrel)? */
+export function stepsOver(b: BodyLike, p: PlacedProp): boolean {
+  return b.heightM > GIANT_M && p.def.heightM * 3 <= b.heightM;
 }
 
 /** How far down a body steps or hops without jumping, in levels (about three quarters of its height). */
@@ -61,6 +72,7 @@ export function supportAt(g: Grid, b: BodyLike, x: number, y: number, refZ: numb
   const p = propOn(g, r, c);
   if (!p) return { h: floor, step: lvl, blocked: false, prop: null, under: false };
   if (passesUnder(b, p)) return { h: floor, step: lvl, blocked: false, prop: p, under: true };
+  if (stepsOver(b, p)) return { h: floor, step: lvl, blocked: false, prop: p, under: false };
   if (p.def.climb) {
     const top = lvl + topLevels(p);
     return { h: top, step: top, blocked: refZ < top - 0.2, prop: p, under: false };

@@ -3,9 +3,10 @@ import type { PatchDefinition } from '../../core/patch';
 import type { World } from '../../core/world';
 import { FighterSpecSchema, npcCombatant, playerCombatant } from './build';
 import type { ActionSpec } from './rules';
-import { log } from './rules';
+import { landHit, log } from './rules';
+import { stableRoll } from '../../core/rng';
 import { act, nextActor } from './engine';
-import { STANCES } from './packs';
+import { anatomy, STANCES } from './packs';
 import { CardSchema, EnvSchema, PLANS } from './schema';
 import type { Combat } from './schema';
 
@@ -95,6 +96,54 @@ export const combatAct: PatchDefinition<{ actor: string; action: z.infer<typeof 
     act(d.mechanics.combat!, d, p.actor, p.action as ActionSpec);
   },
 };
+
+/**
+ * The iso map's say on where everyone really is: walls, stairs and props bend the straight lines the rules move
+ * along, so before each action the map writes back positions, heights (m) and cover from the relief and the props.
+ */
+export const combatSync: PatchDefinition<{ at: Record<string, { x: number; y: number; z?: number; cover?: number }> }> = {
+  type: 'combat.sync',
+  payload: z.object({ at: z.record(z.string(), z.object({ x: z.number(), y: z.number(), z: z.number().min(-200).max(200).optional(), cover: z.number().min(0).max(1).optional() })) }),
+  validate: (w) => (!w.mechanics.combat || w.mechanics.combat.ended ? 'No fight is going on' : null),
+  apply: (d, p) => {
+    const c = d.mechanics.combat!;
+    for (const [id, at] of Object.entries(p.at)) {
+      const cb = c.combatants[id];
+      if (!cb) continue;
+      cb.x = at.x;
+      cb.y = at.y;
+      if (at.z !== undefined) cb.z = at.z;
+      if (at.cover !== undefined) cb.cover = at.cover;
+    }
+  },
+};
+
+/** Knocked off a ledge, a gallery or a cart on the map: the fall hurts by its height (legs first, then worse). */
+export const combatFall: PatchDefinition<{ id: string; meters: number; by: string | null }> = {
+  type: 'combat.fall',
+  payload: z.object({ id: z.string().min(1), meters: z.number().min(0).max(200), by: z.string().nullable().default(null) }),
+  validate: (w, p) => (!w.mechanics.combat || w.mechanics.combat.ended ? 'No fight is going on' : !w.mechanics.combat.combatants[p.id] ? `${p.id} is not in this fight` : null),
+  apply: (d, p) => {
+    const c = d.mechanics.combat!;
+    const cb = c.combatants[p.id]!;
+    cb.prone = true;
+    cb.z = Math.max(0, cb.z - p.meters);
+    cb.nextAt = Math.max(cb.nextAt, c.t) + 1;
+    const m = Math.round(p.meters * 10) / 10;
+    if (p.meters < 1) return log(c, cb.id, 'fall', `${cb.name} stumbles down ${m} m`);
+    const by = (p.by && c.combatants[p.by]) || cb;
+    const legs = anatomy(cb.anatomy).parts.filter((x) => x.limb === 'leg');
+    const hard = p.meters >= 3.5;
+    const part = hard && rollPart(c, cb.id) < 0.35 ? (cb.parts.thorax ? 'thorax' : (legs[0]?.id ?? Object.keys(cb.parts)[0]!)) : (legs[Math.floor(rollPart(c, `${cb.id}:leg`) * legs.length)]?.id ?? Object.keys(cb.parts)[0]!);
+    const blunt = 6 * p.meters ** 1.35;
+    const text = landHit(c, d, { ...by, name: 'the fall', weapon: { ...by.weapon, weapon: 'unarmed' } }, cb, part, { cut: 0, pierce: 0, blunt });
+    log(c, cb.id, 'fall', `${cb.name} falls ${m} m: ${text.replace(/^the fall hits /, '')}`);
+  },
+};
+
+function rollPart(c: Combat, key: string): number {
+  return stableRoll(c.id, c.seq, 'fall', key);
+}
 
 /** The side LLM's call at a key moment: a side's plan, focus and a morale push. The rule engine executes it. */
 export const combatPlan: PatchDefinition<{ side: string; plan: (typeof PLANS)[number]; focus?: string | null; morale?: number }> = {
@@ -211,4 +260,4 @@ export const fightingSet: PatchDefinition<{ style?: string | null; stance?: (typ
   },
 };
 
-export const COMBAT_PATCHES = [combatStart, combatAct, combatPlan, combatEnd, techniqueSave, techniqueRemove, styleLearn, fightingSet];
+export const COMBAT_PATCHES = [combatStart, combatAct, combatSync, combatFall, combatPlan, combatEnd, techniqueSave, techniqueRemove, styleLearn, fightingSet];

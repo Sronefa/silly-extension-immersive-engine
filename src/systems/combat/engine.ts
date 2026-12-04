@@ -24,6 +24,7 @@ import {
   strikeSeconds,
   throughArmor,
   tier,
+  vertReach,
   weaponOf,
 } from './rules';
 import type { Combat, Combatant } from './schema';
@@ -150,6 +151,11 @@ export function act(c: Combat, world: World, actorId: string, spec: ActionSpec):
           seconds = 0.5;
           break;
         }
+      }
+      if (!vertReach(me, target)) {
+        log(c, me.id, 'refused', `${target.name} is out of reach ${target.z > me.z ? 'above' : 'below'} ${me.name}`);
+        seconds = 0.5;
+        break;
       }
       const from = { x: me.x, y: me.y };
       seconds = close(c, me, target);

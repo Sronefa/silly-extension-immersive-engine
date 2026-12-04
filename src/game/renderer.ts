@@ -15,7 +15,8 @@ import { PROPS, WALL_PROPS, doorway, paintFire, paintLightBlob, paintMarker } fr
 import type { Edges } from './paint/tiles';
 import { EDGE_FLOORS, FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
 import { S, hashString } from './paint/util';
-import type { Actor, MoveInput, PlaceSession, Target } from './session';
+import type { Actor, MoveInput, PlaceSession, Target, VehicleBody } from './session';
+import { paintVehicle } from './vehicles';
 import { sizeZoom } from './session';
 
 export type Quality = 'full' | 'light';
@@ -63,7 +64,6 @@ interface ActorView {
   /** The spec last painted (by reference, so the check each frame is cheap). */
   painted: Actor['spec'];
 }
-
 
 interface PropView {
   prop: PlacedProp;
@@ -134,6 +134,14 @@ export class IsoRenderer {
   private lightSprite: Sprite | null = null;
   private readonly atlas = new Atlas();
   private readonly actors: ActorView[] = [];
+  private actorsVersion = -1;
+  private vehicleViews: { v: VehicleBody; sprite: Sprite; key: string }[] = [];
+  private vehiclesVersion = -1;
+  private readonly vehicleTextures = new Map<string, Frame>();
+  private hadStreaks = false;
+  private readonly decalLayer = new Graphics();
+  private decalsVersion = -1;
+  private readonly streakLayer = new Graphics();
   private readonly props: PropView[] = [];
   private itemViews: { id: string; sprite: Sprite }[] = [];
   private readonly itemTextures = new Map<string, Frame>();
@@ -167,6 +175,8 @@ export class IsoRenderer {
   zoom = 1;
   /** Called once a second with fresh stats (for the fps meter and the automatic quality switch). */
   onStats: ((s: FrameStats) => void) | null = null;
+  /** Called every frame after the place moved on (the fight plays its next action here). */
+  onTick: ((dt: number) => void) | null = null;
 
   constructor(
     readonly session: PlaceSession,
@@ -562,16 +572,11 @@ export class IsoRenderer {
       this.props.push(view);
     }
     this.propsVersion = this.session.propsVersion;
-    for (const actor of this.session.everyone) {
-      const root = new Container();
-      const shadow = frameSprite(this.atlas.get('shadow'));
-      const sheet = new ChibiSheet(actor.spec);
-      const body = frameSprite({ texture: sheet.frames[0]!, ox: FRAME.ox, oy: FRAME.oy });
-      root.addChild(shadow, body);
-      root.scale.set(actor.heightM / 1.7);
-      this.sorted.addChild(root);
-      this.actors.push({ actor, root, body, shadow, phase: Math.random() * 6, sheet, painted: actor.spec });
-    }
+    for (const actor of this.session.everyone) this.addActorView(actor);
+    this.actorsVersion = this.session.actorsVersion;
+    this.sorted.addChild(this.decalLayer, this.streakLayer);
+    this.decalLayer.zIndex = -1;
+    this.streakLayer.zIndex = 1e12;
     this.marker = frameSprite(this.atlas.get('marker'));
     this.marker.visible = false;
     this.sorted.addChild(this.marker);
@@ -585,6 +590,123 @@ export class IsoRenderer {
     }
     this.buildLightMap();
     this.stats.sprites = this.ground.children.length + this.sorted.children.length + this.glows.children.length;
+  }
+
+  private addActorView(actor: Actor): void {
+    const root = new Container();
+    const shadow = frameSprite(this.atlas.get('shadow'));
+    const sheet = new ChibiSheet(actor.spec);
+    const body = frameSprite({ texture: sheet.frames[0]!, ox: FRAME.ox, oy: FRAME.oy });
+    root.addChild(shadow, body);
+    root.scale.set(actor.heightM / 1.7);
+    this.sorted.addChild(root);
+    this.actors.push({ actor, root, body, shadow, phase: Math.random() * 6, sheet, painted: actor.spec });
+  }
+
+  /** People who came or went (a fight, passengers): views follow the session's list. */
+  private syncActorList(): void {
+    if (this.actorsVersion === this.session.actorsVersion) return;
+    this.actorsVersion = this.session.actorsVersion;
+    const live = new Set(this.session.everyone);
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      const v = this.actors[i]!;
+      if (live.has(v.actor)) continue;
+      v.root.destroy({ children: true });
+      v.sheet.destroy();
+      this.actors.splice(i, 1);
+    }
+    const shown = new Set(this.actors.map((v) => v.actor));
+    for (const a of this.session.everyone) if (!shown.has(a)) this.addActorView(a);
+  }
+
+  /** Mounts, carts and boats: one placeholder painting per type and facing, moved every frame. */
+  private vehicleFrame(v: VehicleBody): { frame: Frame; key: string } {
+    const alongX = Math.abs(v.dir.x) >= Math.abs(v.dir.y);
+    const sign = (alongX ? v.dir.x : v.dir.y) >= 0 ? 1 : -1;
+    const k = `${v.type}:${alongX ? 'x' : 'y'}:${sign}`;
+    let f = this.vehicleTextures.get(k);
+    if (!f) {
+      const painted = paintVehicle(v.def, alongX, sign);
+      f = { texture: Texture.from(painted.canvas), ox: painted.ox, oy: painted.oy };
+      this.vehicleTextures.set(k, f);
+    }
+    return { frame: f, key: k };
+  }
+
+  private syncVehicles(): void {
+    if (this.vehiclesVersion !== this.session.vehiclesVersion) {
+      this.vehiclesVersion = this.session.vehiclesVersion;
+      for (const vv of this.vehicleViews) vv.sprite.destroy();
+      this.vehicleViews = this.session.vehicles.map((v) => {
+        const { frame, key: k } = this.vehicleFrame(v);
+        const sprite = frameSprite(frame);
+        this.sorted.addChild(sprite);
+        return { v, sprite, key: k };
+      });
+    }
+    const p = this.session.player;
+    for (const vv of this.vehicleViews) {
+      const v = vv.v;
+      const { frame, key: k } = this.vehicleFrame(v);
+      if (k !== vv.key) {
+        vv.sprite.texture = frame.texture;
+        vv.sprite.anchor.set((frame.ox * S) / frame.texture.width, (frame.oy * S) / frame.texture.height);
+        vv.key = k;
+      }
+      const bob = v.moving ? Math.abs(Math.sin(v.stride * 3)) * 1.5 : 0;
+      const pos = toScreen(v.x, v.y, v.z);
+      vv.sprite.position.set(pos.x, pos.y - bob);
+      const [r, c] = tileOf(v.x, v.y);
+      vv.sprite.zIndex = key(r, c, 300, v.x + v.y);
+      if (this.session.riding === v) {
+        const pv = this.actors.find((a) => a.actor === p);
+        // The rider sits on top; a cart pusher walks behind it.
+        if (pv) vv.sprite.zIndex = v.def.pushed ? pv.root.zIndex + 1 : pv.root.zIndex - 1;
+      }
+      vv.sprite.visible = this.shows(v.x, v.y);
+    }
+  }
+
+  /** Blood on the floor: placeholder ellipses until the pack has decal art. */
+  private syncDecals(): void {
+    if (this.decalsVersion === this.session.decalsVersion) return;
+    this.decalsVersion = this.session.decalsVersion;
+    const g = this.decalLayer;
+    g.clear();
+    for (const d of this.session.decals) {
+      const z = surfaceAt(this.session.grid, d.x, d.y);
+      const p = toScreen(d.x, d.y, z);
+      const w = TILE_W * 0.32 * d.size;
+      if (d.kind === 'debris') {
+        // Splinters and shards: placeholder slivers until the pack has broken-prop art.
+        for (let i = 0; i < 6; i++) {
+          const a = i * 2.4 + d.x * 3;
+          const sx = p.x + Math.cos(a) * w * 0.7;
+          const sy = p.y + Math.sin(a) * w * 0.35;
+          g.rect(sx - w * 0.18, sy - w * 0.05, w * 0.36, w * 0.1).fill({ color: i % 2 ? 0x6a4a2a : 0x8a6a40, alpha: 0.9 });
+        }
+        continue;
+      }
+      g.ellipse(p.x, p.y, w, w * 0.5).fill({ color: 0x6a0c0c, alpha: 0.72 });
+      g.ellipse(p.x + w * 0.35, p.y + w * 0.1, w * 0.35, w * 0.18).fill({ color: 0x7a1010, alpha: 0.6 });
+    }
+  }
+
+  /** Shots in flight: a fading line (placeholder for arrow and bolt sprites). */
+  private drawStreaks(): void {
+    const g = this.streakLayer;
+    g.clear();
+    for (const st of this.session.streaks) {
+      const a = toScreen(st.from.x, st.from.y, st.from.z);
+      const b = toScreen(st.to.x, st.to.y, st.to.z);
+      const k = 1 - st.life / st.max;
+      const lift = st.lift ?? 30;
+      const hx = a.x + (b.x - a.x) * Math.min(1, k * 2);
+      const hy = a.y + (b.y - a.y) * Math.min(1, k * 2) - lift;
+      g.moveTo(a.x, a.y - lift)
+        .lineTo(hx, hy)
+        .stroke({ color: st.color ?? 0xfff2c0, width: 2, alpha: Math.max(0, st.life / st.max) * 0.8 });
+    }
   }
 
   private addLight(def: LightDef, at: Vec2, room = -1): Light {
@@ -647,11 +769,19 @@ export class IsoRenderer {
   private tick(dt: number): void {
     this.time += dt;
     this.session.update(dt, this.input());
+    this.onTick?.(dt);
     const p = this.session.player;
     this.syncProps(dt);
     this.syncItems();
     this.syncFog();
+    this.syncActorList();
+    this.syncVehicles();
+    this.syncDecals();
     for (const v of this.actors) this.syncActor(v, dt);
+    if (this.session.streaks.length || this.streakLayer.children.length || this.hadStreaks) {
+      this.drawStreaks();
+      this.hadStreaks = this.session.streaks.length > 0;
+    }
     // Camera: follow the player softly; aim a little above the feet.
     const ps = toScreen(p.x, p.y, p.z);
     const k = 1 - Math.exp(-dt * 7);
@@ -664,7 +794,9 @@ export class IsoRenderer {
     const h = this.app.screen.height;
     const z = this.scale;
     this.world.scale.set(z);
-    this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z));
+    // Aboard a moving ship the deck rides the swell.
+    const swell = this.session.drift ? Math.sin(this.time * 1.3) * 3 * Math.min(1, Math.hypot(this.session.drift.dx, this.session.drift.dy)) : 0;
+    this.world.position.set(Math.round(w / 2 - this.cam.x * z), Math.round(h * 0.52 - this.cam.y * z + swell));
     this.updateFade(ps);
     this.cull(w, h, z);
     this.updateMarker();
@@ -768,6 +900,7 @@ export class IsoRenderer {
     // Under a table: drawn beneath it, so the table hides them.
     v.root.zIndex = key(r, c, this.session.underProp(a) ? 299 : 300, a.x + a.y) + 1;
     v.body.alpha = a.hidden ? 0.82 : 1;
+    v.body.tint = a.flash > 0 ? 0xff7a6a : 0xffffff;
     // People in a room out of view are not seen.
     v.root.visible = a === this.session.player || this.shows(a.x, a.y);
   }
@@ -821,6 +954,11 @@ export class IsoRenderer {
     for (const v of people) {
       if (!v.root.visible || !inBox(v.body, 0.3)) continue;
       return v.actor === this.session.player ? { kind: 'self' } : { kind: 'actor', id: v.actor.id };
+    }
+    const rides = [...this.vehicleViews].sort((a, b) => b.sprite.zIndex - a.sprite.zIndex);
+    for (const vv of rides) {
+      if (vv.v === this.session.riding || !vv.sprite.visible) continue;
+      if (inBox(vv.sprite, 0.15)) return { kind: 'vehicle', id: vv.v.id };
     }
     if (ground) {
       let best: { id: string; d: number } | null = null;
@@ -961,6 +1099,15 @@ export class IsoRenderer {
 
   /** Screen position (CSS pixels) of a tap target (a little above the ground for people and props). */
   screenOfTarget(t: Target): Vec2 {
+    if (t.kind === 'self' || t.kind === 'actor') {
+      // Where the body is drawn (a rider sits up on the saddle), so a tap there hits them.
+      const who = t.kind === 'self' ? this.session.player : this.session.actors.find((a) => a.id === t.id);
+      const view = who && this.actors.find((v) => v.actor === who);
+      if (view?.root.visible) {
+        const b = view.body.getBounds();
+        return { x: b.x + b.width / 2, y: b.y + b.height * 0.6 };
+      }
+    }
     const p = t.kind === 'self' ? this.session.player : t.kind === 'floor' ? t : this.session.pointOf(t);
     if (!p) return { x: this.app.screen.width / 2, y: this.app.screen.height / 2 };
     const s = this.screenOf(p.x, p.y);
@@ -988,6 +1135,7 @@ export class IsoRenderer {
     this.app.destroy({ removeView: true }, { children: true });
     for (const v of this.actors) v.sheet.destroy();
     for (const t of this.itemTextures.values()) t.texture.destroy(true);
+    for (const t of this.vehicleTextures.values()) t.texture.destroy(true);
     this.atlas.destroy();
   }
 }

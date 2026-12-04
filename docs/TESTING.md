@@ -140,6 +140,14 @@ with a ford on the world map, opens the game on the village (well, houses, the i
 back out onto the street in front of it, and walks east until the land moves on and the map position follows.
 `tests/agents/outdoor.test.ts` covers the chunks (saved and unchanged), the village layout and doors, every kind
 of river crossing, walking the road across the ford, woods thinning near a village, and the door and edge events.
+The G6 test starts a fight from a person's ring, plays it from the tap menus to its end and checks the story is
+told; `tests/game/fight.test.ts` covers the rules sync, relief odds, the gallery fall and saved stains. The G7 test
+rides a horse through a village (keyboard), dismounts from the self ring, then boards a ship, steers from the
+helm until the map position moves, drops anchor and goes ashore; `tests/game/vehicles.test.ts` covers gaits and
+fatigue, water rules, spooking, the deck places, sailing and the tracker module. The G8 test shrinks the player to
+10 cm, climbs onto a table top (5 cm tiles), walks back down, then makes them 8 m tall in a village and walks;
+`tests/game/scale.test.ts` covers the micro places (scale, same every time, ways out, real-meter falls) and the
+giant (steps, roofs, breaking things saved, people dodging or stepped on).
 The cloud browser
 renders WebGL in software, so its frame rate says nothing about a phone; the test checks the CPU work per frame
 (under 4 ms) instead, and the real 60 fps check happens on the phone. Unit tests for the projection, place format,

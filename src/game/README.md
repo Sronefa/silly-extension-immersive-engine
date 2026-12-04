@@ -55,6 +55,29 @@ player inside); the street door's **Go outside** steps back out in front of it. 
 on screen. The hand-made tavern stays as a fallback where the map knows nothing yet, or on request (localStorage
 `iee:game:tavern` = `1`, used by the G1-G3 browser test). Roofs are flat blocks for now.
 
+Fights (G6): **Attack** on a person starts a fight that the combat rules (`src/systems/combat`) run and the map
+plays out (`fight.ts`, `MapFight`): positions, height in meters and cover go to the rules (`combat.sync`), every
+blow is shown (streaks for shots, a hit flash, blood that stays on the floor), people knocked over a gallery edge
+fall (`combat.fall`), and the high ground helps. The player's turn opens tap menus (`FightUi.tsx`): your own
+stances and actions, aim and strikes with odds on a foe, orders to an ally, a move on the floor. At the end the
+story tells the fight in a few sentences.
+
+Mounts, vehicles and ships (G7): the `vehicles` tracker module (`src/systems/vehicles`) keeps every horse, cart,
+boat and ship; their types and real sizes are in `packs/fantasy/iso/vehicles.json`. On the map you mount, ride with
+the stick (jump held gallops; mounts tire and can spook and throw you), push a handcart, row a boat. Ships and barges
+are moving places: aboard, the deck and the hold are the storeys (`deckPlaces`), the crew works the stations, the
+captain steers from the helm (`ShipUi.tsx`: course, sail, anchor, the wind in words) and the voyage moves the map
+position; **Go ashore** by the gangplank once anchored.
+
+Micro and macro (G8): a player under 40 cm is offered the small world of furniture (`micro.ts`, contents in
+`packs/fantasy/iso/micro.json`): a table top, inside a drawer or chest, under the bed and on into a mouse hole.
+Each is built from the place and the furniture (the same every time), drawn at the player's own scale (one tile is
+`unitM` real meters, so the player looks ordinary and a cup is a tower), saved like a storey, and left by its way
+out back beside the furniture. Falls there count in real meters. A player over 2.5 m is a giant on the ordinary
+map: they step over things a third of their height and onto roofs, the camera pulls back, small things break
+underfoot (saved; crouch for careful steps), and small people throw themselves clear or are stepped on, which the
+story then tells. All art for G6 to G8 is placeholder painting; see the asset wishlist.
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.

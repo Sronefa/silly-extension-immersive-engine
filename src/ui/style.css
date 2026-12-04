@@ -915,6 +915,56 @@ body[data-iee-light='blinding'] #bg_custom { filter: brightness(1.25) contrast(0
   margin: 2px 0;
 }
 
+/* G6: fights on the iso map (top panel, popovers, floating words). */
+.iee-fight {
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 56px);
+  width: min(420px, calc(100vw - 24px)); pointer-events: none; display: flex; flex-direction: column; gap: 6px;
+}
+.iee-fight > * { pointer-events: auto; }
+.iee-fight__bar {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; border-radius: 12px; text-align: left;
+  background: rgba(40, 10, 12, 0.72); border: 1px solid rgba(255, 120, 100, 0.35); cursor: pointer; font-size: 0.85em;
+}
+.iee-fight__next { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.9; }
+.iee-fight__next .is-me { color: var(--g-accent); font-weight: 600; }
+.iee-fight__body { padding: 6px 12px; border-radius: 12px; background: var(--g-glass); border: 1px solid var(--g-line); font-size: 0.8em; }
+.iee-fight__me { margin: 0 0 4px; }
+.iee-fight__log { margin: 0; padding-left: 16px; opacity: 0.88; }
+.iee-fight__log li { margin: 1px 0; }
+.iee-fight__yours {
+  align-self: center; padding: 5px 14px; border-radius: 16px; background: rgba(232, 169, 90, 0.2); border: 1px solid var(--g-accent);
+  color: var(--g-accent); font-size: 0.8em; pointer-events: none;
+}
+.iee-fight__pop {
+  position: absolute; width: 280px; max-height: calc(100dvh - 140px); overflow: auto; padding: 10px 12px; border-radius: 14px;
+  background: rgba(18, 13, 20, 0.94); border: 1px solid var(--g-line); display: flex; flex-direction: column; gap: 6px; font-size: 0.85em;
+}
+.iee-fight__pop header { font-weight: 600; }
+.iee-fight__pop header small { font-weight: 400; opacity: 0.7; margin-left: 6px; }
+.iee-fight__note { margin: 0; opacity: 0.9; }
+.iee-fight__hint { margin: 0; opacity: 0.65; font-size: 0.9em; }
+.iee-fight__act {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 7px 10px; border-radius: 10px;
+  background: rgba(255, 240, 210, 0.07); border: 1px solid var(--g-line); cursor: pointer; text-align: left;
+}
+.iee-fight__act small { opacity: 0.7; font-size: 0.85em; }
+.iee-fight__act:disabled, .iee-fight__chip:disabled { opacity: 0.45; cursor: default; }
+.iee-fight__chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.iee-fight__chip {
+  padding: 4px 9px; border-radius: 12px; background: rgba(255, 240, 210, 0.07); border: 1px solid var(--g-line); cursor: pointer; font-size: 0.9em;
+}
+.iee-fight__chip.is-on { border-color: var(--g-accent); color: var(--g-accent); }
+.iee-fight__chip.is-move { border-style: dashed; }
+.iee-fight__float {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; font-weight: 700; font-size: 0.9em; white-space: nowrap;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: iee-float 1.7s ease-out forwards;
+}
+.iee-fight__float.is-hit { color: #ff8a78; }
+.iee-fight__float.is-miss { color: #d8e4f0; }
+.iee-fight__float.is-info { color: var(--g-accent); }
+@keyframes iee-float { from { opacity: 1; margin-top: 0; } 70% { opacity: 1; } to { opacity: 0; margin-top: -36px; } }
+@media (prefers-reduced-motion: reduce) { .iee-fight__float { animation: none; } }
+
 /* Settings drawer in the host's Extensions tab (uses the host's own inline-drawer and checkbox styles). */
 /* Never set display on .inline-drawer-content: SillyTavern hides it by default and slides it open. */
 .iee-ext__body { display: flex; flex-direction: column; gap: 6px; }

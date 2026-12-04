@@ -108,6 +108,11 @@ export function distance(a: Combatant, b: Combatant): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+/** Can a melee blow reach across the height between them (a ledge, a gallery, a cart)? */
+export function vertReach(a: Combatant, b: Combatant): boolean {
+  return Math.abs((a.z ?? 0) - (b.z ?? 0)) <= weaponOf(a).reach + 1.1;
+}
+
 /** Top speed in m/s now: legs, wounds, armor, stamina, prone. */
 export function speed(cb: Combatant, sprint = true): number {
   const l = legs(cb);
@@ -255,6 +260,18 @@ export function attackOdds(c: Combat, att: Combatant, def: Combatant, spec: Pick
     attack -= (1 - c.env.light) * 1.2;
   }
   if (att.prone) attack -= 0.7;
+  // Relief: striking down from a step, a ledge or a table is easier; striking up at someone harder.
+  const dz = (att.z ?? 0) - (def.z ?? 0);
+  if (!ranged && dz >= 0.35) {
+    attack += Math.min(0.6, dz * 0.5);
+    notes.push('the high ground');
+  } else if (!ranged && dz <= -0.35) {
+    attack -= Math.min(0.6, -dz * 0.5);
+    notes.push('striking uphill');
+  } else if (ranged && dz >= 1.5) {
+    attack += 0.25;
+    notes.push('shooting from above');
+  }
   const part = spec.part ?? spec.card?.part ?? null;
   if (part) {
     const pd = partDef(def, part);

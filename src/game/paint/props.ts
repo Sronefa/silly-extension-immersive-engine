@@ -1,3 +1,4 @@
+import { paintBlock } from '../vehicles';
 import { PX_PER_M } from '../iso';
 import type { Params, WallPainter } from './tiles';
 import type { Ctx, Painted } from './util';
@@ -64,7 +65,19 @@ const tableLong: PropPainter = (p) => {
   const { ox, oy } = out;
   const top = str(p, 'top', '#8d5c33');
   const leg = str(p, 'leg', '#563720');
-  legs(ctx, ox, oy, [[-0.42, -0.32], [0.42, -0.32], [-0.42, 0.32], [0.42, 0.32]], 0.7, leg);
+  legs(
+    ctx,
+    ox,
+    oy,
+    [
+      [-0.42, -0.32],
+      [0.42, -0.32],
+      [-0.42, 0.32],
+      [0.42, 0.32],
+    ],
+    0.7,
+    leg,
+  );
   isoBox(ctx, ox, oy, -0.5, -0.4, 1, 0.8, 0.7, 0.06, { top });
   const [a, b] = [P(ox, oy, -0.5, 0, 0.76), P(ox, oy, 0.5, 0, 0.76)];
   ctx.strokeStyle = rgba(INK, 0.35);
@@ -95,7 +108,20 @@ const chair: PropPainter = (p) => {
     ctx.fill();
   };
   const backBehind = face === '+x' || face === '+y';
-  legs(ctx, ox, oy, [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]], 0.42, shade(wood, -0.15), 0.04);
+  legs(
+    ctx,
+    ox,
+    oy,
+    [
+      [-0.17, -0.17],
+      [0.17, -0.17],
+      [-0.17, 0.17],
+      [0.17, 0.17],
+    ],
+    0.42,
+    shade(wood, -0.15),
+    0.04,
+  );
   if (backBehind) back();
   isoBox(ctx, ox, oy, -0.2, -0.2, 0.4, 0.4, 0.42, 0.04, { top: wood });
   if (!backBehind) back();
@@ -107,7 +133,19 @@ const stool: PropPainter = (p) => {
   const { ox, oy } = out;
   const wood = str(p, 'wood', '#86562f');
   shadow(ctx, ox, oy, 0.2, 0.22);
-  legs(ctx, ox, oy, [[-0.1, -0.1], [0.12, -0.02], [-0.02, 0.12]], 0.66, shade(wood, -0.2), 0.035);
+  legs(
+    ctx,
+    ox,
+    oy,
+    [
+      [-0.1, -0.1],
+      [0.12, -0.02],
+      [-0.02, 0.12],
+    ],
+    0.66,
+    shade(wood, -0.2),
+    0.035,
+  );
   cylinder(ctx, ox, oy, 0, 0, 0.17, 0.64, 0.05, wood);
   return out;
 };
@@ -116,7 +154,20 @@ const bench: PropPainter = (p) => {
   const { ctx, out } = standing(96, 40);
   const { ox, oy } = out;
   const wood = str(p, 'wood', '#7c4f2c');
-  legs(ctx, ox, oy, [[-0.4, -0.1], [0.4, -0.1], [-0.4, 0.1], [0.4, 0.1]], 0.42, shade(wood, -0.2), 0.05);
+  legs(
+    ctx,
+    ox,
+    oy,
+    [
+      [-0.4, -0.1],
+      [0.4, -0.1],
+      [-0.4, 0.1],
+      [0.4, 0.1],
+    ],
+    0.42,
+    shade(wood, -0.2),
+    0.05,
+  );
   isoBox(ctx, ox, oy, -0.5, -0.15, 1, 0.3, 0.42, 0.05, { top: wood });
   return out;
 };
@@ -293,7 +344,20 @@ const bed: PropPainter = (p) => {
   const sheet = str(p, 'sheet', '#e8dcc0');
   const blanket = str(p, 'blanket', '#6a3a3a');
   shadow(ctx, ox, oy, 0.5, 0.25);
-  legs(ctx, ox, oy, [[-0.42, -0.32], [0.42, -0.32], [-0.42, 0.32], [0.42, 0.32]], 0.32, shade(wood, -0.15), 0.06);
+  legs(
+    ctx,
+    ox,
+    oy,
+    [
+      [-0.42, -0.32],
+      [0.42, -0.32],
+      [-0.42, 0.32],
+      [0.42, 0.32],
+    ],
+    0.32,
+    shade(wood, -0.15),
+    0.06,
+  );
   isoBox(ctx, ox, oy, -0.46, -0.36, 0.92, 0.72, 0.26, 0.08, { top: wood });
   isoBox(ctx, ox, oy, -0.44, -0.34, 0.88, 0.68, 0.34, 0.1, { top: sheet });
   // Pillow at the head (back), blanket over the foot.
@@ -357,7 +421,20 @@ const desk: PropPainter = (p) => {
   const wood = str(p, 'wood', '#5a3a22');
   const paper = str(p, 'paper', '#efe4c8');
   shadow(ctx, ox, oy, 0.4, 0.25);
-  legs(ctx, ox, oy, [[-0.36, -0.22], [0.36, -0.22], [-0.36, 0.22], [0.36, 0.22]], 0.72, shade(wood, -0.15), 0.05);
+  legs(
+    ctx,
+    ox,
+    oy,
+    [
+      [-0.36, -0.22],
+      [0.36, -0.22],
+      [-0.36, 0.22],
+      [0.36, 0.22],
+    ],
+    0.72,
+    shade(wood, -0.15),
+    0.05,
+  );
   isoBox(ctx, ox, oy, -0.4, -0.27, 0.8, 0.54, 0.72, 0.05, { top: wood });
   isoBox(ctx, ox, oy, 0.05, -0.25, 0.32, 0.5, 0.52, 0.18, { top: shade(wood, -0.05) });
   isoBox(ctx, ox, oy, -0.25, -0.12, 0.22, 0.28, 0.77, 0.004, { top: paper }, false);
@@ -406,7 +483,6 @@ const looseBoard: PropPainter = (p) => {
   ctx.restore();
   return out;
 };
-
 
 /* ---------- outdoors ---------- */
 
@@ -465,8 +541,27 @@ const treePine: PropPainter = (p, seed) => {
     const y0 = base + (tip - base) * t0 * 0.85;
     const y1 = base + (tip - base) * Math.min(1, t0 * 0.85 + 0.42);
     const w = 44 * (1 - t0 * 0.7);
-    poly(ctx, [[cx - w, y0], [cx, y1], [cx + w, y0], [cx, y0 + 8]], shade(leaf, -0.08 + i * 0.05), rgba(INK, 0.35), 0.8);
-    poly(ctx, [[cx - w * 0.9, y0 - 1], [cx, y1 + 2], [cx - w * 0.1, y0 + 6]], rgba('#ffffff', 0.08));
+    poly(
+      ctx,
+      [
+        [cx - w, y0],
+        [cx, y1],
+        [cx + w, y0],
+        [cx, y0 + 8],
+      ],
+      shade(leaf, -0.08 + i * 0.05),
+      rgba(INK, 0.35),
+      0.8,
+    );
+    poly(
+      ctx,
+      [
+        [cx - w * 0.9, y0 - 1],
+        [cx, y1 + 2],
+        [cx - w * 0.1, y0 + 6],
+      ],
+      rgba('#ffffff', 0.08),
+    );
   }
   return out;
 };
@@ -517,7 +612,20 @@ const well: PropPainter = (p) => {
   const a = P(ox, oy, -0.6, 0, 2.05);
   const b = P(ox, oy, 0.6, 0, 2.05);
   const t = P(ox, oy, 0, 0, 2.5);
-  poly(ctx, [[a[0], a[1] + 10], [t[0] - 2, t[1]], [t[0] + 2, t[1]], [b[0], b[1] + 10], [b[0], b[1]], [a[0], a[1]]], '#6b3b2a', rgba(INK, 0.5), 0.8);
+  poly(
+    ctx,
+    [
+      [a[0], a[1] + 10],
+      [t[0] - 2, t[1]],
+      [t[0] + 2, t[1]],
+      [b[0], b[1] + 10],
+      [b[0], b[1]],
+      [a[0], a[1]],
+    ],
+    '#6b3b2a',
+    rgba(INK, 0.5),
+    0.8,
+  );
   return out;
 };
 
@@ -566,7 +674,40 @@ const houseDoor: PropPainter = (p) => {
   return out;
 };
 
-export const PROPS: Record<string, PropPainter> = { tableRound, tableLong, chair, stool, bench, barrel, crate, counter, pillar, railing, hearth, bed, chest, cupboard, desk, trapdoor, looseBoard, treeOak, treePine, bush, rock, well, signpost, houseDoor };
+/** A plain box: placeholder art for deck fittings until the pack has sprites. */
+const block: PropPainter = (p) => paintBlock(p);
+
+/** Nothing to see: the other tiles of a big thing on a micro map (it is drawn once, from its first tile). */
+const none: PropPainter = () => surface(2, 2, 1, 1).out;
+
+export const PROPS: Record<string, PropPainter> = {
+  block,
+  none,
+  tableRound,
+  tableLong,
+  chair,
+  stool,
+  bench,
+  barrel,
+  crate,
+  counter,
+  pillar,
+  railing,
+  hearth,
+  bed,
+  chest,
+  cupboard,
+  desk,
+  trapdoor,
+  looseBoard,
+  treeOak,
+  treePine,
+  bush,
+  rock,
+  well,
+  signpost,
+  houseDoor,
+};
 
 /* ---------- wall props (flat on the wall, 64 wide, v down from the wall top) ---------- */
 
