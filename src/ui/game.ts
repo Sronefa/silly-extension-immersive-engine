@@ -9,7 +9,8 @@ import type { World } from '../core/world';
 import type { Vehicle } from '../systems/vehicles';
 import { hereWeather } from '../systems/weather';
 import { deckPlaces, VEHICLE_DEFS } from '../game/vehicles';
-import { lightView } from '../systems/light/model';
+import { OPENING_SHARE, SOURCE_RADIUS_M, lightView, nightGain, placeLight, skyLux, sunAltitude, sunAzimuth } from '../systems/light/model';
+import { isOutdoors } from '../systems/weather';
 import { calendarFor } from '../systems/time';
 import { isSuccess } from '../systems/mechanics/grades';
 import { rating, resolveCheck } from '../systems/mechanics/resolve';
@@ -297,6 +298,32 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     },
     async feltOff(note, game, screenshot) {
       return saveReport(app, buildReport(app, note, game, screenshot));
+    },
+    sky() {
+      const w = world();
+      if (!w) return null;
+      const cal = calendarFor(w);
+      const t = w.clock.seconds;
+      const lat = w.settings.latitude;
+      const here = hereWeather(w);
+      const pl = placeLight(w, w.player.placeId);
+      const view = lightView(w, cal);
+      const src = view.source?.carried ? view.source : null;
+      const snowy = /snow|sleet|hail/.test(here.kind);
+      return {
+        outdoors: isOutdoors(w) && !pl,
+        skyLog: Math.log10(Math.max(1e-6, skyLux(w, cal, t))),
+        sunAlt: sunAltitude(t, lat),
+        sunAz: sunAzimuth(t, lat),
+        cloud: here.cloud,
+        fog: here.fog,
+        rain: snowy ? 0 : here.precip,
+        snow: snowy ? here.precip : 0,
+        wind: here.wind / 3,
+        nightGain: nightGain(w),
+        share: pl ? OPENING_SHARE[pl.openings] : 0.05,
+        carried: src ? { kind: src.kind, radiusM: SOURCE_RADIUS_M[src.kind] } : null,
+      };
     },
     weather() {
       const w = world();

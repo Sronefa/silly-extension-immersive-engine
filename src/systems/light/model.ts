@@ -30,6 +30,17 @@ export function sunAltitude(seconds: number, latitude: number): number {
   return Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h)) / RAD;
 }
 
+/** Sun azimuth in degrees clockwise from north at local solar time (for shadows on the map). */
+export function sunAzimuth(seconds: number, latitude: number): number {
+  const p = fromSeconds(seconds);
+  const n = dayOfYear(p);
+  const decl = -23.44 * RAD * Math.cos(((2 * Math.PI) / 365) * (n + 10));
+  const lat = Math.max(-89.9, Math.min(89.9, latitude)) * RAD;
+  const h = ((seconds % 86400) / 3600 - 12) * 15 * RAD;
+  const az = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat)) / RAD;
+  return (az + 180 + 360) % 360;
+}
+
 /**
  * Moon altitude (rough): the moon rises about 50 minutes later each day, at sunrise when new and at sunset when
  * full, and stays up about 12.4 hours.
@@ -63,7 +74,7 @@ export function skyLux(world: Readonly<World>, calendar: CalendarPack, t = world
   return sun * dim + moonLux * (1 - 0.6 * w.fog) + stars;
 }
 
-const OPENING_SHARE: Record<Openings, number> = { none: 0, few: 0.02, many: 0.08, open: 0.4 };
+export const OPENING_SHARE: Record<Openings, number> = { none: 0, few: 0.02, many: 0.08, open: 0.4 };
 const FIXTURE_LUX: Record<Fixture, number> = { none: 0, embers: 0.5, candles: 15, lamps: 60, hearth: 40, bright: 300 };
 
 /** Light a burning source gives the person holding it or standing by it, lux. */

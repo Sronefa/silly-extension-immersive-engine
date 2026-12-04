@@ -32,6 +32,8 @@ import type { CaptionLine, GameStory } from './Captions';
 import { Captions, caption, showCaption } from './Captions';
 import type { Hint, HintId } from './hints';
 import { loadShown, nextHint, saveShown } from './hints';
+import type { SkyState } from './sky';
+import { CARRIED_LIGHT, ambientFor } from './sky';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -89,6 +91,8 @@ export interface GameBridge {
   diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
   /** "This felt off": keep the last turn, the engine's state, what the game saw and a screenshot. Returns the file name. */
   feltOff?(note: string, game: Record<string, unknown>, screenshot: string | null): Promise<string>;
+  /** The sky over the player now (sun, moon, stars, weather, night eyes, a carried light), for living light. */
+  sky?(): SkyState | null;
   /** The weather where the player is, for the ambience: rain 0..1 (not snow), wind 0..1. */
   weather?(): { rain: number; wind: number };
   /** Read a person's line aloud through the host's text to speech. */
@@ -237,6 +241,8 @@ export interface GameHandle {
   fight: MapFight | null;
   close: () => void;
   audio: GameAudio;
+  /** The sky last applied to the map (living light), for tests. */
+  sky?: () => SkyState | null;
 }
 
 const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
@@ -586,6 +592,7 @@ function PlaceView({
     }
     // Outdoors the land on screen moves on before the player reaches its edge.
     const outside = scene.origin !== null;
+    let lastSky: SkyState | null = null;
     if (outside) session.edgeMargin = 12;
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
     const bridge = opts.bridge;
@@ -1141,7 +1148,8 @@ function PlaceView({
           renderer.easeZoom(to * 0.45, to, 2.6);
           showCaption(opts.opening);
         }
-        handle.current = { session, renderer, fight, close, audio };
+        skyTick(true);
+        handle.current = { session, renderer, fight, close, audio, sky: () => lastSky };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
       })
@@ -1212,6 +1220,18 @@ function PlaceView({
     let nextOverheard = performance.now() + 25000;
     let nextTime = performance.now() + 30000;
     let nextTavern = 0;
+    let nextSky = 0;
+    /** Living light: the ambient follows the sky and the hour; a carried torch lights the way. */
+    const skyTick = (instant: boolean) => {
+      const sky = scene.back ? null : bridge?.sky?.();
+      if (!sky) return;
+      const deck = !!scene.ship && !place.id.endsWith('~hold');
+      const s = { ...sky, outdoors: outside || deck || (sky.outdoors && !scene.buildingId && !scene.ship) };
+      renderer.setAmbient(ambientFor(s, place.vibe.ambient), instant);
+      const c = s.carried ? CARRIED_LIGHT[s.carried.kind] : null;
+      renderer.setCarriedLight(s.carried && c ? { radius: s.carried.radiusM, color: c.color, intensity: c.intensity, flicker: c.flicker, heightM: 1.1 } : null);
+      lastSky = s;
+    };
     let nextBreath = 0;
     let nextGrowl = performance.now() + 25000;
     let bodyAt = 0;
@@ -1349,6 +1369,10 @@ function PlaceView({
       if (bridge.passTime && now >= nextTime) {
         nextTime = now + 30000;
         bridge.passTime(180);
+      }
+      if (now >= nextSky) {
+        nextSky = now + 1000;
+        skyTick(false);
       }
       if (now >= nextTavern) {
         nextTavern = now + 2000;

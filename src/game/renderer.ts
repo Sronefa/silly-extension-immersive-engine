@@ -135,6 +135,13 @@ export class IsoRenderer {
   private readonly lightLayer = new Container();
   private lightTexture: RenderTexture | null = null;
   private lightSprite: Sprite | null = null;
+  /** The ambient darkness under the lights: tinted by the sky and the hour (living light). */
+  private ambientG: Graphics | null = null;
+  /** The ambient light now (null: the place's own vibe). */
+  private ambientNow: number | null = null;
+  /** A light the player carries (torch, lantern), following them. */
+  private carried: Light | null = null;
+  private carriedKey = '';
   private readonly atlas = new Atlas();
   private readonly actors: ActorView[] = [];
   private actorsVersion = -1;
@@ -756,7 +763,9 @@ export class IsoRenderer {
 
   private buildLightMap(): void {
     const b = this.bounds;
-    const ambient = new Graphics().rect(b.x, b.y, b.w, b.h).fill(hexNum(this.place.vibe.ambient));
+    const ambient = new Graphics().rect(b.x, b.y, b.w, b.h).fill(0xffffff);
+    ambient.tint = this.ambientNow ?? hexNum(this.place.vibe.ambient);
+    this.ambientG = ambient;
     this.lightLayer.addChildAt(ambient, 0);
     this.lightTexture = RenderTexture.create({ width: b.w, height: b.h, resolution: 0.5 });
     this.lightSprite = new Sprite(this.lightTexture);
@@ -838,6 +847,10 @@ export class IsoRenderer {
       this.fire.sprite.scale.set((0.55 + 0.45 * lvl) / S);
     }
     if (this.quality === 'full') this.updateEmbers(dt);
+    if (this.carried) {
+      const at = toScreen(p.x, p.y, p.z + (this.carried.def.heightM * (p.heightM / 1.7)) / LEVEL_M);
+      if (Math.abs(at.x - this.carried.at.x) > 0.5 || Math.abs(at.y - this.carried.at.y) > 0.5) this.moveLight(this.carried, at);
+    }
     this.renderLights();
   }
 
@@ -1184,6 +1197,56 @@ export class IsoRenderer {
     if (/hearth|fire/.test(kind)) return this.lightLevels.fire;
     if (/candle/.test(kind)) return this.lightLevels.candle;
     return 1;
+  }
+
+  /**
+   * Living light: the ambient light multiplied over the place (from the sky, the hour and, indoors, the openings).
+   * Eased, so dusk falls instead of jumping.
+   */
+  setAmbient(color: number, instant = false): void {
+    const from = this.ambientNow ?? hexNum(this.place.vibe.ambient);
+    const k = instant ? 1 : 0.25;
+    const ch = (sh: number) => {
+      const a = (from >> sh) & 255;
+      const b = (color >> sh) & 255;
+      return Math.round(a + (b - a) * k) << sh;
+    };
+    const next = ch(16) | ch(8) | ch(0);
+    if (next === this.ambientNow) return;
+    this.ambientNow = next;
+    if (this.ambientG) this.ambientG.tint = next;
+    const bg = hexNum(this.place.vibe.background);
+    const mul = (sh: number) => Math.round((((bg >> sh) & 255) * ((next >> sh) & 255)) / 255) << sh;
+    this.app.renderer.background.color = mul(16) | mul(8) | mul(0);
+    this.lightsDirty = true;
+  }
+
+  /** The ambient light now, as a number (for tests and reports). */
+  get ambient(): number {
+    return this.ambientNow ?? hexNum(this.place.vibe.ambient);
+  }
+
+  /** A light the player carries (null: none). It follows them around. */
+  setCarriedLight(def: LightDef | null): void {
+    const key = def ? `${def.color}:${def.radius}:${def.intensity}` : '';
+    if (key === this.carriedKey) return;
+    this.carriedKey = key;
+    if (this.carried) {
+      this.carried.sprite.destroy();
+      this.carried.glow?.destroy();
+      const i = this.lights.indexOf(this.carried);
+      if (i >= 0) this.lights.splice(i, 1);
+      this.carried = null;
+    }
+    if (def) {
+      const p = this.session.player;
+      this.carried = this.addLight(def, toScreen(p.x, p.y, p.z + def.heightM / LEVEL_M), -1, 'carried');
+    }
+    this.lightsDirty = true;
+  }
+
+  get carriedLight(): boolean {
+    return !!this.carried;
   }
 
   /** Change how far the candles and the fire have burned down. */
