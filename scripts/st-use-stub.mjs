@@ -27,12 +27,14 @@ settings.extension_settings = settings.extension_settings ?? {};
 settings.extension_settings.sd = { ...(settings.extension_settings.sd ?? {}), source: 'auto', auto_url: url.replace(/\/v1\/?$/, ''), auto_auth: '' };
 // The engine's game look folds SillyTavern's top icons away and opens its narrator once after the first install;
 // the older browser tests drive SillyTavern's own icons and characters, so they start with both off
-// (tests/browser/st-game-look.spec.ts turns them on itself).
+// (tests/browser/st-game-look.spec.ts turns them on itself). They also stay in the chat instead of landing in the
+// game by itself (tests/browser/st-landing.spec.ts turns that on).
 const engine = settings.extension_settings.immersive_engine ?? {};
 settings.extension_settings.immersive_engine = {
   ...engine,
   look: { ...(engine.look ?? {}), backstage: false },
   content: { ...(engine.content ?? {}), opened: true },
+  game: { ...(engine.game ?? {}), autoOpen: false },
 };
 writeFileSync(file, JSON.stringify(settings, null, 4));
 console.log(`SillyTavern at ${stDir} now uses the stub model at ${url}`);

@@ -6,7 +6,12 @@ import tavernJson from '../../packs/fantasy/iso/places/tavern.json';
 import type { ChibiSpec, Pose } from './chibi/spec';
 import type { GameAction, GamePrefs } from './input';
 import { ACTIONS, DEFAULT_KEYS, actionFor, keyDirection, keyLabel, loadPrefs, rebind, savePrefs } from './input';
-import type { Pack, PlaceDef } from './pack';
+import type { Pack, PlaceDef, PropDef } from './pack';
+import { BAKE_LIST } from './artbake';
+import { ambienceFor, closeAudio, gameAudio } from './audio';
+import type { GameAudio, SoundPrefs } from './audio';
+import type { BakedArt } from './artbake';
+import { PROPS } from './paint/props';
 import { parsePack, parsePlace } from './pack';
 import type { FrameStats, Quality } from './renderer';
 import { IsoRenderer } from './renderer';
@@ -21,7 +26,12 @@ import type { MicroParent } from './micro';
 import { VEHICLE_DEFS, headingStep, sailSpeed, vehicleDef } from './vehicles';
 import { fighterLook } from './fight';
 import { ITEM_TEMPLATES } from '../systems/inventory/packs';
-import { specFromActorLook } from './chibi/spec';
+import { actorLookSchema, specFromActorLook } from './chibi/spec';
+import { PATRONS, PlatesJob, candleLevel, closingTime, diceRound, fireLevel, nightOf, overheard, patronsAt } from './tavern';
+import type { CaptionLine, GameStory } from './Captions';
+import { Captions, caption, showCaption } from './Captions';
+import type { Hint, HintId } from './hints';
+import { loadShown, nextHint, saveShown } from './hints';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -32,6 +42,12 @@ export interface GameOptions {
   watchPlayer?: (onChange: (spec: ChibiSpec) => void) => () => void;
   /** The tracker side of the game: items, falls, the story. Without it the map works on its own. */
   bridge?: GameBridge;
+  /** The narrator's words, shown as captions over the game. */
+  story?: GameStory;
+  /** Sound and touch (phase E); people's lines read aloud when `voices` is on. */
+  sound?: SoundPrefs & { voices: boolean };
+  /** The first time this world is played: the camera eases in on this line of narration. */
+  opening?: CaptionLine[] | null;
   onClose?: () => void;
 }
 
@@ -39,7 +55,54 @@ export interface GameOptions {
 export interface GameBridge {
   /** Items lying where the player is now, and what the player holds. */
   floorItems(): Omit<FloorItem, 'x' | 'y'>[];
-  heldItems(): { id: string; name: string }[];
+  heldItems(): { id: string; name: string; use?: 'eat' | 'drink' }[];
+  /** Eat or drink a held item (engine only). Returns what happened in words, or why not. */
+  use?(id: string): { ok: boolean; text: string };
+  /** Something done on the map, for the beat log (`big`: a new place, a discovery, a risk). */
+  did?(text: string, big?: boolean): void;
+  /** Something the player overheard (a rumour): told in the next beat, without counting as a thing done. */
+  heard?(text: string): void;
+  /** The people the story has here with the player, to stand on the map. */
+  people?(): GamePerson[];
+  /** A line from this person's bark bank (null while none is written yet); `look`: how the player looks now. */
+  bark?(id: string, kind: 'greet' | 'idle' | 'work' | 'complain' | 'react', look?: string): string | null;
+  /** A line this person says aloud to someone else here (overheard talk), with whether it is a lead. */
+  chat?(id: string): { to: string; line: string; lead: boolean } | null;
+  /** The world's clock: seconds and the hour of the day. */
+  clock?(): { seconds: number; hour: number };
+  /** Let time pass on the map (game seconds). */
+  passTime?(seconds: number): void;
+  /** The inn or tavern the player is in: its keeper on the map, and when the fire last had a log. */
+  tavern?(): { keeperId: string | null; lastLog: number | null } | null;
+  addLog?(): void;
+  /** How the player looks now, in the words people react to. */
+  looks?(): string[];
+  /** Someone noticed how the player looks: they remember it. */
+  noticed?(id: string, look: string): void;
+  /** Body cues before words: hunger and cold 0..1, a limp, breath fog, and a word only when it is serious. */
+  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null; hurt?: boolean };
+  /** The help-out job is done: a meal and a bed. */
+  jobDone?(keeper: string): void;
+  /** Closing time: take a room, or leave. */
+  closing?(choice: 'room' | 'leave', keeper: string): void;
+  /** A friendly game of dice was played. */
+  diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
+  /** "This felt off": keep the last turn, the engine's state, what the game saw and a screenshot. Returns the file name. */
+  feltOff?(note: string, game: Record<string, unknown>, screenshot: string | null): Promise<string>;
+  /** The weather where the player is, for the ambience: rain 0..1 (not snow), wind 0..1. */
+  weather?(): { rain: number; wind: number };
+  /** Read a person's line aloud through the host's text to speech. */
+  speak?(name: string, text: string): void;
+  /** Real art for a pack's props (next steps, phase D), by prop id; null when this host cannot keep it. */
+  bakedArt?(pack: string): Promise<Record<string, BakedArt>>;
+  /** True when an image model is set up in the host. */
+  canBake?(): boolean;
+  /** Paint one prop with the host's image model (kept for judging). */
+  bakeArt?(pack: string, id: string, def: PropDef): Promise<BakedArt>;
+  /** The player's verdict on a painted prop: keep it, or go back to the drawn look (false). */
+  judgeArt?(pack: string, id: string, kept: boolean): Promise<void>;
+  /** Look ahead: the player is walking toward this building's door; plan it now. */
+  prefetch?(buildingId: string): void;
   /** Pick an item up (to a free hand or the pack) or put a held one down here. Returns why it failed, or null. */
   pickUp(id: string): string | null;
   putDown(id: string): string | null;
@@ -85,6 +148,17 @@ export interface GameBridge {
   fight?: FightPort & { cards(): Card[]; told(summary: string): void };
   /** A giant stepped on someone who did not get clear (G8): the story tells what it did to them. */
   trampled?(name: string): void;
+}
+
+/** A person the story has here: their look in the creator's words, for a chibi on the map. */
+export interface GamePerson {
+  id: string;
+  name: string;
+  /** What the story says they look like (drives clothes and hair until art comes from the studio). */
+  description: string;
+  /** How they feel, a word or two from the tracker. */
+  mood: string;
+  heightM: number;
 }
 
 /** The land outdoors around the player: one place for a window of chunks, and where it lies on the map. */
@@ -162,6 +236,7 @@ export interface GameHandle {
   renderer: IsoRenderer;
   fight: MapFight | null;
   close: () => void;
+  audio: GameAudio;
 }
 
 const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
@@ -169,6 +244,12 @@ const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
 const paused = signal(false);
 const menuOpen = signal(false);
 const keysOpen = signal(false);
+/** The art sheet (next steps, phase D): paint the room's props with the player's image model, and judge them. */
+const artOpen = signal(false);
+const artBusy = signal<string | null>(null);
+const bakedNow = signal<Record<string, BakedArt>>({});
+/** The "this felt off" form (phase F): open, and what the player wrote. */
+const feltOff = signal<{ text: string; saving: boolean } | null>(null);
 const rebinding = signal<GameAction | null>(null);
 const prefs = signal<GamePrefs>(loadPrefs());
 const stats = signal<FrameStats | null>(null);
@@ -183,6 +264,19 @@ const POSE_LABEL: Record<Pose, string> = { stand: 'Standing', sit: 'Sitting', kn
 const knob = signal({ x: 0, y: 0 });
 const ring = signal<{ target: Target; name: string; verbs: Verb[]; x: number; y: number; at: number } | null>(null);
 const describe = signal<{ text: string; placeholder: string } | null>(null);
+/** The first-time hint on screen and where its glow sits (screen pixels; null = no glow, words only). */
+const hint = signal<{ hint: Hint; x: number; y: number } | null>(null);
+/** Speech bubbles over people's heads (barks), placed in screen pixels every frame. */
+const bubbles = signal<{ key: number; actor: string; text: string; until: number; x: number; y: number }[]>([]);
+let bubbleKey = 0;
+/** A body need only shows in words when it is serious (body cues come first). */
+const need = signal<string | null>(null);
+/** Closing time: the keeper asks you to take a room or leave. */
+const closingAsk = signal<{ keeper: string } | null>(null);
+/** The help-out job, kept while the game is open. */
+const plates = signal<PlatesJob | null>(null);
+/** Nights the keeper already called closing time. */
+const closingAsked = new Set<number>();
 let layoutMap: Map<string, string> | undefined;
 
 function setPrefs(change: Partial<GamePrefs>) {
@@ -190,10 +284,14 @@ function setPrefs(change: Partial<GamePrefs>) {
   savePrefs(prefs.value);
 }
 
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 function showToast(text: string) {
   toast.value = text;
-  setTimeout(() => {
-    if (toast.value === text) toast.value = null;
+  // One timer for the toast on screen: an earlier toast's timer must not cut a repeat of the same words short.
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastTimer = null;
+    toast.value = null;
   }, 3500);
 }
 
@@ -311,6 +409,11 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
           'pose',
         )}
         {tile('FPS meter', prefs.value.fps ? 'On' : 'Off', () => setPrefs({ fps: !prefs.value.fps }), 'fps')}
+        {tile('Stick', prefs.value.stick === 'right' ? 'Right thumb' : 'Left thumb', () => setPrefs({ stick: prefs.value.stick === 'right' ? 'left' : 'right' }), 'stick-side')}
+        {tile('Art', null, () => ((artOpen.value = true), (menuOpen.value = false)), 'art')}
+        {tile('This felt off', null, () => ((feltOff.value = { text: '', saving: false }), (menuOpen.value = false)), 'felt-off')}
+        {tile('Sound', prefs.value.muted ? 'Off' : 'On', () => setPrefs({ muted: !prefs.value.muted }), 'sound')}
+        {tile('Motion', prefs.value.calm ? 'Calm' : 'Lively', () => setPrefs({ calm: !prefs.value.calm }), 'motion')}
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
         {tile('Leave', null, () => handle.current?.close(), 'leave-tile')}
@@ -519,8 +622,27 @@ function PlaceView({
       }
     };
     let quietBoard = false;
+    /** The story's people here stand on the map, near the player at first and where they were left after. */
+    const syncPeople = () => {
+      if (!bridge?.people) return;
+      const list = bridge.people();
+      const want = new Set(list.map((p) => `npc:${p.id}`));
+      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id)) session.removeActor(a.id);
+      list.forEach((p, i) => {
+        const id = `npc:${p.id}`;
+        if (session.actors.some((a) => a.id === id)) return;
+        const pl = session.player;
+        const ang = (([...p.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 360) * Math.PI) / 180 + i;
+        const spot = session.nearestFree(pl, pl.x + Math.cos(ang) * 2.6, pl.y + Math.sin(ang) * 2.6, 4) ?? null;
+        if (!spot) return;
+        const spec = specFromActorLook({ ...fighterLook(`${p.name} ${p.description}`, '', 'npc'), mood: p.mood || 'calm' }, p.heightM, ITEM_TEMPLATES);
+        const a = session.addActor({ id, name: p.name, spec, at: [spot.x, spot.y], heightM: p.heightM, pose: 'stand', behavior: 'stand', route: [], wait: 4 });
+        session.lookAt(a, pl);
+      });
+    };
     const syncWorld = () => {
       if (!bridge) return;
+      syncPeople();
       syncVehicles();
       session.setFloorItems(bridge.floorItems(), layoutSpots);
       const st = bridge.strength();
@@ -611,7 +733,84 @@ function PlaceView({
         if (why) showToast(why);
         return;
       }
+      if (e.type === 'fall') {
+        // Game feel: dust where you land, and a squash.
+        renderer.squash(session.player);
+        renderer.puff(session.player.x, session.player.y, session.player.z, 'dust', e.harm ? 10 : 6);
+        audio.play('fall', e.harm ? 1.3 : 0.8);
+        if (e.harm) audio.buzz('fall');
+      }
+      if (e.type === 'did' && /^(opened|closed) /.test(e.text)) audio.play('door');
+      if (e.type === 'extra') return onExtra(e.verb, e.target);
       onGameEvent(e, session, bridge, saveLayout);
+    };
+    /** The tavern's keeper on the map (an `npc:` actor), when there is one. */
+    const keeperActor = () => {
+      const t = bridge?.tavern?.();
+      return t?.keeperId ? (session.actors.find((a) => a.id === `npc:${t.keeperId}`) ?? null) : null;
+    };
+    const isHearth = (pr: { def: { art: unknown } }) => !!pr.def.art && typeof pr.def.art === 'object' && (pr.def.art as { paint?: string }).paint === 'hearth';
+    session.extraVerbs = (t) => {
+      if (!bridge?.tavern?.()) return [];
+      const out: Verb[] = [];
+      if (t.kind === 'actor') {
+        const k = keeperActor();
+        if (k && t.id === k.id) {
+          const job = plates.value;
+          if (!job) out.push({ id: 'x:work', label: 'Ask for work' });
+          else if (job.done) out.push({ id: 'x:paid', label: 'Job done' });
+        }
+        if (t.id.startsWith('patron:') || (t.id.startsWith('npc:') && (!k || t.id !== k.id))) out.push({ id: 'x:dice', label: 'Dice' });
+        if (plates.value?.carrying && t.id.startsWith('patron:')) out.push({ id: 'x:serve', label: 'Serve a plate' });
+      } else if (t.kind === 'prop') {
+        const pr = session.grid.props[t.index];
+        if (!pr) return out;
+        if (isHearth(pr)) out.push({ id: 'x:log', label: 'Add wood' });
+        const job = plates.value;
+        if (job && !job.done && !job.carrying && /counter|bar/.test(pr.id)) out.push({ id: 'x:plate', label: 'Take a plate' });
+        if (job?.carrying && /table/.test(pr.id)) out.push({ id: 'x:serve', label: 'Serve the plate' });
+      }
+      return out;
+    };
+    const onExtra = (verb: string, t: Target) => {
+      const name = t.kind === 'actor' ? (session.actors.find((a) => a.id === t.id)?.name ?? 'them') : '';
+      switch (verb) {
+        case 'x:log':
+          bridge?.addLog?.();
+          audio.play('log');
+          renderer.puff(session.player.x, session.player.y, session.player.z, 'dust', 4);
+          return showToast('You set a log on the fire. It catches with a crackle.');
+        case 'x:work':
+          plates.value = new PlatesJob();
+          bridge?.did?.(`asked ${name} for work`);
+          return showToast(`${name}: "Plates, then. Three tables waiting. Do it and there's a hot meal and a bed in it."`);
+        case 'x:plate':
+          if (plates.value) {
+            audio.play('plate');
+            showToast(plates.value.take());
+            plates.value = Object.assign(Object.create(PlatesJob.prototype) as PlatesJob, plates.value);
+          }
+          return;
+        case 'x:serve':
+          if (plates.value) {
+            audio.play('plate');
+            showToast(plates.value.serve());
+            plates.value = Object.assign(Object.create(PlatesJob.prototype) as PlatesJob, plates.value);
+          }
+          return;
+        case 'x:paid':
+          plates.value = null;
+          audio.play('coin');
+          bridge?.jobDone?.(name);
+          return showToast(`${name} sets down a bowl of stew and a key on a string. "Fair work. Room at the top of the stairs."`);
+        case 'x:dice': {
+          const r = diceRound();
+          audio.play('dice');
+          const sum = (d: [number, number]) => d[0] + d[1];
+          bridge?.diced?.(name, r.result);
+          return showToast(`You throw ${r.mine.join(' and ')} (${sum(r.mine)}), ${name} throws ${r.theirs.join(' and ')} (${sum(r.theirs)}). ${r.result === 'win' ? 'You win!' : r.result === 'lose' ? 'You lose.' : 'A draw.'}`);
+        }
+      }
     };
     const unwatchWorld = bridge?.watch(syncWorld);
     void (outside ? Promise.resolve(null) : (bridge?.loadLayout(place.id) ?? Promise.resolve(null)))
@@ -628,6 +827,21 @@ function PlaceView({
       return { dx: stick.current.dx, dy: stick.current.dy };
     };
     const renderer = new IsoRenderer(session, pack, input);
+    // Sound and touch (phase E): one sound engine for the whole game view; browsers start it on the first tap.
+    const audio = gameAudio();
+    const soundPrefs = () => {
+      const base = opts.sound ?? { sound: true, music: true, volume: 0.6, haptics: true };
+      return { ...base, sound: base.sound && !prefs.value.muted };
+    };
+    audio.setPrefs(soundPrefs());
+    const wake = () => audio.wake();
+    window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('keydown', wake, true);
+    renderer.calm = prefs.value.calm || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    const unprefs = prefs.subscribe((pr) => {
+      renderer.calm = pr.calm || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+      audio.setPrefs(soundPrefs());
+    });
     // G7: aboard a ship the deck is a moving place: the crew walks its stations and the sea goes by.
     let voyage: ((dt: number) => void) | null = null;
     if (scene.ship && bridge?.ship) {
@@ -716,6 +930,14 @@ function PlaceView({
           if (w) {
             const sp = renderer.screenOf(e.at.x, e.at.y);
             floatText(w.word, sp.x, sp.y - 70 * renderer.zoom, w.tone);
+            // Game juice: a hit lands with a short freeze and a shake.
+            if (w.tone === 'hit') {
+              const hard = e.kind === 'fall' || e.kind === 'shove';
+              renderer.hit(hard ? 1.4 : 1);
+              audio.play(hard ? 'fall' : 'hit');
+              // The phone jolts when someone else lands a blow (most often on you).
+              if (e.actor !== 'player') audio.buzz(hard ? 'hard' : 'hit');
+            }
           }
         } else if (e.type === 'over') {
           fightPop.value = null;
@@ -887,13 +1109,39 @@ function PlaceView({
       .then((m) => (layoutMap = m))
       .catch(() => undefined);
 
-    renderer
-      .init(el, initial)
+    // Real art the player painted and has not turned down stands in for the drawn props (phase D).
+    const loadBaked = async () => {
+      if (!bridge?.bakedArt) return;
+      const all = await bridge.bakedArt(pack.id).catch(() => ({}) as Record<string, BakedArt>);
+      bakedNow.value = all;
+      const m = new Map<string, HTMLImageElement>();
+      await Promise.all(
+        Object.entries(all)
+          .filter(([, a]) => a.kept !== false)
+          .map(([id, a]) =>
+            new Promise<void>((res) => {
+              const img = new Image();
+              img.onload = () => (m.set(id, img), res());
+              img.onerror = () => res();
+              img.src = a.src;
+            }),
+          ),
+      );
+      renderer.baked = m;
+    };
+    loadBaked()
+      .then(() => renderer.init(el, initial))
       .then(() => {
         if (disposed) return renderer.destroy();
         started = performance.now();
         status.value = 'ready';
-        handle.current = { session, renderer, fight, close };
+        if (opts.opening && scene.n === 0) {
+          // The opening shot: the camera eases in from afar, one line of narration, and you have control.
+          const to = renderer.zoom;
+          renderer.easeZoom(to * 0.45, to, 2.6);
+          showCaption(opts.opening);
+        }
+        handle.current = { session, renderer, fight, close, audio };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
       })
@@ -903,8 +1151,261 @@ function PlaceView({
         status.value = 'error';
       });
 
+    // First-time hints in the world: a soft glow on the thing and a few words, once per device.
+    const shown = loadShown();
+    let hintSince = 0;
+    let hintScan = 0;
+    let startAt: { x: number; y: number } | null = null;
+    let raf = 0;
+    const markShown = (id: HintId) => {
+      shown.add(id);
+      saveShown(shown);
+      hint.value = null;
+    };
+    const hintFrame = (now: number) => {
+      raf = requestAnimationFrame(hintFrame);
+      if (!handle.current || session.paused || fight?.active) {
+        if (hint.value) hint.value = null;
+        return;
+      }
+      const p = session.player;
+      startAt ??= { x: p.x, y: p.y };
+      const cur = hint.value;
+      if (cur) {
+        // Walking a few steps answers the walk hint; the others fade after a while.
+        if (cur.hint.id === 'walk' ? Math.hypot(p.x - startAt.x, p.y - startAt.y) > 1.2 : now - hintSince > 7000) return markShown(cur.hint.id);
+        const at = cur.hint.target ? session.pointOf(cur.hint.target) : null;
+        const sp = at ? renderer.screenOf(at.x, at.y) : null;
+        if (sp && (Math.abs(sp.x - cur.x) > 0.5 || Math.abs(sp.y - cur.y) > 0.5)) hint.value = { ...cur, x: sp.x, y: sp.y };
+        return;
+      }
+      if (now - hintScan < 400) return;
+      hintScan = now;
+      const h = nextHint(session, shown);
+      if (!h) return;
+      const at = h.target ? session.pointOf(h.target) : null;
+      const sp = at ? renderer.screenOf(at.x, at.y) : { x: -1, y: -1 };
+      hintSince = now;
+      hint.value = { hint: h, x: sp.x, y: sp.y };
+    };
+    raf = requestAnimationFrame(hintFrame);
+
+    // People talk (bark banks, played at once): a greeting when you walk up, chatter now and then.
+    // Look ahead: walking toward a house door outdoors plans the building before you reach it.
+    const greeted = new Set<string>();
+    const lastLine = new Map<string, string>();
+    const prefetched = new Set<string>();
+    let nextChatter = performance.now() + 9000 + Math.random() * 8000;
+    let lifeScan = 0;
+    let raf2 = 0;
+    const say = (actor: string, text: string, now: number) => {
+      lastLine.set(actor, text);
+      if (opts.sound?.voices && actor.startsWith('npc:') && !text.startsWith('…') && text !== '(murmuring)') {
+        const who = session.actors.find((a) => a.id === actor);
+        if (who) bridge?.speak?.(who.name, text);
+      }
+      const until = now + Math.max(2600, Math.min(6000, text.length * 70));
+      bubbles.value = [...bubbles.value.filter((b) => b.actor !== actor).slice(-2), { key: ++bubbleKey, actor, text, until, x: -999, y: -999 }];
+    };
+    const noticed = new Set<string>();
+    const greetedAt = new Map<string, number>();
+    let nextOverheard = performance.now() + 25000;
+    let nextTime = performance.now() + 30000;
+    let nextTavern = 0;
+    let nextBreath = 0;
+    let nextGrowl = performance.now() + 25000;
+    let bodyAt = 0;
+    let nextHeart = 0;
+    let stepFrom: { x: number; y: number } | null = null;
+    let lastPatrons = -1;
+    let turned = false;
+    /** The tavern's hours: patrons come and go, candles burn down, the fire dies without logs, closing time. */
+    const tavernTick = (now: number) => {
+      const t = bridge?.tavern?.();
+      const clock = bridge?.clock?.();
+      const weather = bridge?.weather?.() ?? { rain: 0, wind: 0 };
+      if (!t || !clock) {
+        renderer.setLightLevels(1, 1);
+        audio.setAmbience(ambienceFor({ outside, tavern: false, patrons: 0, fire: 0, ...weather }));
+        return;
+      }
+      const fire = fireLevel(clock.seconds - (t.lastLog ?? clock.seconds - 3600));
+      renderer.setLightLevels(candleLevel(clock.hour), fire);
+      const want = Math.min(PATRONS.length, patronsAt(clock.hour));
+      audio.setAmbience(ambienceFor({ outside, tavern: true, patrons: want, fire, ...weather }));
+      if (want !== lastPatrons) {
+        lastPatrons = want;
+        for (const a of [...session.actors]) if (a.id.startsWith('patron:') && Number(a.id.slice(7)) >= want) session.removeActor(a.id);
+        const seats = session.grid.props.filter((pr) => pr.def.seatM);
+        for (let i = 0; i < want; i++) {
+          const id = `patron:${i}`;
+          if (session.actors.some((a) => a.id === id)) continue;
+          const def = PATRONS[i]!;
+          const seat = seats[(i * 3 + 1) % Math.max(1, seats.length)];
+          const pl = session.player;
+          // On the chair itself (it blocks that tile already), so the room's walkways stay clear.
+          const spot = seat ? { x: seat.c + 0.5, y: seat.r + 0.5 } : session.nearestFree(pl, pl.x + 3 + i, pl.y + 2, 4);
+          if (!spot) continue;
+          const spec = specFromActorLook(actorLookSchema.parse(def.look), 1.7, ITEM_TEMPLATES);
+          session.addActor({ id, name: def.name, spec, at: [spot.x, spot.y], heightM: 1.7, pose: seat ? 'sit' : 'stand', behavior: 'stand', route: [], wait: 6 });
+        }
+      }
+      // Heads turn when you come in: one after another, the room looks at the stranger.
+      if (!turned) {
+        turned = true;
+        session.actors.forEach((a, i) => setTimeout(() => !disposed && session.lookAt(a, session.player), 250 + i * 320));
+      }
+      if (closingTime(clock.hour) && !closingAsked.has(nightOf(clock.seconds))) {
+        closingAsked.add(nightOf(clock.seconds));
+        const k = keeperActor();
+        const name = k?.name ?? 'The keeper';
+        if (k) {
+          session.lookAt(k, session.player);
+          say(k.id, 'Closing up! A room for the night, or out the door with you.', now);
+        }
+        closingAsk.value = { keeper: name };
+      }
+    };
+    /** Body cues before words: breath fog in the cold, a shiver, a limp, a growling stomach; words only when serious. */
+    const bodyTick = (now: number) => {
+      if (!bridge?.body) return;
+      if (now - bodyAt < 1000) return;
+      bodyAt = now;
+      const b = bridge.body();
+      renderer.cues.shiver = b.cold >= 0.3 ? b.cold : 0;
+      renderer.cues.limp = b.limp;
+      const p = session.player;
+      if (b.breath && now >= nextBreath) {
+        nextBreath = now + 1600;
+        renderer.puff(p.x, p.y, p.z, 'breath', 2);
+      }
+      if (b.hunger >= 0.5 && now >= nextGrowl) {
+        nextGrowl = now + 40000 + Math.random() * 20000;
+        say('player', '*grrrowl*', now);
+      }
+      need.value = b.serious;
+      // Badly hurt: a heartbeat you hear and feel.
+      if (b.hurt && now >= nextHeart) {
+        nextHeart = now + 1100;
+        audio.play('heart');
+        audio.buzz('heart');
+      }
+      audio.setMood(fight?.active ? 'tense' : b.hurt ? 'sad' : 'calm');
+    };
+    const life = (now: number) => {
+      raf2 = requestAnimationFrame(life);
+      if (!handle.current) return;
+      // Bubbles follow their speakers.
+      if (bubbles.value.length) {
+        const next = bubbles.value
+          .filter((b) => b.until > now)
+          .map((b) => {
+            const a = b.actor === 'player' ? session.player : session.actors.find((x) => x.id === b.actor);
+            if (!a) return null;
+            const sp = renderer.screenOf(a.x, a.y);
+            return { ...b, x: sp.x, y: sp.y - 62 * renderer.scale * (a.heightM / 1.7) };
+          })
+          .filter((b): b is NonNullable<typeof b> => !!b);
+        const moved = next.length !== bubbles.value.length || next.some((b, i) => Math.abs(b.x - bubbles.value[i]!.x) > 0.5 || Math.abs(b.y - bubbles.value[i]!.y) > 0.5);
+        if (moved) bubbles.value = next;
+      }
+      // Footsteps: one every 0.7 m walked.
+      const pl = session.player;
+      if (!pl.moving || pl.air) stepFrom = { x: pl.x, y: pl.y };
+      else if (!stepFrom) stepFrom = { x: pl.x, y: pl.y };
+      else if (Math.hypot(pl.x - stepFrom.x, pl.y - stepFrom.y) > 0.7) {
+        stepFrom = { x: pl.x, y: pl.y };
+        audio.play('step', outside ? 0.8 : 1);
+      }
+      if (now - lifeScan < 300 || session.paused || fight?.active || !bridge) return;
+      lifeScan = now;
+      const p = session.player;
+      // One bark bank per look: the greeting, chatter and reactions all come from the bank written for how you look now.
+      const lookNow = bridge.looks?.().join(', ') ?? '';
+      if (bridge.bark) {
+        for (const a of session.actors) {
+          if (!a.id.startsWith('npc:') || greeted.has(a.id)) continue;
+          if (Math.hypot(a.x - p.x, a.y - p.y) > 2.2) continue;
+          const line = bridge.bark(a.id.slice(4), 'greet', lookNow);
+          if (!line) continue;
+          greeted.add(a.id);
+          greetedAt.set(a.id, now);
+          session.lookAt(a, p);
+          say(a.id, line, now);
+          break;
+        }
+        if (now >= nextChatter) {
+          nextChatter = now + 14000 + Math.random() * 16000;
+          const near = session.actors.filter((a) => a.id.startsWith('npc:') && Math.hypot(a.x - p.x, a.y - p.y) < 9);
+          const a = near[Math.floor(Math.random() * near.length)];
+          if (a) {
+            const kind = (['idle', 'work', 'work', 'complain'] as const)[Math.floor(Math.random() * 4)]!;
+            const line = bridge.bark(a.id.slice(4), kind, lookNow);
+            if (line && line !== lastLine.get(a.id)) say(a.id, line, now);
+          }
+        }
+      }
+      // Felt time: the clock runs while you are on the map (three game minutes for every half minute of play).
+      if (bridge.passTime && now >= nextTime) {
+        nextTime = now + 30000;
+        bridge.passTime(180);
+      }
+      if (now >= nextTavern) {
+        nextTavern = now + 2000;
+        tavernTick(now);
+      }
+      bodyTick(now);
+      // People notice how you look when you come near: a reaction, and they remember it.
+      if (bridge.bark && lookNow) {
+        for (const a of session.actors) {
+          if (!a.id.startsWith('npc:') || noticed.has(a.id) || now - (greetedAt.get(a.id) ?? Infinity) < 3200) continue;
+          if (Math.hypot(a.x - p.x, a.y - p.y) > 3.5) continue;
+          const line = bridge.bark(a.id.slice(4), 'react', lookNow);
+          if (!line) continue;
+          noticed.add(a.id);
+          bridge.noticed?.(a.id.slice(4), lookNow);
+          say(a.id, line, now);
+          break;
+        }
+      }
+      // Overheard talk: two of them speak to each other; near enough you hear it all, further only some.
+      if (bridge.chat && now >= nextOverheard) {
+        nextOverheard = now + 20000 + Math.random() * 20000;
+        const talkers = session.actors.filter((a) => a.id.startsWith('npc:'));
+        const a = talkers[Math.floor(Math.random() * talkers.length)];
+        const c = a ? bridge.chat(a.id.slice(4)) : null;
+        if (a && c) {
+          const d = Math.hypot(a.x - p.x, a.y - p.y);
+          const heard = overheard(c.line, d);
+          const listener = session.actors.find((x) => x !== a && (x.name === c.to || x.id.startsWith('patron:')));
+          if (listener) session.lookAt(a, listener);
+          say(a.id, heard.text, now);
+          if (heard.whole && c.lead) bridge.heard?.(`overheard ${a.name} tell ${c.to}: "${c.line}"`);
+        }
+      }
+      if (outside && bridge.prefetch) {
+        for (const pr of session.grid.props) {
+          const b = pr.params.building;
+          if (typeof b !== 'string' || prefetched.has(b)) continue;
+          if (Math.hypot(pr.c + 0.5 - p.x, pr.r + 0.5 - p.y) > 7) continue;
+          prefetched.add(b);
+          bridge.prefetch(b);
+        }
+      }
+    };
+    raf2 = requestAnimationFrame(life);
+
     return () => {
+      cancelAnimationFrame(raf2);
+      unprefs();
+      window.removeEventListener('pointerdown', wake, true);
+      window.removeEventListener('keydown', wake, true);
+      bubbles.value = [];
+      need.value = null;
+      closingAsk.value = null;
       disposed = true;
+      cancelAnimationFrame(raf);
+      hint.value = null;
       unwatch?.();
       unwatchWorld?.();
       if (saveTimer) {
@@ -928,7 +1429,7 @@ function PlaceView({
 
   const s = stats.value;
   return (
-    <div class="iee-game" data-testid="iee-game" data-status={status.value}>
+    <div class={`iee-game ${prefs.value.stick === 'right' ? 'is-stick-right' : ''}`} data-testid="iee-game" data-status={status.value}>
       <div ref={host} class="iee-game__view" />
       {status.value === 'loading' && <div class="iee-game__center">Setting the scene…</div>}
       {status.value === 'error' && (
@@ -959,6 +1460,75 @@ function PlaceView({
       )}
       {paused.value && <div class="iee-game__paused">Paused</div>}
       {toast.value && <div class="iee-game__toast">{toast.value}</div>}
+      {hint.value && <HintView />}
+      <Bubbles />
+      {need.value && (
+        <div class="iee-game__need" data-testid="iee-game-need">
+          {need.value}
+        </div>
+      )}
+      {closingAsk.value && (
+        <div class="iee-game__closing" data-testid="iee-game-closing">
+          <p>{closingAsk.value.keeper} is closing up for the night.</p>
+          <div class="iee-game__row">
+            <button
+              type="button"
+              class="iee-game__tile"
+              onClick={() => {
+                opts.bridge?.closing?.('room', closingAsk.value?.keeper ?? 'the keeper');
+                closingAsk.value = null;
+              }}
+              data-testid="iee-game-closing-room"
+            >
+              Take a room
+            </button>
+            <button
+              type="button"
+              class="iee-game__tile"
+              onClick={() => {
+                opts.bridge?.closing?.('leave', closingAsk.value?.keeper ?? 'the keeper');
+                closingAsk.value = null;
+                onExit(null, null, 'out');
+              }}
+              data-testid="iee-game-closing-leave"
+            >
+              Leave
+            </button>
+          </div>
+        </div>
+      )}
+      <Captions hold={!!describe.value} />
+      {!describe.value && !inFight() && (caption.value?.chips?.length ?? 0) > 0 && (
+        <div class="iee-game__chips iee-game__chips--quick" data-testid="iee-game-quick-chips">
+          {caption.value!.chips!.map((c) => (
+            <button
+              type="button"
+              key={c}
+              class="iee-game__chip"
+              onClick={() => {
+                ring.value = null;
+                describe.value = { text: c, placeholder: 'Say or do something' };
+              }}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+      {!inFight() && (
+        <button
+          type="button"
+          class="iee-game__say"
+          onClick={() => {
+            ring.value = null;
+            describe.value = { text: '', placeholder: 'Say or do something' };
+          }}
+          aria-label="Say or do something"
+          data-testid="iee-game-say"
+        >
+          💬
+        </button>
+      )}
       {touchUi.value && !inFight() && <Joystick stick={stick} />}
       {touchUi.value && !inFight() && (
         <button
@@ -984,6 +1554,20 @@ function PlaceView({
       <Describe bridge={opts.bridge} />
       <Menu handle={handle} />
       {keysOpen.value && <KeysPanel />}
+      {feltOff.value && <FeltOff bridge={opts.bridge} handle={handle} place={scene.def} />}
+      {artOpen.value && (
+        <ArtSheet
+          bridge={opts.bridge}
+          pack={scene.pack}
+          ids={roomArt(handle.current?.session ?? null)}
+          reload={() => {
+            const ss = handle.current?.session;
+            if (!ss) return;
+            if (scene.origin === null) opts.bridge?.saveLayout(scene.def.id, ss.layout());
+            onExit(scene.def.id, [ss.player.x, ss.player.y], 'here');
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1013,6 +1597,15 @@ function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | u
       return;
     case 'layout':
       return saveLayout();
+    case 'did':
+      bridge?.did?.(e.text, e.big);
+      return;
+    case 'use': {
+      if (!bridge?.use) return showToast('Eating and drinking need a tracked chat.');
+      const r = bridge.use(e.id);
+      showToast(r.ok ? `You ${r.text}.` : r.text);
+      return;
+    }
     case 'room': {
       const id = session.place.rooms[e.index]?.placeId;
       if (id) bridge?.enterRoom(id);
@@ -1028,6 +1621,7 @@ function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | u
         if (text) found.push(text);
       }
       showToast(found.length ? found.join(' ') : 'You search carefully and find nothing out of place.');
+      bridge?.did?.(found.length ? `searched and found: ${found.join(' ')}` : 'searched and found nothing', found.length > 0);
       return;
     }
     case 'pickUp': {
@@ -1052,6 +1646,7 @@ function onGameEvent(e: GameEvent, session: PlaceSession, bridge: GameBridge | u
       const word = e.harm.type === 'bruise' ? 'bruised' : e.harm.type === 'fracture' ? 'a broken bone in your' : 'a crushed';
       showToast(`You fall ${m} m and land hard: ${word} ${e.harm.part}.`);
       bridge?.hurt({ type: e.harm.type, part: e.harm.part, severity: e.harm.severity, cause: `fell ${m} m` });
+      bridge?.did?.(`fell ${m} m and landed hard (${e.harm.type}, ${e.harm.part})`, true);
       return;
     }
   }
@@ -1105,6 +1700,197 @@ function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; brid
   );
 }
 
+/** What the game view saw, for a "this felt off" report. */
+function gameState(h: GameHandle, place: PlaceDef): Record<string, unknown> {
+  const s = h.session;
+  const p = s.player;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return {
+    place: { id: place.id, name: place.name },
+    player: { x: round(p.x), y: round(p.y), z: round(p.z), pose: p.pose, moving: p.moving, seat: !!p.seat },
+    actors: s.actors.map((a) => ({ id: a.id, name: a.name, x: round(a.x), y: round(a.y), pose: a.pose })),
+    paused: s.paused,
+    fight: !!h.fight?.active,
+    caption: caption.value?.lines.map((l) => l.text) ?? null,
+    toast: toast.value,
+    bubbles: bubbles.value.map((b) => ({ actor: b.actor, text: b.text })),
+    sounds: h.audio.recent.slice(-12),
+    ambience: h.audio.ambience,
+    prefs: { ...prefs.value, keys: undefined },
+    view: { zoom: round(h.renderer.zoom), quality: actualQuality.value, fps: stats.value?.fps ?? null },
+  };
+}
+
+function FeltOff({ bridge, handle, place }: { bridge?: GameBridge; handle: { current: GameHandle | null }; place: PlaceDef }) {
+  const f = feltOff.value;
+  if (!f) return null;
+  const save = async () => {
+    const h = handle.current;
+    if (!bridge?.feltOff || !h) {
+      feltOff.value = null;
+      return showToast('Reports need a tracked chat.');
+    }
+    feltOff.value = { ...f, saving: true };
+    try {
+      const shot = await h.renderer.snapshot();
+      const name = await bridge.feltOff(f.text, gameState(h, place), shot);
+      showToast(`Saved for later: ${name}. Thank you.`);
+    } catch (err) {
+      showToast(`Could not save the report: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    feltOff.value = null;
+  };
+  return (
+    <div class="iee-game__scrim" onClick={() => !f.saving && (feltOff.value = null)}>
+      <form
+        class="iee-game__describe"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        data-testid="iee-game-felt-off"
+      >
+        <b>This felt off</b>
+        <p class="iee-game__art-note">The last turn, what the game knows and a picture of the map are kept on this device and downloaded as a file. What broke the spell?</p>
+        <textarea value={f.text} rows={3} placeholder="Optional: what felt wrong" ref={(el) => el?.focus()} onInput={(e) => (feltOff.value = { ...f, text: (e.target as HTMLTextAreaElement).value })} data-testid="iee-game-felt-off-text" />
+        <div class="iee-game__row">
+          <button type="button" class="iee-game__tile" disabled={f.saving} onClick={() => (feltOff.value = null)}>
+            Cancel
+          </button>
+          <button type="submit" class="iee-game__tile" disabled={f.saving} data-testid="iee-game-felt-off-save">
+            {f.saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** The props in this place that can take real art (drawn props standing on the floor), most important first. */
+function roomArt(session: PlaceSession | null): { id: string; def: PropDef }[] {
+  if (!session) return [];
+  const seen = new Map<string, PropDef>();
+  for (const pr of session.grid.props) {
+    const art = pr.def.art;
+    if (pr.def.onWall || !('paint' in art) || !PROPS[art.paint] || seen.has(pr.id)) continue;
+    seen.set(pr.id, pr.def);
+  }
+  const rank = (id: string) => {
+    const i = (BAKE_LIST as readonly string[]).indexOf(id);
+    return i < 0 ? 99 : i;
+  };
+  return [...seen].map(([id, def]) => ({ id, def })).sort((a, b) => rank(a.id) - rank(b.id));
+}
+
+function ArtSheet({ bridge, pack, ids, reload }: { bridge?: GameBridge; pack: Pack; ids: { id: string; def: PropDef }[]; reload: () => void }) {
+  const all = bakedNow.value;
+  const busy = artBusy.value;
+  const can = !!bridge?.bakeArt && !!bridge.canBake?.();
+  const paint = async (list: { id: string; def: PropDef }[]) => {
+    if (!bridge?.bakeArt || artBusy.value) return;
+    let done = 0;
+    for (const [i, x] of list.entries()) {
+      artBusy.value = `Painting the ${x.def.name} (${i + 1} of ${list.length})…`;
+      try {
+        const a = await bridge.bakeArt(pack.id, x.id, x.def);
+        bakedNow.value = { ...bakedNow.value, [x.id]: a };
+        done++;
+      } catch (err) {
+        showToast(`The image model did not answer: ${err instanceof Error ? err.message : String(err)}`);
+        break;
+      }
+    }
+    artBusy.value = null;
+    if (done) reload();
+  };
+  const judge = async (id: string, kept: boolean) => {
+    if (!bridge?.judgeArt) return;
+    await bridge.judgeArt(pack.id, id, kept);
+    const a = bakedNow.value[id];
+    if (a) bakedNow.value = { ...bakedNow.value, [id]: { ...a, kept } };
+    reload();
+  };
+  const missing = ids.filter((x) => !all[x.id]);
+  return (
+    <div class="iee-game__art" data-testid="iee-game-art-sheet">
+      <div class="iee-game__art-head">
+        <b>Real art</b>
+        <button type="button" class="iee-game__btn" onClick={() => (artOpen.value = false)} aria-label="Close" data-testid="iee-game-art-close">
+          ✕
+        </button>
+      </div>
+      {!can && <p class="iee-game__art-note">Set up image generation in SillyTavern (Extensions › Image Generation) to paint this room with your own image model.</p>}
+      {can && (
+        <p class="iee-game__art-note">
+          {busy ?? (missing.length ? `Paint ${missing.length} thing${missing.length === 1 ? '' : 's'} in this room with your image model, then keep what you like.` : 'Everything here is painted. Keep what you like; the rest goes back to the drawn look.')}
+        </p>
+      )}
+      {can && missing.length > 0 && (
+        <button type="button" class="iee-game__tile" disabled={!!busy} onClick={() => void paint(missing)} data-testid="iee-game-art-paint">
+          Paint the room
+        </button>
+      )}
+      <ul class="iee-game__art-list">
+        {ids.map((x) => {
+          const a = all[x.id];
+          const state = !a ? 'Drawn' : a.kept === null ? 'New: keep it?' : a.kept ? 'Kept' : 'Drawn (turned down)';
+          return (
+            <li key={x.id} data-testid={`iee-art-${x.id}`} data-state={!a ? 'none' : a.kept === null ? 'new' : a.kept ? 'kept' : 'drawn'}>
+              <span class="iee-game__art-thumb">{a && a.kept !== false ? <img src={a.src} alt="" /> : null}</span>
+              <span class="iee-game__art-name">
+                {x.def.name}
+                <small>{state}</small>
+              </span>
+              {a && a.kept !== true && (
+                <button type="button" class="iee-game__chip" disabled={!!busy} onClick={() => void judge(x.id, true)} data-testid={`iee-art-keep-${x.id}`}>
+                  Keep
+                </button>
+              )}
+              {a && a.kept !== false && (
+                <button type="button" class="iee-game__chip" disabled={!!busy} onClick={() => void judge(x.id, false)} data-testid={`iee-art-drawn-${x.id}`}>
+                  Drawn
+                </button>
+              )}
+              {can && (
+                <button type="button" class="iee-game__chip" disabled={!!busy} onClick={() => void paint([x])} data-testid={`iee-art-redo-${x.id}`}>
+                  {a ? 'Redo' : 'Paint'}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Bubbles() {
+  return (
+    <>
+      {bubbles.value.map((b) => (
+        <div key={b.key} class="iee-game__bubble" style={{ left: `${b.x}px`, top: `${b.y}px` }} data-testid="iee-game-bubble">
+          {b.text}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function HintView() {
+  const h = hint.value;
+  if (!h) return null;
+  const glow = h.x >= 0;
+  return (
+    <>
+      {glow && <div class="iee-game__glow" style={{ left: `${h.x}px`, top: `${h.y}px` }} aria-hidden="true" />}
+      <div class={`iee-game__tip ${glow ? '' : 'is-plain'}`} style={glow ? { left: `${h.x}px`, top: `${h.y - 46}px` } : undefined} data-testid={`iee-game-hint-${h.hint.id}`}>
+        {h.hint.text}
+      </div>
+    </>
+  );
+}
+
 function Describe({ bridge }: { bridge?: GameBridge }) {
   const d = describe.value;
   if (!d) return null;
@@ -1127,6 +1913,15 @@ function Describe({ bridge }: { bridge?: GameBridge }) {
         }}
         data-testid="iee-game-describe"
       >
+        {(caption.value?.chips?.length ?? 0) > 0 && (
+          <div class="iee-game__chips" data-testid="iee-game-chips">
+            {caption.value!.chips!.map((c) => (
+              <button type="button" key={c} class="iee-game__chip" onClick={() => (describe.value = { ...d, text: c })}>
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
         <textarea value={d.text} placeholder={d.placeholder} rows={3} ref={(el) => el?.focus()} onInput={(e) => (describe.value = { ...d, text: (e.target as HTMLTextAreaElement).value })} data-testid="iee-game-describe-text" />
         <div class="iee-game__row">
           <button type="button" class="iee-game__tile" onClick={() => (describe.value = null)}>
@@ -1150,9 +1945,14 @@ export function mountGame(opts: GameOptions): () => void {
   paused.value = false;
   status.value = 'loading';
   let closed = false;
+  caption.value = null;
+  const unstory = opts.story?.watch((c) => (caption.value = c));
   const close = () => {
     if (closed) return;
     closed = true;
+    closeAudio();
+    unstory?.();
+    caption.value = null;
     render(null, root);
     root.remove();
     menuOpen.value = false;

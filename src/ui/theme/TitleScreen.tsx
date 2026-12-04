@@ -2,6 +2,8 @@ import { signal } from '@preact/signals';
 import type { EngineApp } from '../../app';
 import { CONTENT_TAG, NARRATOR_AVATAR } from '../../content/card';
 import { openNarrator } from '../../content/install';
+import { step, templates } from '../creator/store';
+import { show } from '../state';
 
 /** Dismissed for this session ("Other stories"): the host's own welcome page shows instead. */
 const dismissed = signal(false);
@@ -17,11 +19,16 @@ export function TitleScreen({ app }: { app: EngineApp }) {
   if (!port || !s.enabled || !s.look.game || app.status.value !== 'no-chat' || dismissed.value) return null;
   const installed = !!port.findCard(NARRATOR_AVATAR, CONTENT_TAG);
 
-  const go = async (what: 'continue' | 'new') => {
+  const go = async (what: 'continue' | 'new' | 'saved') => {
     busy.value = what;
     try {
       if (!(await openNarrator(app))) throw new Error('The narrator card is not installed');
-      if (what === 'new') await app.host.newChat();
+      if (what !== 'continue') await app.host.newChat();
+      if (what === 'saved') {
+        // The creator's first step lists the saved characters.
+        step.value = 'mode';
+        show('creator');
+      }
     } catch (error) {
       console.error('[Immersive Engine] title screen', error);
       port.notify(error instanceof Error ? error.message : String(error), 'warning');
@@ -44,6 +51,11 @@ export function TitleScreen({ app }: { app: EngineApp }) {
         <button type="button" class="iee-title__btn" disabled={!!busy.value} onClick={() => void go('new')} data-testid="iee-title-new">
           {busy.value === 'new' ? 'Starting…' : 'New game'}
         </button>
+        {templates.value.length > 0 && (
+          <button type="button" class="iee-title__btn" disabled={!!busy.value} onClick={() => void go('saved')} data-testid="iee-title-saved">
+            {busy.value === 'saved' ? 'Starting…' : 'Saved characters'}
+          </button>
+        )}
         <button type="button" class="iee-title__btn iee-title__btn--quiet" onClick={() => (dismissed.value = true)} data-testid="iee-title-other">
           Other stories
         </button>

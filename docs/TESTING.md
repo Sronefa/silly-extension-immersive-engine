@@ -198,3 +198,38 @@ and the persona are installed and connected; switching the engine off and on rem
 fold behind Backstage; the title screen starts a new game; the persona takes the created character's name; the
 game look alone can be switched off. `scripts/st-use-stub.mjs` starts the other tests with Backstage folding off
 and the narrator's first automatic opening already done, since they drive SillyTavern's own icons and characters.
+
+`tests/browser/st-landing.spec.ts` checks landing straight in the game (next steps, phase A): New game on the title
+screen opens the creator by itself, the game opens once the character exists with the opening shot (the camera eases
+in, the narrator's first line as a caption, the walk hint), something said from the game comes back as a caption,
+leaving keeps the game closed, and Continue after a reload lands in the game without the opening shot.
+`tests/game/landing.test.ts` covers the hints, caption lines and reading time in Node.
+
+`tests/browser/st-seamless.spec.ts` checks seamless play (next steps, phase B): a barmaid present in the story stands
+on the map and greets the player from her bark bank (one side call), drinking from a mug in hand takes no narrator
+call, a run of small things (the drink, a search, putting the mug down) becomes one narrated beat after a pause,
+the beat shows as a caption with three reply chips, and the stick moves to the right thumb. The stub answers
+`[Immersive Engine · barks]`, `[Immersive Engine · reply chips]` and beats (`[A beat of play on the map.`).
+`tests/game/seamless.test.ts` covers the beat rules, bark banks, chips, side-model routes and the narrator retry.
+
+`tests/browser/st-slice.spec.ts` checks the slice's feel (next steps, phase C) in the Tallow Candle at seven in the
+evening: five patrons sit down, the candles are lit and the fire is low, Odo Brack greets a soaked player, reacts to
+it and remembers it, adding wood brings the fire up, the plates job (three plates) earns a meal, a game of dice with a
+patron, and at 23:00 the closing call (Take a room goes to the story), plus the Motion toggle.
+`tests/game/slice.test.ts` covers the tavern's hours, candles, fire, closing night, plates, dice, look words,
+overheard talk and putting the slice on the world map.
+
+`tests/browser/st-art.spec.ts` checks real art (next steps, phase D): menu › Art paints every prop standing in the
+room with SillyTavern's image source (the stub answers `isometric game asset` prompts with a purple box on white),
+the room rebuilds with the art in it, and keeping the chair and sending the counter back to the drawn look stick.
+`tests/game/artbake.test.ts` covers the prompt, trimming and fitting the image onto the drawn prop.
+
+`tests/browser/st-sound.spec.ts` checks sound and touch (next steps, phase E): the first tap starts the sound with an
+inn's crowd and fire in the ambience, the keeper's greeting is read aloud with voices on (TTS replaced by a recorder),
+a door creaks, a hard fall thuds and vibrates the phone (`navigator.vibrate` recorded), a grave wound brings the
+heartbeat, and menu › Sound mutes it. `tests/game/audio.test.ts` covers the ambience per place, the music notes and
+the defaults.
+
+`tests/browser/st-felt-off.spec.ts` checks "this felt off" (next steps, phase F): from the game menu, a note and Save
+download a report with the note, the last turn, the world, the game view's state and a JPEG of the map, and keep it on
+the device. `tests/game/report.test.ts` covers the last turn and the file name.

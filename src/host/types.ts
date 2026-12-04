@@ -36,6 +36,8 @@ export type HostEvent =
   | 'message-deleted'
   | 'generation-ended'
   | 'generation-started'
+  /** A streamed reply grew: `(textSoFar)`. */
+  | 'stream-token'
   /** A message was (re)drawn in the chat: `(messageId)`. */
   | 'message-rendered'
   /** Older messages were drawn at the top of the chat. */
@@ -115,6 +117,8 @@ export interface HostAdapter {
   /** Register a slash command (e.g. "iee-lore"); `run` gets the text after the command and returns a reply. */
   registerCommand(name: string, help: string, run: (args: string) => Promise<string> | string): void;
   readonly images: ImagePort;
+  /** Read a line aloud through the host's text to speech, in this person's voice when one is set (optional). */
+  speak?(voice: string, text: string): Promise<void>;
   /** True when a new chat can be started (a character or group is open). */
   canStartChat(): boolean;
   /** Start a new chat with the open character; resolves with the new chat id once it is open. */

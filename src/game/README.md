@@ -78,6 +78,60 @@ map: they step over things a third of their height and onto roofs, the camera pu
 underfoot (saved; crouch for careful steps), and small people throw themselves clear or are stepped on, which the
 story then tells. All art for G6 to G8 is placeholder painting; see the asset wishlist.
 
+Landing (next steps, phase A): the game is the main screen. `src/ui/autoplay.ts` opens it by itself when a chat
+with a character opens (setting `game.autoOpen`); a fresh chat with the engine's narrator opens the creator first,
+and the game follows once the character exists. The first time a world is played the camera eases in on the first
+line of the narrator's opening (`renderer.easeZoom`). The narrator's words show as captions over the game while they
+stream (`Captions.tsx`, fed from the chat by `storyFor` in `src/ui/game.ts`; setting `game.captions`); 💬 says or
+does something, ❝ shows the last words again. First-time hints live in the world (`hints.ts`): a soft glow and a
+few words on the first door, person and item near you, once per device (localStorage `iee:hints`). Leaving the
+game (‹) keeps it closed in that chat until another chat opens.
+
+Seamless play (next steps, phase B): doors, sitting, picking up, putting down, eating and drinking (`use:` on the
+self ring) and walking are the engine's alone, with no AI call. What you do goes on a beat log (`beats.ts`, kept
+in `src/ui/game.ts`): small things pile up, and the narrator writes one short beat when something matters (a new
+place, a discovery, a fall) or after a 20 s pause that follows three small things; saying something covers them
+instead. The story's people present stand on the map (`bridge.people`) and talk from bark banks (`src/ai/barks.ts`:
+greet when you walk up, chatter now and then, as bubbles), written by a cheap side call and refreshed when their
+mood or the situation changes. Look ahead: walking toward a house door plans the building (`bridge.prefetch`), and
+when someone speaks to you three reply chips (`src/ai/chips.ts`) wait above the composer. When the narrator fails,
+one quiet retry, then an engine line and a Backstage note (`safeNarrate`). The stick goes on either thumb (menu ›
+Stick). Side calls go to the side model chosen in the Extensions panel (`gateway.side`, `SIDE_JOBS`).
+
+The slice's feel (next steps, phase C): the first polished slice is the Tallow Candle in Hollowmere with the east
+road to Ashford (`src/content/slice.ts`, on a PLACEHOLDER atlas spot until the world atlas is baked; it is the
+creator's default start). Time you can feel in a tavern (`tavern.ts`, any inn or tavern): the clock runs on the map
+(3 game minutes per 30 s), patrons sit at the chairs by the hour (full at evening), candles burn down from dusk, the
+fire dies over 3 hours unless you add wood, and at 23:00 the keeper calls closing time (take a room, or leave). Things
+to do with your hands (`x:` verbs from `session.extraVerbs`): ask the keeper for work and carry three plates from the
+counter to the tables for a meal and a bed, a friendly game of dice with anyone, add wood to the fire. People notice
+you: heads turn when you come in, someone near reacts to how you look (soaked, bloody, armed, tiny...) from their bark
+bank and remembers it, and now and then two of them talk; near you hear it all (a lead goes on the beat log), further
+only the last words. Body cues come before words: breath fog in the cold, a shiver, a limp, a growling stomach; a
+need shows in words only when it is serious. Game juice: a short freeze and shake on hits, a squash and dust on a
+fall; menu › Motion (or the system's reduced motion) keeps it calm.
+
+Real art (next steps, phase D): menu › Art paints the props standing in the room (not the ones on walls yet) with
+the image source set in SillyTavern (`artbake.ts`: one isometric object per prompt on a plain background, cut out,
+kept in bulk storage as `game-art:<pack>:<prop id>`). Each image stands in for the drawn painter at the same size and
+ground point (`bakedPainting`, via `renderer.baked`), so the room rebuilds with it at once. The player judges each one:
+Keep, Drawn (back to the drawn look) or Redo; new ones show until judged.
+
+Sound and touch (next steps, phase E): `audio.ts` makes every sound in the browser with Web Audio, so there are no
+files to license or download. One sound engine runs for the whole game view and starts on the first tap. The place's
+ambience fades in and out: an inn's crowd swells with its patrons, the fire roars and crackles with its level, wind
+and rain outdoors (from the weather), a hush elsewhere. What you do sounds too: footsteps, a creaking door, hits,
+falls, dice, plates, a coin, a log on the fire, and quiet generated music (calm, tense in a fight, sad when hurt).
+Phones vibrate on hits and hard falls, and with a heartbeat when you are badly hurt. With voices on, people's lines
+are read aloud through SillyTavern's TTS (`/speak`, off by default). The Extensions panel has the switches; menu ›
+Sound mutes this device.
+
+This felt off (next steps, phase F): menu › This felt off takes an optional note and keeps a report
+(`src/ui/report.ts`): the last turn of the chat, the Backstage notes, what the game view saw (place, player, people,
+caption, bubbles, recent sounds, view), the engine's whole state and settings, and a JPEG of the map
+(`renderer.snapshot`). It is kept on the device (bulk `reports:<name>`, the last 50) and downloads as a JSON file; the
+Extensions panel can download them all or clear them.
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.

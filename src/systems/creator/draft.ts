@@ -37,7 +37,7 @@ export function newDraft(): Draft {
     extras: { handedness: 'right-handed', eyesight: 'normal', hearing: 'normal', climate: 'none', diet: 'anything', constitution: 'normal', aging: 'normal for the race' },
     look: emptyLook(),
     background: { upbringing: 'town', class: 'peasant', region: '', legal: 'free citizen', reputation: 'unknown', titles: '', literacy: 'basic', languages: ['Common'], story: '', relations: [], tradeoffs: [] },
-    start: { id: 'guild-hall', knobs: {}, shrink: false },
+    start: { id: 'slice-tallow-candle', knobs: {}, shrink: false },
     attributes: {},
     talent: null,
     skills: {},

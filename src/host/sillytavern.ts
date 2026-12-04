@@ -76,6 +76,7 @@ const EVENT_MAP: Record<HostEvent, string[]> = {
   'message-deleted': ['MESSAGE_DELETED'],
   'generation-ended': ['GENERATION_ENDED', 'GENERATION_STOPPED'],
   'generation-started': ['GENERATION_STARTED'],
+  'stream-token': ['STREAM_TOKEN_RECEIVED'],
   'message-rendered': ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED'],
   'more-messages-loaded': ['MORE_MESSAGES_LOADED'],
 };
@@ -142,6 +143,14 @@ export class SillyTavernHost implements HostAdapter {
     const url = String(result?.pipe ?? '').trim();
     if (!url || result?.isError) throw new Error(result?.errorMessage || 'Image generation returned nothing. Check the Image Generation settings, or copy the prompt instead.');
     return url;
+  }
+
+  /** Through the TTS extension's /speak command (quiet when TTS is off or has no voice for them). */
+  async speak(voice: string, text: string): Promise<void> {
+    const run = this.ctx().executeSlashCommandsWithOptions;
+    if (!run) return;
+    const clean = (t: string) => t.replace(/[|"]/g, ' ').replace(/\{\{|\}\}/g, '').replace(/\s+/g, ' ').trim();
+    await run(`/speak voice="${clean(voice)}" ${clean(text)}`, { handleParserErrors: true, handleExecutionErrors: true });
   }
 
   canStartChat(): boolean {

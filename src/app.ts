@@ -21,7 +21,7 @@ import { MediaStore } from './media/store';
 import { ImageStudio } from './media/studio';
 import type { ChatMessage, HostAdapter, HostKind } from './host/types';
 import type { Settings } from './settings';
-import { parseSettings } from './settings';
+import { parseSettings, routesOf } from './settings';
 import type { SyncData } from './sync';
 import { deltaKey, emptySync, firstDivergence, hashText, isPending, isStory, parseSync, pruneSync } from './sync';
 import type { TickResult } from './systems/people';
@@ -148,7 +148,7 @@ export class EngineApp {
     this.tracker = createTracker();
     this.store = new WorldStore(host.header, host.bulk, { registry: this.tracker.patches });
     this.settings.value = parseSettings(host.readSettings());
-    this.gateway = new AiGateway(host.model, this.settings.value.gateway);
+    this.gateway = new AiGateway(host.model, { ...this.settings.value.gateway, routes: routesOf(this.settings.value.gateway) });
     this.lore = new LoreService(host.lore, host.bulk, (spec) => this.gateway.run(spec), this.loreOptions(), () => {
       this.loreVersion.value++;
       this.updatePrompt();
@@ -285,7 +285,7 @@ export class EngineApp {
     const wasOn = this.settings.value.enabled;
     const next = parseSettings(change(structuredClone(this.settings.value)));
     this.settings.value = next;
-    this.gateway.configure(next.gateway);
+    this.gateway.configure({ ...next.gateway, routes: routesOf(next.gateway) });
     this.lore.options = this.loreOptions();
     this.host.writeSettings(next);
     this.updatePrompt();

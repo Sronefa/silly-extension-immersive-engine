@@ -27,12 +27,12 @@ function named(d: Draft, name = 'Lysa'): Draft {
 }
 
 describe('creator packs', () => {
-  it('has 34 look presets in 3 groups and 40 starts in 4 categories', () => {
+  it('has 34 look presets in 3 groups and 41 starts (the slice inn first) in 4 categories', () => {
     expect(Object.keys(LOOKS.presets)).toHaveLength(34);
     expect(new Set(Object.values(LOOKS.presets).map((p) => p.group)).size).toBe(3);
-    expect(STARTS.starts).toHaveLength(40);
+    expect(STARTS.starts).toHaveLength(41);
     const by = (c: string) => STARTS.starts.filter((s) => s.cat === c).length;
-    expect([by('normal'), by('captivity'), by('danger'), by('cursed')]).toEqual([18, 6, 3, 13]);
+    expect([by('normal'), by('captivity'), by('danger'), by('cursed')]).toEqual([19, 6, 3, 13]);
     expect(STARTS.knobSets.captivity).toHaveLength(12);
   });
 

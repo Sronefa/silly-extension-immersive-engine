@@ -287,8 +287,9 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   await expect(page.locator('.iee-game__toast')).toContainText('land hard');
 
   // A long press asks what you do, in your own words.
+  // (Above the caption: a reply caption with chips may be showing low on the screen.)
   const cdp2 = await page.context().newCDPSession(page);
-  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 640 }] });
+  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 420 }] });
   await page.waitForTimeout(800);
   await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.getByTestId('iee-game-describe')).toBeVisible();

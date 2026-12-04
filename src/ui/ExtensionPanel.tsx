@@ -3,6 +3,8 @@ import type { EngineApp } from '../app';
 import type { Settings } from '../settings';
 import { openNarrator } from '../content/install';
 import { NARRATOR_NAME } from '../content/card';
+import { useEffect, useState } from 'preact/hooks';
+import { clearReports, downloadReports, reportCount } from './report';
 
 declare const __IEE_VERSION__: string;
 
@@ -46,6 +48,60 @@ const TOGGLES: Toggle[] = [
     testId: 'iee-ext-backstage',
     get: (s) => s.look.backstage,
     set: (s, on) => ({ ...s, look: { ...s.look, backstage: on } }),
+  },
+  {
+    label: 'Land straight in the game when a chat opens',
+    testId: 'iee-ext-autoplay',
+    get: (s) => s.game.autoOpen,
+    set: (s, on) => ({ ...s, game: { ...s.game, autoOpen: on } }),
+  },
+  {
+    label: 'Show the narrator’s words as captions in the game',
+    testId: 'iee-ext-captions',
+    get: (s) => s.game.captions,
+    set: (s, on) => ({ ...s, game: { ...s.game, captions: on } }),
+  },
+  {
+    label: 'Beats: small things you do on the map pile up into one short narrated beat',
+    testId: 'iee-ext-beats',
+    get: (s) => s.game.beats,
+    set: (s, on) => ({ ...s, game: { ...s.game, beats: on } }),
+  },
+  {
+    label: 'People talk on the map (short lines written ahead by the side model)',
+    testId: 'iee-ext-barks',
+    get: (s) => s.game.barks,
+    set: (s, on) => ({ ...s, game: { ...s.game, barks: on } }),
+  },
+  {
+    label: 'Reply chips: three short replies ready when someone speaks to you',
+    testId: 'iee-ext-chips',
+    get: (s) => s.game.chips,
+    set: (s, on) => ({ ...s, game: { ...s.game, chips: on } }),
+  },
+  {
+    label: 'Sound in the game: the room, the fire, the weather and what you do',
+    testId: 'iee-ext-sound',
+    get: (s) => s.game.sound,
+    set: (s, on) => ({ ...s, game: { ...s.game, sound: on } }),
+  },
+  {
+    label: 'Quiet music under the sound',
+    testId: 'iee-ext-music',
+    get: (s) => s.game.music,
+    set: (s, on) => ({ ...s, game: { ...s.game, music: on } }),
+  },
+  {
+    label: 'Vibrate the phone on hits and falls, and a heartbeat when badly hurt',
+    testId: 'iee-ext-haptics',
+    get: (s) => s.game.haptics,
+    set: (s, on) => ({ ...s, game: { ...s.game, haptics: on } }),
+  },
+  {
+    label: "People's lines read aloud with SillyTavern's text to speech (set up TTS first)",
+    testId: 'iee-ext-voices',
+    get: (s) => s.game.voices,
+    set: (s, on) => ({ ...s, game: { ...s.game, voices: on } }),
   },
   {
     label: 'Keep the narrator card, world lorebook and player persona installed',
@@ -103,6 +159,75 @@ const TOGGLES: Toggle[] = [
   },
 ];
 
+/** The fast, cheap model for the side calls (a SillyTavern connection profile). */
+function SideModel({ app }: { app: EngineApp }) {
+  const s = app.settings.value;
+  let profiles: { id: string; name: string; model?: string }[];
+  try {
+    profiles = app.host.model.listProfiles();
+  } catch {
+    profiles = [];
+  }
+  const missing = s.gateway.side && !profiles.some((p) => p.id === s.gateway.side);
+  return (
+    <label class="iee-ext__side">
+      <span>Side model for the hidden calls (tracker, rules, barks, reply chips). Pick a fast, cheap connection profile:</span>
+      <select
+        class="text_pole"
+        value={s.gateway.side}
+        onChange={(e) => {
+          const side = e.currentTarget.value;
+          app.updateSettings((x) => ({ ...x, gateway: { ...x.gateway, side } }));
+        }}
+        data-testid="iee-ext-side"
+      >
+        <option value="">Same as the chat</option>
+        {profiles.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+            {p.model ? ` (${p.model})` : ''}
+          </option>
+        ))}
+        {missing && <option value={s.gateway.side}>A profile that is gone</option>}
+      </select>
+      {profiles.length === 0 && <small>Make connection profiles in SillyTavern’s Connection Manager to pick one here.</small>}
+    </label>
+  );
+}
+
+/** "This felt off" reports kept on this device: download them to share, or clear them. */
+function Reports({ app }: { app: EngineApp }) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    void reportCount(app)
+      .then(setN)
+      .catch(() => setN(0));
+  }, [app]);
+  if (!n) return null;
+  return (
+    <div class="iee-ext__reports" data-testid="iee-ext-reports">
+      <span>
+        {n} “felt off” report{n === 1 ? '' : 's'} kept on this device.
+      </span>
+      <button type="button" class="menu_button" onClick={() => void downloadReports(app)} data-testid="iee-ext-reports-download">
+        Download
+      </button>
+      <button
+        type="button"
+        class="menu_button"
+        onClick={() =>
+          void clearReports(app)
+            .then(() => setN(0))
+            .catch(() => undefined)
+        }
+        data-testid="iee-ext-reports-clear"
+      >
+        Clear
+      </button>
+    </div>
+  );
+}
+
 export function ExtensionPanel({ app }: { app: EngineApp }) {
   const s = app.settings.value;
   const status = app.startError.value ? 'error' : !s.enabled ? 'off' : app.status.value;
@@ -158,6 +283,8 @@ export function ExtensionPanel({ app }: { app: EngineApp }) {
                   <span>{t.label}</span>
                 </label>
               ))}
+              <SideModel app={app} />
+              <Reports app={app} />
             </div>
           )}
           <small class="iee-ext__about">
