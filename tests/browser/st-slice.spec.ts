@@ -24,8 +24,11 @@ const G = 'globalThis.ImmersiveEngine.game';
 const stubLog = async () => (await (await fetch(`${STUB}/stub/log`)).json()) as { barks?: number; main: unknown[] };
 const act = (page: Page, patches: unknown[]) => page.evaluate(([p]) => (globalThis as unknown as { ImmersiveEngine: { app: { act(x: unknown[]): string | null } } }).ImmersiveEngine.app.act(p as unknown[]), [patches] as const);
 const toast = (page: Page) => page.locator('.iee-game__toast');
-/** Act on the first prop whose id matches, and wait for the player to get there. */
-const onProp = (page: Page, re: string, verb: string) => page.evaluate(`(() => { const s = ${G}.session; const pr = s.grid.props.find((p) => /${re}/.test(p.id)); s.act({ kind: 'prop', index: pr.index }, '${verb}'); })()`);
+/** Act on the first prop whose id matches, once the player stands still (a tap mid-walk would be a new walk). */
+const onProp = async (page: Page, re: string, verb: string) => {
+  await expect.poll(() => page.evaluate(`!${G}.session.player.moving && !${G}.session.player.tween && !${G}.session.pending`), { timeout: 15_000 }).toBe(true);
+  await page.evaluate(`(() => { const s = ${G}.session; const pr = s.grid.props.find((p) => /${re}/.test(p.id)); s.act({ kind: 'prop', index: pr.index }, '${verb}'); })()`);
+};
 const hourIn = (seconds: number, hour: number) => (((hour * 3600 - (seconds % 86400)) % 86400) + 86400) % 86400;
 
 test('the Tallow Candle: patrons, a soaked stranger noticed, plates for a bed, dice and closing time', async ({ page }) => {
