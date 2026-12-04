@@ -116,6 +116,14 @@ export const SettingsSchema = z.object({
       backstage: z.boolean().default(true),
     })
     .prefault({}),
+  game: z
+    .object({
+      /** Open the isometric game by itself when a chat with a character opens (the agreed main screen). */
+      autoOpen: z.boolean().default(true),
+      /** Show the narrator's words as captions over the game while they stream in. */
+      captions: z.boolean().default(true),
+    })
+    .prefault({}),
   content: z
     .object({
       /** Install and update the engine's narrator card, world lorebook and player persona. */

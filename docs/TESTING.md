@@ -198,3 +198,9 @@ and the persona are installed and connected; switching the engine off and on rem
 fold behind Backstage; the title screen starts a new game; the persona takes the created character's name; the
 game look alone can be switched off. `scripts/st-use-stub.mjs` starts the other tests with Backstage folding off
 and the narrator's first automatic opening already done, since they drive SillyTavern's own icons and characters.
+
+`tests/browser/st-landing.spec.ts` checks landing straight in the game (next steps, phase A): New game on the title
+screen opens the creator by itself, the game opens once the character exists with the opening shot (the camera eases
+in, the narrator's first line as a caption, the walk hint), something said from the game comes back as a caption,
+leaving keeps the game closed, and Continue after a reload lands in the game without the opening shot.
+`tests/game/landing.test.ts` covers the hints, caption lines and reading time in Node.

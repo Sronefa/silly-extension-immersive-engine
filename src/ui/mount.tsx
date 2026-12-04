@@ -29,6 +29,7 @@ import { openSheet } from './state';
 import { startGameLook } from './theme/theme';
 import { TitleScreen } from './theme/TitleScreen';
 import { startContent } from '../content/install';
+import { startAutoPlay } from './autoplay';
 
 function Sheets({ app }: { app: EngineApp }) {
   if (app.status.value === 'no-chat' || !app.settings.value.enabled) return null;
@@ -99,6 +100,7 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   const stopScreen = startLightScreen(app);
   const stopLook = startGameLook(app);
   const stopContent = startContent(app);
+  const stopAutoPlay = startAutoPlay(app);
   void loadCreator(app.host.bulk);
   // Automatic portraits: whenever the scene or the album changes, paint the next missing face (one at a time).
   const stopAuto = effect(() => {
@@ -111,6 +113,7 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
     stopScreen();
     stopLook();
     stopContent();
+    stopAutoPlay();
     stopChatView();
     render(null, root);
   };

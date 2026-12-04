@@ -13,6 +13,7 @@ import { lightView } from '../systems/light/model';
 import { calendarFor } from '../systems/time';
 import { isSuccess } from '../systems/mechanics/grades';
 import { rating, resolveCheck } from '../systems/mechanics/resolve';
+import { parseMessage, stripTags } from './chatview/parse';
 
 type GameModule = typeof Game;
 let loading: Promise<GameModule> | null = null;
@@ -288,8 +289,81 @@ function shipScene(w: World, v: Vehicle): Game.GameShip {
   return { kind: 'ship', vehicleId: v.id, name: v.name, storeys: [deck, hold], crew };
 }
 
+/** A reply as caption lines: narration and spoken lines, tags and markup gone. */
+export function captionLines(text: string): Game.CaptionLine[] {
+  const out: Game.CaptionLine[] = [];
+  for (const seg of parseMessage(text)) {
+    const t = stripTags(seg.text).replace(/\*+/g, '').trim();
+    if (!t) continue;
+    out.push({ speaker: seg.kind === 'speech' ? seg.speaker : null, text: t });
+  }
+  return out;
+}
+
+/** The first sentence or two of a reply's narration: the opening shot's one line. */
+export function openingLine(text: string): Game.CaptionLine[] {
+  const first = captionLines(text).find((l) => !l.speaker) ?? captionLines(text)[0];
+  if (!first) return [];
+  const m = /^(.{40,220}?[.!?…])(\s|$)/.exec(first.text);
+  return [{ speaker: first.speaker, text: m ? m[1]! : first.text.slice(0, 240) }];
+}
+
+const SHOWN_TYPES = new Set(['normal', 'swipe', 'regenerate', 'continue', 'undefined']);
+
+/** The narrator's words for the game's captions: a placeholder when a reply starts, growing while it streams. */
+function storyFor(app: EngineApp): Game.GameStory {
+  return {
+    watch(onChange) {
+      const host = app.host;
+      let key = 0;
+      let live = false;
+      const lastReply = () => {
+        const chat = host.getChat();
+        const last = chat[chat.length - 1];
+        return last && !last.isUser && !last.isSystem ? last : null;
+      };
+      const offs = [
+        host.on('generation-started', (type, _options, dryRun) => {
+          if (dryRun || !SHOWN_TYPES.has(String(type))) return;
+          live = true;
+          key++;
+          onChange({ key, lines: [], streaming: true });
+        }),
+        host.on('stream-token', (text) => {
+          if (!live || typeof text !== 'string') return;
+          onChange({ key, lines: captionLines(text), streaming: true });
+        }),
+        host.on('message-received', () => {
+          const last = lastReply();
+          if (!last) return;
+          if (!live) key++;
+          live = false;
+          onChange({ key, lines: captionLines(last.text), streaming: false });
+        }),
+        host.on('generation-ended', () => {
+          if (!live) return;
+          live = false;
+          const last = lastReply();
+          onChange(last ? { key, lines: captionLines(last.text), streaming: false } : null);
+        }),
+      ];
+      return () => offs.forEach((off) => off());
+    },
+  };
+}
+
+export interface OpenGameOptions {
+  /** The opening shot: the camera eases in on the first line of the narrator's opening. */
+  opening?: boolean;
+}
+
+/** True while the game view is open. */
+export function gameOpen(): boolean {
+  return close !== null;
+}
+
 /** Open the isometric game view. The game code is a separate chunk, fetched the first time. */
-export async function openGame(app: EngineApp): Promise<void> {
+export async function openGame(app: EngineApp, options: OpenGameOptions = {}): Promise<void> {
   if (close) return;
   loading ??= import('../game');
   let mod: GameModule;
@@ -299,9 +373,13 @@ export async function openGame(app: EngineApp): Promise<void> {
     loading = null;
     throw error;
   }
+  if (close) return;
   const name = app.world.value?.player.name || app.host.getNames().user || 'You';
   const world = app.world.value;
+  const last = [...app.host.getChat()].reverse().find((m) => !m.isUser && !m.isSystem);
   close = mod.mountGame({
+    story: app.settings.value.game.captions ? storyFor(app) : undefined,
+    opening: options.opening && last ? openingLine(last.text) : null,
     playerName: name,
     player: world ? mod.playerSpec(world) : null,
     // The chibi follows the tracker: clothes, held items, wounds, wet and mud, mood and size.

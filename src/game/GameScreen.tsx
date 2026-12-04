@@ -22,6 +22,10 @@ import { VEHICLE_DEFS, headingStep, sailSpeed, vehicleDef } from './vehicles';
 import { fighterLook } from './fight';
 import { ITEM_TEMPLATES } from '../systems/inventory/packs';
 import { specFromActorLook } from './chibi/spec';
+import type { CaptionLine, GameStory } from './Captions';
+import { Captions, caption, showCaption } from './Captions';
+import type { Hint, HintId } from './hints';
+import { loadShown, nextHint, saveShown } from './hints';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -32,6 +36,10 @@ export interface GameOptions {
   watchPlayer?: (onChange: (spec: ChibiSpec) => void) => () => void;
   /** The tracker side of the game: items, falls, the story. Without it the map works on its own. */
   bridge?: GameBridge;
+  /** The narrator's words, shown as captions over the game. */
+  story?: GameStory;
+  /** The first time this world is played: the camera eases in on this line of narration. */
+  opening?: CaptionLine[] | null;
   onClose?: () => void;
 }
 
@@ -183,6 +191,8 @@ const POSE_LABEL: Record<Pose, string> = { stand: 'Standing', sit: 'Sitting', kn
 const knob = signal({ x: 0, y: 0 });
 const ring = signal<{ target: Target; name: string; verbs: Verb[]; x: number; y: number; at: number } | null>(null);
 const describe = signal<{ text: string; placeholder: string } | null>(null);
+/** The first-time hint on screen and where its glow sits (screen pixels; null = no glow, words only). */
+const hint = signal<{ hint: Hint; x: number; y: number } | null>(null);
 let layoutMap: Map<string, string> | undefined;
 
 function setPrefs(change: Partial<GamePrefs>) {
@@ -893,6 +903,12 @@ function PlaceView({
         if (disposed) return renderer.destroy();
         started = performance.now();
         status.value = 'ready';
+        if (opts.opening && scene.n === 0) {
+          // The opening shot: the camera eases in from afar, one line of narration, and you have control.
+          const to = renderer.zoom;
+          renderer.easeZoom(to * 0.45, to, 2.6);
+          showCaption(opts.opening);
+        }
         handle.current = { session, renderer, fight, close };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
@@ -903,8 +919,49 @@ function PlaceView({
         status.value = 'error';
       });
 
+    // First-time hints in the world: a soft glow on the thing and a few words, once per device.
+    const shown = loadShown();
+    let hintSince = 0;
+    let hintScan = 0;
+    let startAt: { x: number; y: number } | null = null;
+    let raf = 0;
+    const markShown = (id: HintId) => {
+      shown.add(id);
+      saveShown(shown);
+      hint.value = null;
+    };
+    const hintFrame = (now: number) => {
+      raf = requestAnimationFrame(hintFrame);
+      if (!handle.current || session.paused || fight?.active) {
+        if (hint.value) hint.value = null;
+        return;
+      }
+      const p = session.player;
+      startAt ??= { x: p.x, y: p.y };
+      const cur = hint.value;
+      if (cur) {
+        // Walking a few steps answers the walk hint; the others fade after a while.
+        if (cur.hint.id === 'walk' ? Math.hypot(p.x - startAt.x, p.y - startAt.y) > 1.2 : now - hintSince > 7000) return markShown(cur.hint.id);
+        const at = cur.hint.target ? session.pointOf(cur.hint.target) : null;
+        const sp = at ? renderer.screenOf(at.x, at.y) : null;
+        if (sp && (Math.abs(sp.x - cur.x) > 0.5 || Math.abs(sp.y - cur.y) > 0.5)) hint.value = { ...cur, x: sp.x, y: sp.y };
+        return;
+      }
+      if (now - hintScan < 400) return;
+      hintScan = now;
+      const h = nextHint(session, shown);
+      if (!h) return;
+      const at = h.target ? session.pointOf(h.target) : null;
+      const sp = at ? renderer.screenOf(at.x, at.y) : { x: -1, y: -1 };
+      hintSince = now;
+      hint.value = { hint: h, x: sp.x, y: sp.y };
+    };
+    raf = requestAnimationFrame(hintFrame);
+
     return () => {
       disposed = true;
+      cancelAnimationFrame(raf);
+      hint.value = null;
       unwatch?.();
       unwatchWorld?.();
       if (saveTimer) {
@@ -959,6 +1016,22 @@ function PlaceView({
       )}
       {paused.value && <div class="iee-game__paused">Paused</div>}
       {toast.value && <div class="iee-game__toast">{toast.value}</div>}
+      {hint.value && <HintView />}
+      <Captions hold={!!describe.value} />
+      {!inFight() && (
+        <button
+          type="button"
+          class="iee-game__say"
+          onClick={() => {
+            ring.value = null;
+            describe.value = { text: '', placeholder: 'Say or do something' };
+          }}
+          aria-label="Say or do something"
+          data-testid="iee-game-say"
+        >
+          💬
+        </button>
+      )}
       {touchUi.value && !inFight() && <Joystick stick={stick} />}
       {touchUi.value && !inFight() && (
         <button
@@ -1105,6 +1178,20 @@ function Ring({ handle, bridge }: { handle: { current: GameHandle | null }; brid
   );
 }
 
+function HintView() {
+  const h = hint.value;
+  if (!h) return null;
+  const glow = h.x >= 0;
+  return (
+    <>
+      {glow && <div class="iee-game__glow" style={{ left: `${h.x}px`, top: `${h.y}px` }} aria-hidden="true" />}
+      <div class={`iee-game__tip ${glow ? '' : 'is-plain'}`} style={glow ? { left: `${h.x}px`, top: `${h.y - 46}px` } : undefined} data-testid={`iee-game-hint-${h.hint.id}`}>
+        {h.hint.text}
+      </div>
+    </>
+  );
+}
+
 function Describe({ bridge }: { bridge?: GameBridge }) {
   const d = describe.value;
   if (!d) return null;
@@ -1150,9 +1237,13 @@ export function mountGame(opts: GameOptions): () => void {
   paused.value = false;
   status.value = 'loading';
   let closed = false;
+  caption.value = null;
+  const unstory = opts.story?.watch((c) => (caption.value = c));
   const close = () => {
     if (closed) return;
     closed = true;
+    unstory?.();
+    caption.value = null;
     render(null, root);
     root.remove();
     menuOpen.value = false;

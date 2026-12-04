@@ -768,6 +768,14 @@ export class IsoRenderer {
 
   private tick(dt: number): void {
     this.time += dt;
+    if (this.zoomEase) {
+      const e = this.zoomEase;
+      e.t = Math.min(e.dur, e.t + dt);
+      const k = e.t / e.dur;
+      // Ease out: quick at first, settling softly.
+      this.zoom = e.from + (e.to - e.from) * (1 - Math.pow(1 - k, 3));
+      if (e.t >= e.dur) this.zoomEase = null;
+    }
     this.session.update(dt, this.input());
     this.onTick?.(dt);
     const p = this.session.player;
@@ -1122,8 +1130,16 @@ export class IsoRenderer {
   }
 
   setZoom(z: number): void {
+    this.zoomEase = null;
     this.zoom = Math.max(0.45, Math.min(2.6, z));
   }
+
+  /** Ease the zoom from `from` to `to` over `seconds` (the opening shot: the camera eases in). */
+  easeZoom(from: number, to: number, seconds: number): void {
+    this.zoom = from;
+    this.zoomEase = { from, to, t: 0, dur: Math.max(0.1, seconds) };
+  }
+  private zoomEase: { from: number; to: number; t: number; dur: number } | null = null;
 
   resize(): void {
     this.app.resize();

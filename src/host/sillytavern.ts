@@ -76,6 +76,7 @@ const EVENT_MAP: Record<HostEvent, string[]> = {
   'message-deleted': ['MESSAGE_DELETED'],
   'generation-ended': ['GENERATION_ENDED', 'GENERATION_STOPPED'],
   'generation-started': ['GENERATION_STARTED'],
+  'stream-token': ['STREAM_TOKEN_RECEIVED'],
   'message-rendered': ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED'],
   'more-messages-loaded': ['MORE_MESSAGES_LOADED'],
 };

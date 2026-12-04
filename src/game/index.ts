@@ -8,3 +8,4 @@ export { playerSpec } from './chibi/fromWorld';
 export type { ChibiSpec } from './chibi/spec';
 export type { GameBridge, GameShip, GameVehicle, ShipState } from './GameScreen';
 export type { PlaceLayout } from './session';
+export type { CaptionLine, GameCaption, GameStory } from './Captions';

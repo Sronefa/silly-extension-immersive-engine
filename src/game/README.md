@@ -78,6 +78,15 @@ map: they step over things a third of their height and onto roofs, the camera pu
 underfoot (saved; crouch for careful steps), and small people throw themselves clear or are stepped on, which the
 story then tells. All art for G6 to G8 is placeholder painting; see the asset wishlist.
 
+Landing (next steps, phase A): the game is the main screen. `src/ui/autoplay.ts` opens it by itself when a chat
+with a character opens (setting `game.autoOpen`); a fresh chat with the engine's narrator opens the creator first,
+and the game follows once the character exists. The first time a world is played the camera eases in on the first
+line of the narrator's opening (`renderer.easeZoom`). The narrator's words show as captions over the game while they
+stream (`Captions.tsx`, fed from the chat by `storyFor` in `src/ui/game.ts`; setting `game.captions`); 💬 says or
+does something, ❝ shows the last words again. First-time hints live in the world (`hints.ts`): a soft glow and a
+few words on the first door, person and item near you, once per device (localStorage `iee:hints`). Leaving the
+game (‹) keeps it closed in that chat until another chat opens.
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.

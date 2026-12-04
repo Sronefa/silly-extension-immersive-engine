@@ -36,6 +36,8 @@ export type HostEvent =
   | 'message-deleted'
   | 'generation-ended'
   | 'generation-started'
+  /** A streamed reply grew: `(textSoFar)`. */
+  | 'stream-token'
   /** A message was (re)drawn in the chat: `(messageId)`. */
   | 'message-rendered'
   /** Older messages were drawn at the top of the chat. */

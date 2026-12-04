@@ -48,6 +48,18 @@ const TOGGLES: Toggle[] = [
     set: (s, on) => ({ ...s, look: { ...s.look, backstage: on } }),
   },
   {
+    label: 'Land straight in the game when a chat opens',
+    testId: 'iee-ext-autoplay',
+    get: (s) => s.game.autoOpen,
+    set: (s, on) => ({ ...s, game: { ...s.game, autoOpen: on } }),
+  },
+  {
+    label: 'Show the narrator’s words as captions in the game',
+    testId: 'iee-ext-captions',
+    get: (s) => s.game.captions,
+    set: (s, on) => ({ ...s, game: { ...s.game, captions: on } }),
+  },
+  {
     label: 'Keep the narrator card, world lorebook and player persona installed',
     testId: 'iee-ext-content',
     get: (s) => s.content.install,
