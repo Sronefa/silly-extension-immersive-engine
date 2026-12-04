@@ -78,6 +78,30 @@ const TOGGLES: Toggle[] = [
     set: (s, on) => ({ ...s, game: { ...s.game, chips: on } }),
   },
   {
+    label: 'Sound in the game: the room, the fire, the weather and what you do',
+    testId: 'iee-ext-sound',
+    get: (s) => s.game.sound,
+    set: (s, on) => ({ ...s, game: { ...s.game, sound: on } }),
+  },
+  {
+    label: 'Quiet music under the sound',
+    testId: 'iee-ext-music',
+    get: (s) => s.game.music,
+    set: (s, on) => ({ ...s, game: { ...s.game, music: on } }),
+  },
+  {
+    label: 'Vibrate the phone on hits and falls, and a heartbeat when badly hurt',
+    testId: 'iee-ext-haptics',
+    get: (s) => s.game.haptics,
+    set: (s, on) => ({ ...s, game: { ...s.game, haptics: on } }),
+  },
+  {
+    label: "People's lines read aloud with SillyTavern's text to speech (set up TTS first)",
+    testId: 'iee-ext-voices',
+    get: (s) => s.game.voices,
+    set: (s, on) => ({ ...s, game: { ...s.game, voices: on } }),
+  },
+  {
     label: 'Keep the narrator card, world lorebook and player persona installed',
     testId: 'iee-ext-content',
     get: (s) => s.content.install,

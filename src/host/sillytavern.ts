@@ -145,6 +145,14 @@ export class SillyTavernHost implements HostAdapter {
     return url;
   }
 
+  /** Through the TTS extension's /speak command (quiet when TTS is off or has no voice for them). */
+  async speak(voice: string, text: string): Promise<void> {
+    const run = this.ctx().executeSlashCommandsWithOptions;
+    if (!run) return;
+    const clean = (t: string) => t.replace(/[|"]/g, ' ').replace(/\{\{|\}\}/g, '').replace(/\s+/g, ' ').trim();
+    await run(`/speak voice="${clean(voice)}" ${clean(text)}`, { handleParserErrors: true, handleExecutionErrors: true });
+  }
+
   canStartChat(): boolean {
     const ctx = this.ctx();
     return (ctx.characterId !== undefined && ctx.characterId !== null) || !!ctx.groupId;

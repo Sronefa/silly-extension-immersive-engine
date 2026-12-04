@@ -140,6 +140,16 @@ export const SettingsSchema = z.object({
       barks: z.boolean().default(true),
       /** Reply chips: after someone speaks to you, three short replies are ready above the composer. */
       chips: z.boolean().default(true),
+      /** Sound: the place's ambience (crowd, fire, wind, rain) and the sounds of what you do. */
+      sound: z.boolean().default(true),
+      /** Quiet generated music under the ambience. */
+      music: z.boolean().default(true),
+      /** Overall loudness, 0..1. */
+      volume: z.number().min(0).max(1).default(0.6),
+      /** Phone vibration on hits and falls, and a heartbeat when badly hurt. */
+      haptics: z.boolean().default(true),
+      /** People's spoken lines read aloud through SillyTavern's TTS (off by default). */
+      voices: z.boolean().default(false),
     })
     .prefault({}),
   content: z

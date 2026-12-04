@@ -223,3 +223,9 @@ overheard talk and putting the slice on the world map.
 room with SillyTavern's image source (the stub answers `isometric game asset` prompts with a purple box on white),
 the room rebuilds with the art in it, and keeping the chair and sending the counter back to the drawn look stick.
 `tests/game/artbake.test.ts` covers the prompt, trimming and fitting the image onto the drawn prop.
+
+`tests/browser/st-sound.spec.ts` checks sound and touch (next steps, phase E): the first tap starts the sound with an
+inn's crowd and fire in the ambience, the keeper's greeting is read aloud with voices on (TTS replaced by a recorder),
+a door creaks, a hard fall thuds and vibrates the phone (`navigator.vibrate` recorded), a grave wound brings the
+heartbeat, and menu › Sound mutes it. `tests/game/audio.test.ts` covers the ambience per place, the music notes and
+the defaults.

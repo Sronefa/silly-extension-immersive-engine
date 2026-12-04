@@ -269,7 +269,9 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         air = 15;
       }
       const serious = views.filter((v) => v.urgency >= 70).sort((a, b) => b.urgency - a.urgency)[0];
-      return { hunger: hunger && hunger.urgency > 0 ? Math.min(1, hunger.level / 80) : 0, cold, limp, breath: air < 6 || cold >= 0.7, serious: serious ? serious.word : null };
+      // Badly hurt: a grave fresh wound, heavy bleeding, or a lot of blood lost (the heartbeat).
+      const hurt = w.body.wounds.some((x) => x.healed < 0.5 && (x.severity >= 4 || x.bleeding >= 200)) || w.body.needs.bloodLossMl >= 1000;
+      return { hunger: hunger && hunger.urgency > 0 ? Math.min(1, hunger.level / 80) : 0, cold, limp, breath: air < 6 || cold >= 0.7, serious: serious ? serious.word : null, hurt };
     },
     jobDone(keeper) {
       const why = app.act([
@@ -288,6 +290,16 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         beatsOf(app).push(`left the inn at closing time`, true, Date.now());
         checkBeat(app);
       }
+    },
+    weather() {
+      const w = world();
+      if (!w) return { rain: 0, wind: 0 };
+      const here = hereWeather(w);
+      return { rain: /drizzle|rain|downpour/.test(here.kind) ? Math.max(0.2, here.precip) : 0, wind: here.wind / 3 };
+    },
+    speak(name, text) {
+      if (!app.settings.value.game.voices || !app.host.speak) return;
+      void app.host.speak(name, text).catch((error: unknown) => console.warn(LOG, 'could not read the line aloud', error));
     },
     async bakedArt(pack) {
       const out: Record<string, BakedArt> = {};
@@ -727,6 +739,7 @@ export async function openGame(app: EngineApp, options: OpenGameOptions = {}): P
   const last = [...app.host.getChat()].reverse().find((m) => !m.isUser && !m.isSystem);
   close = mod.mountGame({
     story: app.settings.value.game.captions ? storyFor(app) : undefined,
+    sound: (({ sound, music, volume, haptics, voices }) => ({ sound, music, volume, haptics, voices }))(app.settings.value.game),
     opening: options.opening && last ? openingLine(last.text) : null,
     playerName: name,
     player: world ? mod.playerSpec(world) : null,

@@ -94,6 +94,8 @@ export interface GamePrefs {
   stick: 'left' | 'right';
   /** Less shake, squash and flying dust (game juice). */
   calm: boolean;
+  /** Sound off on this device (the Extensions panel holds the rest). */
+  muted: boolean;
 }
 
 const PREFS_KEY = 'iee.game.prefs';
@@ -106,7 +108,7 @@ export function loadPrefs(): GamePrefs {
     raw = {};
   }
   const q = raw.quality;
-  return { quality: q === 'full' || q === 'light' ? q : 'auto', fps: raw.fps === true, keys: parseKeyMap(raw.keys), stick: raw.stick === 'right' ? 'right' : 'left', calm: raw.calm === true };
+  return { quality: q === 'full' || q === 'light' ? q : 'auto', fps: raw.fps === true, keys: parseKeyMap(raw.keys), stick: raw.stick === 'right' ? 'right' : 'left', calm: raw.calm === true, muted: raw.muted === true };
 }
 
 export function savePrefs(p: GamePrefs): void {

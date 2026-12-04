@@ -8,6 +8,8 @@ import type { GameAction, GamePrefs } from './input';
 import { ACTIONS, DEFAULT_KEYS, actionFor, keyDirection, keyLabel, loadPrefs, rebind, savePrefs } from './input';
 import type { Pack, PlaceDef, PropDef } from './pack';
 import { BAKE_LIST } from './artbake';
+import { ambienceFor, closeAudio, gameAudio } from './audio';
+import type { GameAudio, SoundPrefs } from './audio';
 import type { BakedArt } from './artbake';
 import { PROPS } from './paint/props';
 import { parsePack, parsePlace } from './pack';
@@ -42,6 +44,8 @@ export interface GameOptions {
   bridge?: GameBridge;
   /** The narrator's words, shown as captions over the game. */
   story?: GameStory;
+  /** Sound and touch (phase E); people's lines read aloud when `voices` is on. */
+  sound?: SoundPrefs & { voices: boolean };
   /** The first time this world is played: the camera eases in on this line of narration. */
   opening?: CaptionLine[] | null;
   onClose?: () => void;
@@ -74,13 +78,17 @@ export interface GameBridge {
   /** Someone noticed how the player looks: they remember it. */
   noticed?(id: string, look: string): void;
   /** Body cues before words: hunger and cold 0..1, a limp, breath fog, and a word only when it is serious. */
-  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null };
+  body?(): { hunger: number; cold: number; limp: boolean; breath: boolean; serious: string | null; hurt?: boolean };
   /** The help-out job is done: a meal and a bed. */
   jobDone?(keeper: string): void;
   /** Closing time: take a room, or leave. */
   closing?(choice: 'room' | 'leave', keeper: string): void;
   /** A friendly game of dice was played. */
   diced?(who: string, result: 'win' | 'lose' | 'draw'): void;
+  /** The weather where the player is, for the ambience: rain 0..1 (not snow), wind 0..1. */
+  weather?(): { rain: number; wind: number };
+  /** Read a person's line aloud through the host's text to speech. */
+  speak?(name: string, text: string): void;
   /** Real art for a pack's props (next steps, phase D), by prop id; null when this host cannot keep it. */
   bakedArt?(pack: string): Promise<Record<string, BakedArt>>;
   /** True when an image model is set up in the host. */
@@ -224,6 +232,7 @@ export interface GameHandle {
   renderer: IsoRenderer;
   fight: MapFight | null;
   close: () => void;
+  audio: GameAudio;
 }
 
 const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
@@ -392,6 +401,7 @@ function Menu({ handle }: { handle: { current: GameHandle | null } }) {
         {tile('FPS meter', prefs.value.fps ? 'On' : 'Off', () => setPrefs({ fps: !prefs.value.fps }), 'fps')}
         {tile('Stick', prefs.value.stick === 'right' ? 'Right thumb' : 'Left thumb', () => setPrefs({ stick: prefs.value.stick === 'right' ? 'left' : 'right' }), 'stick-side')}
         {tile('Art', null, () => ((artOpen.value = true), (menuOpen.value = false)), 'art')}
+        {tile('Sound', prefs.value.muted ? 'Off' : 'On', () => setPrefs({ muted: !prefs.value.muted }), 'sound')}
         {tile('Motion', prefs.value.calm ? 'Calm' : 'Lively', () => setPrefs({ calm: !prefs.value.calm }), 'motion')}
         {tile('Controls', null, () => ((keysOpen.value = true), (menuOpen.value = false)), 'controls')}
         {tile('Recenter', null, () => handle.current?.renderer.setZoom(handle.current.renderer.defaultZoom()), 'recenter')}
@@ -716,7 +726,10 @@ function PlaceView({
         // Game feel: dust where you land, and a squash.
         renderer.squash(session.player);
         renderer.puff(session.player.x, session.player.y, session.player.z, 'dust', e.harm ? 10 : 6);
+        audio.play('fall', e.harm ? 1.3 : 0.8);
+        if (e.harm) audio.buzz('fall');
       }
+      if (e.type === 'did' && /^(opened|closed) /.test(e.text)) audio.play('door');
       if (e.type === 'extra') return onExtra(e.verb, e.target);
       onGameEvent(e, session, bridge, saveLayout);
     };
@@ -753,6 +766,7 @@ function PlaceView({
       switch (verb) {
         case 'x:log':
           bridge?.addLog?.();
+          audio.play('log');
           renderer.puff(session.player.x, session.player.y, session.player.z, 'dust', 4);
           return showToast('You set a log on the fire. It catches with a crackle.');
         case 'x:work':
@@ -761,22 +775,26 @@ function PlaceView({
           return showToast(`${name}: "Plates, then. Three tables waiting. Do it and there's a hot meal and a bed in it."`);
         case 'x:plate':
           if (plates.value) {
+            audio.play('plate');
             showToast(plates.value.take());
             plates.value = Object.assign(Object.create(PlatesJob.prototype) as PlatesJob, plates.value);
           }
           return;
         case 'x:serve':
           if (plates.value) {
+            audio.play('plate');
             showToast(plates.value.serve());
             plates.value = Object.assign(Object.create(PlatesJob.prototype) as PlatesJob, plates.value);
           }
           return;
         case 'x:paid':
           plates.value = null;
+          audio.play('coin');
           bridge?.jobDone?.(name);
           return showToast(`${name} sets down a bowl of stew and a key on a string. "Fair work. Room at the top of the stairs."`);
         case 'x:dice': {
           const r = diceRound();
+          audio.play('dice');
           const sum = (d: [number, number]) => d[0] + d[1];
           bridge?.diced?.(name, r.result);
           return showToast(`You throw ${r.mine.join(' and ')} (${sum(r.mine)}), ${name} throws ${r.theirs.join(' and ')} (${sum(r.theirs)}). ${r.result === 'win' ? 'You win!' : r.result === 'lose' ? 'You lose.' : 'A draw.'}`);
@@ -798,8 +816,21 @@ function PlaceView({
       return { dx: stick.current.dx, dy: stick.current.dy };
     };
     const renderer = new IsoRenderer(session, pack, input);
+    // Sound and touch (phase E): one sound engine for the whole game view; browsers start it on the first tap.
+    const audio = gameAudio();
+    const soundPrefs = () => {
+      const base = opts.sound ?? { sound: true, music: true, volume: 0.6, haptics: true };
+      return { ...base, sound: base.sound && !prefs.value.muted };
+    };
+    audio.setPrefs(soundPrefs());
+    const wake = () => audio.wake();
+    window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('keydown', wake, true);
     renderer.calm = prefs.value.calm || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-    const unprefs = prefs.subscribe((pr) => (renderer.calm = pr.calm || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)));
+    const unprefs = prefs.subscribe((pr) => {
+      renderer.calm = pr.calm || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+      audio.setPrefs(soundPrefs());
+    });
     // G7: aboard a ship the deck is a moving place: the crew walks its stations and the sea goes by.
     let voyage: ((dt: number) => void) | null = null;
     if (scene.ship && bridge?.ship) {
@@ -889,7 +920,13 @@ function PlaceView({
             const sp = renderer.screenOf(e.at.x, e.at.y);
             floatText(w.word, sp.x, sp.y - 70 * renderer.zoom, w.tone);
             // Game juice: a hit lands with a short freeze and a shake.
-            if (w.tone === 'hit') renderer.hit(e.kind === 'fall' || e.kind === 'shove' ? 1.4 : 1);
+            if (w.tone === 'hit') {
+              const hard = e.kind === 'fall' || e.kind === 'shove';
+              renderer.hit(hard ? 1.4 : 1);
+              audio.play(hard ? 'fall' : 'hit');
+              // The phone jolts when someone else lands a blow (most often on you).
+              if (e.actor !== 'player') audio.buzz(hard ? 'hard' : 'hit');
+            }
           }
         } else if (e.type === 'over') {
           fightPop.value = null;
@@ -1093,7 +1130,7 @@ function PlaceView({
           renderer.easeZoom(to * 0.45, to, 2.6);
           showCaption(opts.opening);
         }
-        handle.current = { session, renderer, fight, close };
+        handle.current = { session, renderer, fight, close, audio };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
       })
@@ -1152,6 +1189,10 @@ function PlaceView({
     let raf2 = 0;
     const say = (actor: string, text: string, now: number) => {
       lastLine.set(actor, text);
+      if (opts.sound?.voices && actor.startsWith('npc:') && !text.startsWith('…') && text !== '(murmuring)') {
+        const who = session.actors.find((a) => a.id === actor);
+        if (who) bridge?.speak?.(who.name, text);
+      }
       const until = now + Math.max(2600, Math.min(6000, text.length * 70));
       bubbles.value = [...bubbles.value.filter((b) => b.actor !== actor).slice(-2), { key: ++bubbleKey, actor, text, until, x: -999, y: -999 }];
     };
@@ -1163,18 +1204,24 @@ function PlaceView({
     let nextBreath = 0;
     let nextGrowl = performance.now() + 25000;
     let bodyAt = 0;
+    let nextHeart = 0;
+    let stepFrom: { x: number; y: number } | null = null;
     let lastPatrons = -1;
     let turned = false;
     /** The tavern's hours: patrons come and go, candles burn down, the fire dies without logs, closing time. */
     const tavernTick = (now: number) => {
       const t = bridge?.tavern?.();
       const clock = bridge?.clock?.();
+      const weather = bridge?.weather?.() ?? { rain: 0, wind: 0 };
       if (!t || !clock) {
         renderer.setLightLevels(1, 1);
+        audio.setAmbience(ambienceFor({ outside, tavern: false, patrons: 0, fire: 0, ...weather }));
         return;
       }
-      renderer.setLightLevels(candleLevel(clock.hour), fireLevel(clock.seconds - (t.lastLog ?? clock.seconds - 3600)));
+      const fire = fireLevel(clock.seconds - (t.lastLog ?? clock.seconds - 3600));
+      renderer.setLightLevels(candleLevel(clock.hour), fire);
       const want = Math.min(PATRONS.length, patronsAt(clock.hour));
+      audio.setAmbience(ambienceFor({ outside, tavern: true, patrons: want, fire, ...weather }));
       if (want !== lastPatrons) {
         lastPatrons = want;
         for (const a of [...session.actors]) if (a.id.startsWith('patron:') && Number(a.id.slice(7)) >= want) session.removeActor(a.id);
@@ -1211,7 +1258,7 @@ function PlaceView({
     /** Body cues before words: breath fog in the cold, a shiver, a limp, a growling stomach; words only when serious. */
     const bodyTick = (now: number) => {
       if (!bridge?.body) return;
-      if (now - bodyAt < 1500) return;
+      if (now - bodyAt < 1000) return;
       bodyAt = now;
       const b = bridge.body();
       renderer.cues.shiver = b.cold >= 0.3 ? b.cold : 0;
@@ -1226,6 +1273,13 @@ function PlaceView({
         say('player', '*grrrowl*', now);
       }
       need.value = b.serious;
+      // Badly hurt: a heartbeat you hear and feel.
+      if (b.hurt && now >= nextHeart) {
+        nextHeart = now + 1100;
+        audio.play('heart');
+        audio.buzz('heart');
+      }
+      audio.setMood(fight?.active ? 'tense' : b.hurt ? 'sad' : 'calm');
     };
     const life = (now: number) => {
       raf2 = requestAnimationFrame(life);
@@ -1243,6 +1297,14 @@ function PlaceView({
           .filter((b): b is NonNullable<typeof b> => !!b);
         const moved = next.length !== bubbles.value.length || next.some((b, i) => Math.abs(b.x - bubbles.value[i]!.x) > 0.5 || Math.abs(b.y - bubbles.value[i]!.y) > 0.5);
         if (moved) bubbles.value = next;
+      }
+      // Footsteps: one every 0.7 m walked.
+      const pl = session.player;
+      if (!pl.moving || pl.air) stepFrom = { x: pl.x, y: pl.y };
+      else if (!stepFrom) stepFrom = { x: pl.x, y: pl.y };
+      else if (Math.hypot(pl.x - stepFrom.x, pl.y - stepFrom.y) > 0.7) {
+        stepFrom = { x: pl.x, y: pl.y };
+        audio.play('step', outside ? 0.8 : 1);
       }
       if (now - lifeScan < 300 || session.paused || fight?.active || !bridge) return;
       lifeScan = now;
@@ -1325,6 +1387,8 @@ function PlaceView({
     return () => {
       cancelAnimationFrame(raf2);
       unprefs();
+      window.removeEventListener('pointerdown', wake, true);
+      window.removeEventListener('keydown', wake, true);
       bubbles.value = [];
       need.value = null;
       closingAsk.value = null;
@@ -1807,6 +1871,7 @@ export function mountGame(opts: GameOptions): () => void {
   const close = () => {
     if (closed) return;
     closed = true;
+    closeAudio();
     unstory?.();
     caption.value = null;
     render(null, root);

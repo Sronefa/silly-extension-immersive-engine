@@ -117,6 +117,15 @@ kept in bulk storage as `game-art:<pack>:<prop id>`). Each image stands in for t
 ground point (`bakedPainting`, via `renderer.baked`), so the room rebuilds with it at once. The player judges each one:
 Keep, Drawn (back to the drawn look) or Redo; new ones show until judged.
 
+Sound and touch (next steps, phase E): `audio.ts` makes every sound in the browser with Web Audio, so there are no
+files to license or download. One sound engine runs for the whole game view and starts on the first tap. The place's
+ambience fades in and out: an inn's crowd swells with its patrons, the fire roars and crackles with its level, wind
+and rain outdoors (from the weather), a hush elsewhere. What you do sounds too: footsteps, a creaking door, hits,
+falls, dice, plates, a coin, a log on the fire, and quiet generated music (calm, tense in a fight, sad when hurt).
+Phones vibrate on hits and hard falls, and with a heartbeat when you are badly hurt. With voices on, people's lines
+are read aloud through SillyTavern's TTS (`/speak`, off by default). The Extensions panel has the switches; menu ›
+Sound mutes this device.
+
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.
