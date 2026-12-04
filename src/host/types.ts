@@ -128,4 +128,43 @@ export interface HostAdapter {
   narrate(instruction: string): Promise<string>;
   /** Send a message as the player, as if typed and sent (the reply follows as usual). */
   sendAsPlayer(text: string): Promise<void>;
+  /** The engine's own character card, persona and lorebook (absent on hosts that cannot hold them). */
+  readonly content?: ContentPort;
+}
+
+/** What the engine knows about one of its installed pieces. */
+export interface InstalledCard {
+  /** Host id of the card (SillyTavern: the avatar file name). */
+  avatar: string;
+  /** CONTENT_VERSION it was installed with (0 when unknown). */
+  version: number;
+}
+
+/**
+ * Installs and finds the engine's own narrator card, player persona and world lorebook on the host.
+ * Every method leaves the user's own cards, personas and books alone.
+ */
+export interface ContentPort {
+  findCard(avatar: string, tag: string): InstalledCard | null;
+  /** Import a PNG character card; `replace` overwrites that card in place. Resolves with its avatar id. */
+  importCard(png: Uint8Array, fileName: string, replace?: string): Promise<string>;
+  hasLorebook(name: string): Promise<boolean>;
+  /** Create or overwrite a lorebook with raw World Info entries (uid -> entry). */
+  saveLorebook(name: string, entries: Record<string, Record<string, unknown>>): Promise<void>;
+  /** The persona's display name, or null when it is not installed. */
+  personaName(avatar: string): string | null;
+  /** The persona's stored version (0 when unknown or missing). */
+  personaVersion(avatar: string): number;
+  /** Create or update a persona with its image, connected to the given card so it is picked in that card's chats. */
+  savePersona(persona: { avatar: string; png: Uint8Array; name: string; description: string; title: string; version: number; connectTo: string }): Promise<void>;
+  /** Rename a persona; when it is the active one, the new name is used at once. */
+  renamePersona(avatar: string, name: string): Promise<void>;
+  /** True when this persona is the one in use. */
+  personaActive(avatar: string): boolean;
+  /** Avatar id of the card whose chat is open, or null. */
+  openCardAvatar(): string | null;
+  /** Open a card (its latest chat, or a new one). Resolves false when it is not installed. */
+  openCard(avatar: string): Promise<boolean>;
+  /** Short pop-up note to the player. */
+  notify(text: string, kind?: 'info' | 'success' | 'warning'): void;
 }

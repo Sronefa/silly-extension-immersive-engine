@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+<defs>
+<radialGradient id="g" cx=".5" cy=".62" r=".7"><stop offset="0" stop-color="#6b4320"/><stop offset=".35" stop-color="#2c1b12"/><stop offset="1" stop-color="#0b0806"/></radialGradient>
+<radialGradient id="flame" cx=".5" cy=".6" r=".5"><stop offset="0" stop-color="#fff2c4"/><stop offset=".5" stop-color="#f3b54a"/><stop offset="1" stop-color="#c0541c" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#f2b350" stop-opacity=".55"/><stop offset="1" stop-color="#f2b350" stop-opacity="0"/></radialGradient>
+<linearGradient id="robe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1d16"/><stop offset="1" stop-color="#120c09"/></linearGradient>
+<linearGradient id="page" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cdb68a"/><stop offset=".5" stop-color="#f0e2bf"/><stop offset="1" stop-color="#c8b083"/></linearGradient>
+</defs>
+<rect width="400" height="600" fill="url(#g)"/>
+<circle cx="200" cy="420" r="210" fill="url(#glow)"/>
+<path d="M200 70 C130 70 95 140 92 220 C88 300 70 360 40 600 L360 600 C330 360 312 300 308 220 C305 140 270 70 200 70Z" fill="url(#robe)"/>
+<path d="M200 105 C150 105 128 160 128 225 C128 270 150 300 200 300 C250 300 272 270 272 225 C272 160 250 105 200 105Z" fill="#070504"/>
+<circle cx="178" cy="222" r="3.2" fill="#e8b45a" opacity=".85"/><circle cx="222" cy="222" r="3.2" fill="#e8b45a" opacity=".85"/>
+<path d="M200 70 C130 70 95 140 92 220 M200 70 C270 70 305 140 308 220" stroke="#c9a45c" stroke-width="3" fill="none" opacity=".7"/>
+<path d="M90 470 L200 440 L310 470 L310 500 L200 475 L90 500Z" fill="#5a3b22"/>
+<path d="M100 462 L200 436 L200 470 L100 494Z" fill="url(#page)"/>
+<path d="M300 462 L200 436 L200 470 L300 494Z" fill="url(#page)"/>
+<g stroke="#7d6542" stroke-width="1.6" opacity=".7"><path d="M115 462 l70 -18 M115 472 l70 -18 M115 482 l60 -15"/><path d="M285 462 l-70 -18 M285 472 l-70 -18 M285 482 l-60 -15"/></g>
+<rect x="286" y="372" width="18" height="60" rx="3" fill="#e9dcc0"/>
+<ellipse cx="295" cy="352" rx="11" ry="22" fill="url(#flame)"/>
+<circle cx="295" cy="356" r="40" fill="url(#glow)"/>
+<rect x="18" y="18" width="364" height="564" rx="10" fill="none" stroke="#c9a45c" stroke-width="3" opacity=".8"/>
+<rect x="28" y="28" width="344" height="544" rx="6" fill="none" stroke="#c9a45c" stroke-width="1" opacity=".5"/>
+</svg>

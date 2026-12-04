@@ -1,0 +1,106 @@
+{
+  "draftVersion": 1,
+  "mode": "balanced",
+  "concept": "",
+  "name": "",
+  "preset": "human",
+  "race": "human",
+  "sex": "female",
+  "ageYears": 26,
+  "heightCm": 163,
+  "muscle": 50,
+  "fat": 40,
+  "extras": {
+    "handedness": "right-handed",
+    "eyesight": "normal",
+    "hearing": "normal",
+    "climate": "none",
+    "diet": "anything",
+    "constitution": "normal",
+    "aging": "normal for the race"
+  },
+  "look": {
+    "skin": {
+      "cover": "skin",
+      "tone": 30,
+      "color": ""
+    },
+    "hair": {
+      "color": "brown",
+      "length": 45,
+      "style": "loose",
+      "texture": "straight"
+    },
+    "eyes": {
+      "color": "brown",
+      "shape": "almond"
+    },
+    "face": {
+      "shape": "oval",
+      "features": []
+    },
+    "ears": "round",
+    "horns": "",
+    "tail": "",
+    "wings": "",
+    "lower": "humanoid",
+    "shape": {
+      "bust": 50,
+      "hips": 50,
+      "shoulders": 50
+    },
+    "apparentAge": 26,
+    "changes": [],
+    "marks": [],
+    "scent": "",
+    "voice": "",
+    "clothing": "travelling clothes",
+    "details": [],
+    "format": "tags",
+    "styles": [
+      "anime"
+    ]
+  },
+  "background": {
+    "upbringing": "town",
+    "class": "peasant",
+    "region": "",
+    "legal": "free citizen",
+    "reputation": "unknown",
+    "titles": "",
+    "literacy": "basic",
+    "languages": [
+      "Common"
+    ],
+    "story": "",
+    "relations": [],
+    "tradeoffs": []
+  },
+  "start": {
+    "id": "guild-hall",
+    "knobs": {},
+    "shrink": false
+  },
+  "attributes": {},
+  "talent": null,
+  "skills": {},
+  "magic": {
+    "path": "none",
+    "essences": {},
+    "god": ""
+  },
+  "mind": {
+    "temperament": [],
+    "courage": 50,
+    "school": "none",
+    "beliefs": [],
+    "quirks": [],
+    "fears": [],
+    "notes": ""
+  },
+  "esoteric": {},
+  "gear": {
+    "kit": "traveler",
+    "items": []
+  }
+}

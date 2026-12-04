@@ -1,6 +1,8 @@
 import { render } from 'preact';
 import type { EngineApp } from '../app';
 import type { Settings } from '../settings';
+import { openNarrator } from '../content/install';
+import { NARRATOR_NAME } from '../content/card';
 
 declare const __IEE_VERSION__: string;
 
@@ -33,6 +35,24 @@ interface Toggle {
 
 /** The main switches, so they can be changed without opening a chat. The rest stays in the in-chat sheets. */
 const TOGGLES: Toggle[] = [
+  {
+    label: 'Game look for the whole app (your own theme comes back when this or the engine is off)',
+    testId: 'iee-ext-look',
+    get: (s) => s.look.game,
+    set: (s, on) => ({ ...s, look: { ...s.look, game: on } }),
+  },
+  {
+    label: 'Fold SillyTavern’s top icons behind the ⚙ Backstage button',
+    testId: 'iee-ext-backstage',
+    get: (s) => s.look.backstage,
+    set: (s, on) => ({ ...s, look: { ...s.look, backstage: on } }),
+  },
+  {
+    label: 'Keep the narrator card, world lorebook and player persona installed',
+    testId: 'iee-ext-content',
+    get: (s) => s.content.install,
+    set: (s, on) => ({ ...s, content: { ...s.content, install: on } }),
+  },
   {
     label: 'Read every reply with a hidden AI call (the tracker)',
     testId: 'iee-ext-extraction',
@@ -110,6 +130,18 @@ export function ExtensionPanel({ app }: { app: EngineApp }) {
           <p class={`iee-ext__status iee-ext__status--${status}`} data-testid="iee-ext-status">
             {statusLine(app)}
           </p>
+          {s.enabled && app.host.content && (
+            <div class="iee-ext__play">
+              <button
+                type="button"
+                class="menu_button"
+                onClick={() => void openNarrator(app).catch((e) => console.error('[Immersive Engine] could not open the narrator', e))}
+                data-testid="iee-ext-play"
+              >
+                Play: open {NARRATOR_NAME}
+              </button>
+            </div>
+          )}
           {s.enabled && (
             <div class="iee-ext__toggles">
               {TOGGLES.map((t) => (

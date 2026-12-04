@@ -34,6 +34,8 @@ const options = {
   legalComments: 'eof',
   logLevel: 'info',
   plugins: [zodEnglishOnly],
+  // The game look's painted background is inlined into the CSS; card and persona art load in a lazy chunk.
+  loader: { '.svg': 'dataurl', '.png': 'binary' },
   define: { __IEE_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0') },
 };
 

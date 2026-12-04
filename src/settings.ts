@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const SettingsSchema = z.object({
   settingsVersion: z.literal(1).default(1),
   enabled: z.boolean().default(true),
-  hud: z.object({ collapsed: z.boolean().default(false) }).prefault({}),
+  hud: z.object({ collapsed: z.boolean().default(true) }).prefault({}),
   gateway: z
     .object({
       /** job type -> connection profile id */
@@ -106,6 +106,22 @@ export const SettingsSchema = z.object({
       enabled: z.boolean().default(true),
       /** Ask the narrator to tag spoken lines as [Name|emotion]. */
       tags: z.boolean().default(true),
+    })
+    .prefault({}),
+  look: z
+    .object({
+      /** Dress the whole app (top bar, panels, chat, input) in the engine's game look while it is on. */
+      game: z.boolean().default(true),
+      /** Fold SillyTavern's top icons behind a Backstage button while the game look is on. */
+      backstage: z.boolean().default(true),
+    })
+    .prefault({}),
+  content: z
+    .object({
+      /** Install and update the engine's narrator card, world lorebook and player persona. */
+      install: z.boolean().default(true),
+      /** The narrator was opened once after its first install (later only on request or when switched on). */
+      opened: z.boolean().default(false),
     })
     .prefault({}),
 });
