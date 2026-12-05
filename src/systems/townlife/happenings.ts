@@ -10,7 +10,7 @@ import type { TownView } from './schedule';
  * and the day (nothing stored), so everyone in town agrees on them and the story can be told of them.
  */
 
-export type HappeningKind = 'wedding' | 'peddler' | 'minstrel' | 'newborn' | 'quarrel' | 'lost-animal';
+export type HappeningKind = 'wedding' | 'peddler' | 'minstrel' | 'newborn' | 'quarrel' | 'lost-animal' | 'funeral';
 
 export interface Happening {
   kind: HappeningKind;
@@ -60,6 +60,20 @@ function make(v: TownView, c: DayContext): Happening[] {
       const guests = [...new Set([...kin.map((r) => r.id), ...friends])].slice(0, 14);
       const where = v.uses.includes('temple') ? 'at the temple' : 'on the square';
       out.push({ kind: 'wedding', news: `${full(a)} and ${full(b)} are to be wed ${where} today, with a feast at the inn after`, who: [a.id, b.id], guests });
+    }
+  }
+  // A funeral: an old grandmother or grandfather of a household (not one of the townsfolk on the street; they
+  // were abed this past year), buried from the temple in the afternoon, the family and friends in mourning.
+  if (roll('fun') < 0.03 * big) {
+    const kinOf = pick(adults.filter((r) => r.npcId === null && r.job !== 'guard' && r.job !== 'watchman'), 'fh');
+    if (kinOf) {
+      const old = roll('fs') < 0.5;
+      const given = pick(old ? ['Agna', 'Berta', 'Hild', 'Mags', 'Wenna', 'Edda'] : ['Oswin', 'Tobbe', 'Aldo', 'Gerd', 'Hamm', 'Wil'], 'fn')!;
+      const kin = townsfolk.filter((r) => r.household === kinOf.household);
+      const friends = kin.map((r) => r.friend).filter((x): x is string => !!x);
+      const guests = [...new Set([...kin.map((r) => r.id), ...friends])].slice(0, 12);
+      const where = v.uses.includes('temple') ? 'from the temple' : 'with words on the square';
+      out.push({ kind: 'funeral', news: `old ${given} ${kinOf.surname} died in their sleep, aged; they are buried ${where} this afternoon`, who: kin.map((r) => r.id), guests });
     }
   }
   // Strangers passing through: a peddler (likelier on market day), a minstrel now and then.
@@ -136,6 +150,8 @@ export function putBlock(A: Activity[], a: Activity): Activity[] {
 export function withHappenings(v: TownView, r: Resident, c: DayContext, A: Activity[]): Activity[] {
   const hs = happenings(v, c);
   if (!hs.length || r.household < 0) return A;
+  const fun = hs.find((h) => h.kind === 'funeral');
+  if (fun && (fun.who.includes(r.id) || fun.guests.includes(r.id))) A = mourn(v, r, c, A, fun.who.includes(r.id));
   const wed = hs.find((h) => h.kind === 'wedding');
   if (!wed || !(wed.who.includes(r.id) || wed.guests.includes(r.id))) return A;
   const couple = wed.who.includes(r.id);
@@ -152,4 +168,15 @@ export function withHappenings(v: TownView, r: Resident, c: DayContext, A: Activ
     day = putBlock(day, { kind: 'tavern', house: inn, spot: null, doing: couple ? 'celebrating their wedding' : 'at the wedding feast', from: 18.5, to: couple ? 23.5 : 22.5 });
   }
   return day;
+}
+
+/** The family and their friends at the temple door for the burial, the family closest. */
+function mourn(v: TownView, r: Resident, c: DayContext, A: Activity[], family: boolean): Activity[] {
+  const temple = v.uses.indexOf('temple');
+  const base = temple >= 0 ? doorstep(v, temple) : squareSpot(v, 'funeral');
+  const roll = (k: string) => stableRoll(v.setting.worldId, 'mourner', r.id, c.day, k);
+  const a = roll('a') * Math.PI * 2;
+  const d = family ? 0.8 + roll('d') * 0.8 : 1.8 + roll('d') * 1.8;
+  const spot: Tile = [base[0] + Math.sin(a) * d, base[1] + Math.cos(a) * d];
+  return putBlock(A, { kind: 'funeral', house: null, spot, doing: family ? 'burying a grandparent' : 'at a funeral', from: 14, to: 15.5 });
 }

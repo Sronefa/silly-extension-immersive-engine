@@ -201,6 +201,16 @@ describe('town happenings', () => {
     expect(guestsThere.length).toBeGreaterThan(0);
   });
 
+  it('a funeral brings the family and their friends to the temple door in the afternoon', () => {
+    const v = townView(plans(), setting);
+    const d = days(v, 300).find((x) => x.hs.some((h) => h.kind === 'funeral'))!;
+    const fun = d.hs.find((h) => h.kind === 'funeral')!;
+    expect(fun.news).toMatch(/^old \w+ \w+ died in their sleep/);
+    const there = [...fun.who, ...fun.guests].filter((id) => whereabouts(v, v.byId.get(id)!, { ...d.c, hour: 14.5, seconds: d.c.day * 86400 + 14.5 * 3600 }).activity.kind === 'funeral');
+    expect(there.length).toBeGreaterThan(0);
+    expect(whereabouts(v, v.byId.get(there[0]!)!, { ...d.c, hour: 14.5 }).out).toBe(true);
+  });
+
   it('a peddler comes in from the road, sells on the square, and lodges at the inn', () => {
     const v = townView(plans(), setting);
     const d = days(v, 60, { marketDay: true }).find((x) => x.hs.some((h) => h.kind === 'peddler'))!;

@@ -52,6 +52,8 @@ const WARES: Record<string, string[]> = {
 /** A child come up to look at the player. */
 const KIDS = ['Are you a knight?', 'Where are you from?', 'Got any sweets?', 'Mama says not to talk to strangers…', 'Wanna see a frog?', 'Can I come with you?'];
 
+const MOURN = ['…', 'Rest easy now.', 'She’s with the gods.', 'Good years, long years.', '*a quiet sob*'];
+
 const SONGS = ['♪ ♫ ♪', '♪ Oh the river runs down to the sea… ♪', '♫ Fill the cup and fill it high… ♫', '♪ ♪ ♫', '♪ My love wears a ribbon of green… ♪'];
 const CHEERS = ['To the happy couple!', 'Long life to them both!', 'A kiss! A kiss!', 'Ha! Look at them blush!'];
 
@@ -309,6 +311,14 @@ export class Crowd {
       this.faceNearest(w);
       if (this.rand() < 0.12) this.onSay(a.id, CHEERS[Math.floor(this.rand() * CHEERS.length)]!);
       w.idle = 8 + this.rand() * 8;
+      return;
+    }
+    if (k === 'funeral') {
+      // Mourners at the temple door, quiet; a low word now and then.
+      a.pose = 'stand';
+      this.faceNearest(w);
+      if (this.rand() < 0.06) this.onSay(a.id, MOURN[Math.floor(this.rand() * MOURN.length)]!);
+      w.idle = 12 + this.rand() * 10;
       return;
     }
     if (k === 'shelter') {

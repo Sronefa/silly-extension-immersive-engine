@@ -207,7 +207,7 @@ export class TownLife {
         actorId: label.actorId,
         name: label.name,
         heightM: r.heightM,
-        look: { ...r.look, wears, holds, mood: wet ? 'tired' : r.look.mood },
+        look: { ...r.look, wears, holds, mood: w.activity.kind === 'funeral' ? 'sad' : wet ? 'tired' : r.look.mood },
         at: w.at,
         to: w.to,
         moving: w.moving,

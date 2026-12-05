@@ -135,6 +135,8 @@ export type ActivityKind =
   /** A minstrel playing; a wedding party at the temple door. */
   | 'perform'
   | 'wedding'
+  /** Mourners at the temple door. */
+  | 'funeral'
   /** Away from the town (a visitor before they arrive). */
   | 'away';
 
