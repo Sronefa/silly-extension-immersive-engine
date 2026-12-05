@@ -148,6 +148,9 @@ function hexNum(hex: string): number {
  * flat floors in one layer, and walls, raised floors, props and people in one depth-sorted layer. A light
  * map (ambient darkness plus each lamp, candle and the hearth) is multiplied over the scene.
  */
+/** The land's paintings, kept from one outdoor view to the next. */
+let landAtlas: { atlas: Atlas; baked: string } | null = null;
+
 export class IsoRenderer {
   readonly app = new Application();
   readonly world = new Container();
@@ -188,7 +191,10 @@ export class IsoRenderer {
   onBolt: ((distanceS: number) => void) | null = null;
   /** Direct sun now: where it stands and its share of the daylight (0 under clouds or at night). */
   private sunNow: { az: number; alt: number; share: number } | null = null;
-  private readonly atlas = new Atlas();
+  private atlas = new Atlas();
+  /** Outdoors the paintings are kept between views (walking on reuses them), so this one is not destroyed. */
+  private sharedAtlas = false;
+  private bldKeys: string[] = [];
   private readonly actors: ActorView[] = [];
   private actorsVersion = -1;
   private vehicleViews: { v: VehicleBody; sprite: Sprite; key: string }[] = [];
@@ -227,6 +233,8 @@ export class IsoRenderer {
   private lightsDirty = true;
   private statsAcc = { frames: 0, work: 0, worst: 0, since: 0 };
   private frameStart = 0;
+  /** How long the last load took, in ms: making the canvas, painting, building the scene (for tests and reports). */
+  loadMs = { init: 0, paint: 0, build: 0 };
   readonly stats: FrameStats = { fps: 0, workMs: 0, worstMs: 0, sprites: 0, atlasPages: 0 };
   zoom = 1;
   /** Called once a second with fresh stats (for the fps meter and the automatic quality switch). */
@@ -256,6 +264,7 @@ export class IsoRenderer {
   }
 
   async init(host: HTMLElement, quality: Quality): Promise<void> {
+    const t0 = performance.now();
     this.quality = quality;
     await this.app.init({
       resizeTo: host,
@@ -270,8 +279,11 @@ export class IsoRenderer {
     });
     this.app.canvas.classList.add('iee-game__canvas');
     host.appendChild(this.app.canvas);
+    const t1 = performance.now();
     this.paint();
+    const t2 = performance.now();
     this.build();
+    this.loadMs = { init: Math.round(t1 - t0), paint: Math.round(t2 - t1), build: Math.round(performance.now() - t2) };
     this.app.stage.addChild(this.world);
     // Backdrop under the place in the plain background color: the light map darkens it to the clear color.
     const b = this.bounds;
@@ -387,12 +399,29 @@ export class IsoRenderer {
 
   private paint(): void {
     const g = this.session.grid;
+    if (this.terrainMode) {
+      // The land's paintings carry over from the last view (most of the ground and many houses are the same);
+      // start afresh when they fill too many pages or the player's own art changed.
+      const sig = [...(this.baked?.keys() ?? [])].sort().join(',');
+      if (!landAtlas || landAtlas.atlas.pageCount > 5 || landAtlas.baked !== sig) {
+        landAtlas?.atlas.destroy();
+        landAtlas = { atlas: new Atlas(), baked: sig };
+      }
+      this.atlas.destroy();
+      this.atlas = landAtlas.atlas;
+      this.sharedAtlas = true;
+    } else if (landAtlas) {
+      // Indoors (or aboard, or on a table top) the land's paintings are let go, to keep memory low on a phone.
+      landAtlas.atlas.destroy();
+      landAtlas = null;
+    }
     const a = this.atlas;
     if (this.terrainMode) {
       this.groundPlan = planGround(g, this.pack);
       for (const t of this.groundPlan) for (const p of t.pieces) a.add(p.key, p.paint);
       const k = this.place.buildings.length > 28 ? BUILDING_SCALE_CROWDED : BUILDING_SCALE;
-      this.place.buildings.forEach((b, i) => a.add(`bld:${i}`, () => paintBuilding(b, k)));
+      this.bldKeys = this.place.buildings.map((b) => `bld:${k}:${JSON.stringify({ ...b, at: 0, base: 0, low: 0 })}`);
+      this.place.buildings.forEach((b, i) => a.add(this.bldKeys[i]!, () => paintBuilding(b, k)));
     }
     for (let r = 0; r < g.rows && !this.terrainMode; r++) {
       for (let c = 0; c < g.cols; c++) {
@@ -579,7 +608,7 @@ export class IsoRenderer {
         this.sorted.addChild(s);
       });
     }
-    this.place.buildings.forEach((b, i) => this.addBuilding(b, this.atlas.get(`bld:${i}`)));
+    this.place.buildings.forEach((b, i) => this.addBuilding(b, this.atlas.get(this.bldKeys[i]!)));
     // A lit window behind another house does not shine through it (the glows draw over everything).
     const strips = this.faders.filter((f) => f.fixedTop).map((f) => {
       const b = f.sprite.getBounds();
@@ -1647,7 +1676,7 @@ export class IsoRenderer {
     for (const v of this.actors) v.sheet.destroy();
     for (const t of this.itemTextures.values()) t.texture.destroy(true);
     for (const t of this.vehicleTextures.values()) t.texture.destroy(true);
-    this.atlas.destroy();
+    if (!this.sharedAtlas) this.atlas.destroy();
   }
 }
 

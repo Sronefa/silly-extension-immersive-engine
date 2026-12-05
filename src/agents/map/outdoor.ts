@@ -1058,7 +1058,29 @@ function shapeOf(nw: number, ne: number, se: number, sw: number): { level: numbe
   return { level: Math.round((nw + ne + se + sw) / 4), slope: 0, steep: true };
 }
 
-function makeChunk(L: Lands, cx: number, cy: number): Chunk {
+/**
+ * The lands as one chunk needs them: only the sites, settlements, roads and rivers near enough to matter there
+ * (far sites weigh next to nothing in the height blend), so a chunk builds in a few milliseconds even in a world
+ * with hundreds of places. The cut depends only on the chunk, so the same chunk always comes out the same.
+ */
+function localLands(L: Lands, cx: number, cy: number): Lands {
+  const mx = (cx + 0.5) * CHUNK;
+  const my = (cy + 0.5) * CHUNK;
+  const far = CHUNK * 0.71;
+  let sites = L.sites.filter((s) => Math.hypot(s.col - mx, s.row - my) < 12000);
+  if (!sites.length) sites = L.sites;
+  return {
+    ...L,
+    sites,
+    towns: L.towns.filter((t) => Math.hypot(t.col - mx, t.row - my) < t.R + 620 + far),
+    ways: L.ways.filter((w) => distTo(w.line, mx, my).d < far + 40),
+    rivers: L.rivers.filter((rv) => distTo(rv.line, mx, my).d < far + 40),
+    signs: L.signs.filter(([r, c]) => Math.hypot(c - mx, r - my) < far + 4),
+  };
+}
+
+function makeChunk(Lall: Lands, cx: number, cy: number): Chunk {
+  const L = localLands(Lall, cx, cy);
   let floor = '';
   let slopes = '';
   const h: number[] = [];
@@ -1129,16 +1151,56 @@ export class OutdoorService {
     return `iee:chunk:${worldId}:${cx}:${cy}`;
   }
 
+  /** Chunks already read or built this session (reading them back from storage is slow on a phone). */
+  private readonly recent = new Map<string, Chunk>();
+
   private async chunk(world: Readonly<World>, L: () => Lands, cx: number, cy: number): Promise<Chunk> {
     const k = this.key(world.id, cx, cy);
+    const mem = this.recent.get(k);
+    if (mem) {
+      this.recent.delete(k);
+      this.recent.set(k, mem);
+      return mem;
+    }
+    const got = await this.read(k, world, L, cx, cy);
+    this.recent.set(k, got);
+    if (this.recent.size > 48) this.recent.delete(this.recent.keys().next().value!);
+    return got;
+  }
+
+  private async read(k: string, world: Readonly<World>, L: () => Lands, cx: number, cy: number): Promise<Chunk> {
     const have = (await this.bulk.get(k)) as Chunk | undefined;
     // Chunks from before the land had height (v1) are built again.
     if (have && have.v === CHUNK_V && have.floor?.length === CHUNK * CHUNK && Array.isArray(have.h) && Array.isArray(have.props) && Array.isArray(have.doors) && Array.isArray(have.houses)) return have;
     const made = makeChunk(L(), cx, cy);
-    // Saved once built: the land the player has seen stays as it was.
-    await this.bulk.set(k, made);
+    // Saved once built: the land the player has seen stays as it was. The write goes on in the background (the
+    // chunk is kept in memory meanwhile; were it lost, the same land would be built again from the same world).
+    this.bulk.set(k, made).catch((err: unknown) => console.warn('[Immersive Engine] could not save a chunk of land', err));
     return made;
   }
+
+  /**
+   * Get the land around the window ready before the player walks into it: the ring of chunks just outside it,
+   * one at a time in quiet moments, so moving on later needs no building and no reading from storage.
+   */
+  warm(world: Readonly<World>, at: [number, number] = OutdoorService.here(world)): void {
+    const ccx = Math.floor(at[1] / CHUNK);
+    const ccy = Math.floor(at[0] / CHUNK);
+    const todo: [number, number][] = [];
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.max(Math.abs(i), Math.abs(j)) === 2) todo.push([ccx + i, ccy + j]);
+    const token = (this.warming = {});
+    let cache: Lands | null = null;
+    const L = () => (cache ??= lands(world));
+    const next = () => {
+      if (this.warming !== token) return;
+      const c = todo.shift();
+      if (!c) return;
+      void this.chunk(world, L, c[0], c[1]).then(() => setTimeout(next, 30));
+    };
+    setTimeout(next, 400);
+  }
+
+  private warming: object | null = null;
 
   /** Is the place outdoors on the map (a settlement or open country with a site), not inside a building? */
   static outdoors(world: Readonly<World>, placeId: string | null = world.player.placeId): boolean {
@@ -1179,9 +1241,11 @@ export class OutdoorService {
     const props: PlaceInput['props'] = [];
     const doors: (Door & { gr: number; gc: number })[] = [];
     const houses = new Map<string, HouseRec>();
+    // Read the nine chunks at once (storage is slow one by one on a phone), then lay them side by side.
+    const got = await Promise.all(Array.from({ length: SPAN * SPAN }, (_, n) => this.chunk(world, L, ccx - 1 + (n % SPAN), ccy - 1 + Math.floor(n / SPAN))));
     for (let j = 0; j < SPAN; j++) {
       for (let i = 0; i < SPAN; i++) {
-        const ch = await this.chunk(world, L, ccx - 1 + i, ccy - 1 + j);
+        const ch = got[j * SPAN + i]!;
         for (let r = 0; r < CHUNK; r++) {
           floor[j * CHUNK + r]!.push(ch.floor.slice(r * CHUNK, (r + 1) * CHUNK));
           slope[j * CHUNK + r]!.push(ch.s.slice(r * CHUNK, (r + 1) * CHUNK));

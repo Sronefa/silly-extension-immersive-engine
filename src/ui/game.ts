@@ -42,6 +42,13 @@ const LOG = '[Immersive Engine]';
 /* ---------- never a broken screen ---------- */
 
 /** A mark in Backstage (the engine notes) saying what went wrong and what filled in. */
+/** The land around the player for the game view, then the land around that made ready in quiet moments. */
+async function landWindow(outdoor: OutdoorService, world: Readonly<World>, at?: [number, number]) {
+  const o = await outdoor.window(world, at);
+  outdoor.warm(world, at);
+  return o;
+}
+
 export function backstageMark(app: EngineApp, text: string): void {
   console.warn(LOG, text);
   app.notes.value = [...app.notes.value.slice(-49), text];
@@ -460,7 +467,7 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       if (ship) return shipScene(w, ship);
       // The hand-made tavern on request (tests and demos of the G1-G3 features): localStorage iee:game:tavern = 1.
       if (tavernAsked()) return null;
-      if (OutdoorService.outdoors(w)) return app.outdoor.window(w);
+      if (OutdoorService.outdoors(w)) return landWindow(app.outdoor, w);
       return app.map.place(w);
     },
     async enter(buildingId) {
@@ -489,14 +496,14 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       ] as never);
       if (why) console.warn('[Immersive Engine] stepping out not tracked:', why);
       const now = world();
-      return now ? app.outdoor.window(now, door) : null;
+      return now ? landWindow(app.outdoor, now, door) : null;
     },
     async walked(at) {
       const w = world();
       if (!w) return null;
       const why = app.act([{ type: 'geo.pos', payload: { x: at[1] / 1000, y: -at[0] / 1000 } }] as never);
       if (why) console.warn('[Immersive Engine] walking not tracked:', why);
-      return app.outdoor.window(world() ?? w, at);
+      return landWindow(app.outdoor, world() ?? w, at);
     },
     seen(buildingId) {
       const w = world();
@@ -607,7 +614,7 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         return null;
       }
       const now = world();
-      return now && OutdoorService.outdoors(now) ? app.outdoor.window(now) : null;
+      return now && OutdoorService.outdoors(now) ? landWindow(app.outdoor, now) : null;
     },
     fight: {
       combat: () => world()?.mechanics.combat ?? null,

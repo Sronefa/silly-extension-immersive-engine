@@ -159,6 +159,10 @@ farming village, a hill village over a river, a mountain hamlet among crags, a f
 walled harbor town): slopes and ledges in the ground, buildings in view, pictures at noon and zoomed out, and dusk
 and night in the first (lit windows, chimney smoke). `IEE_LAND=<name>` runs one of them.
 
+`tests/browser/st-walk-on.spec.ts` times the land moving on as the player walks east from a harbor town three
+times (the land around is made ready ahead and the paintings carry over between views); the quickest move must
+take under 1.5 s.
+
 ## Phone check (each phase exit)
 
 On TauriTavern on the Samsung Galaxy S20 FE, see the checklist in the phase's pull request.
