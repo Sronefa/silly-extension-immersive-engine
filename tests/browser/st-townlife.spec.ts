@@ -226,10 +226,12 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   // rest day closes the forge).
   let inForge = 0;
   // The smith steps out now and then (an errand, the midday meal): look in at a few hours over two days.
-  for (const hour of [10.5, 15, 10.5, 15]) {
+  for (const hour of [10.5, 15, 10.5, 15, 10.5, 15]) {
     if (inForge) break;
     await act(page, [{ type: 'player.move', payload: { placeId: SMITHY.id } }]);
     await toHour(page, hour);
+    // Only an hour when the day's plan has someone at the forge (the smith's errands are their own).
+    if (!((await page.evaluate(`globalThis.ImmersiveEngine.town.inside(${APP_JS}.world.value, '${SMITHY.id}')?.length ?? 0`)) as number)) continue;
     await play(page);
     await expect(page.getByTestId('iee-game-place')).toContainText('The Anvil', { timeout: 30_000 });
     await page.waitForTimeout(3000);

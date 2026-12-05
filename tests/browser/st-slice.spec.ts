@@ -97,7 +97,9 @@ test('the Tallow Candle: patrons, a soaked stranger noticed, plates for a bed, d
         const f = s.nearestFree(s.player, pr.c + 0.5 + dc, pr.r + 0.5 + d, 1);
         if (!f) continue;
         s.placePlayer(f.x, f.y);
-        if (s.walkTo(pr.c + 0.5, pr.r + 1.4)) { s.stop(); return; }
+        // The same test the verb makes: a spot beside the hearth with a way to it.
+        const spot = s.approach({ kind: 'prop', index: pr.index });
+        if (spot && s.goTo(spot.x, spot.y)) { s.stop(); return; }
       }
   })()`);
   await onProp(page, 'hearth', 'x:log');

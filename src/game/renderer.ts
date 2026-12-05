@@ -1174,6 +1174,9 @@ export class IsoRenderer {
       return this.atlas.opaque(t, l.x + sp.anchor.x * t.frame.width, l.y + sp.anchor.y * t.frame.height);
     };
     const people = [...this.actors].sort((a, b) => b.root.zIndex - a.root.zIndex);
+    // Someone passing in front (a townsman, a dog at your heels) does not steal a tap square on yourself.
+    const me = people.find((v) => v.actor === this.session.player);
+    if (me?.root.visible && inBox(me.body, 0.4)) return { kind: 'self' };
     for (const v of people) {
       if (!v.root.visible || !inBox(v.body, 0.3)) continue;
       return v.actor === this.session.player ? { kind: 'self' } : { kind: 'actor', id: v.actor.id };

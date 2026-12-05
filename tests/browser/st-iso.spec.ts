@@ -419,6 +419,8 @@ test('the map agent plans an inn, and the game builds it: rooms, doors, stairs a
   await page.evaluate(`${G}.session.walkTo(${up.at[1] + 0.5}, ${up.at[0] + 0.5})`);
   await expect(page.getByTestId('iee-game-place')).toHaveText('The Gilded Gull, upper floor', { timeout: 30_000 });
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  // The new storey's view takes a moment to hand itself over after the title changes.
+  await expect.poll(() => page.evaluate(`!!${G} && ${G}.session.place.rooms.some((r) => r.name === 'guest room')`), { timeout: 15_000 }).toBe(true);
   expect(await page.evaluate(`${G}.session.place.rooms.map((r) => r.name)`)).toEqual(expect.arrayContaining(['guest room', "the keeper's room"]));
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/iso-upstairs-phone.png' });
