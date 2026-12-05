@@ -137,6 +137,10 @@ export type ActivityKind =
   | 'wedding'
   /** Mourners at the temple door. */
   | 'funeral'
+  /** Two neighbours shouting at each other in the street (a little scene to witness). */
+  | 'quarrel'
+  /** Thrown out of the inn at closing, too drunk to walk straight. */
+  | 'drunk'
   /** Away from the town (a visitor before they arrive). */
   | 'away';
 
@@ -168,6 +172,8 @@ export interface DayContext {
   marketDay: boolean;
   restDay: boolean;
   festival: string | null;
+  /** A sickness going round the town: how many are down with it (0..1) and what it is called; absent when none. */
+  sick?: { share: number; name: string };
   season: 'spring' | 'summer' | 'autumn' | 'winter';
   /** 0..1 */
   rain: number;

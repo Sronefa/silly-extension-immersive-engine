@@ -1,13 +1,14 @@
 import { townPlansStub } from '../agents/map/townplans';
 import type { Place, World } from '../core/world';
-import { customsFor, marksHere, townRhythm } from '../systems/living/engine';
+import { customsFor, marksHere, spreadWord, townRhythm } from '../systems/living/engine';
 import { realmOf } from '../systems/economy/money';
 import { PLAYER } from '../systems/people/schema';
 import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
 import { accountOf, newsReached, reports, severityOf } from '../systems/law/engine';
 import { stableRoll } from '../core/rng';
-import { dayAgenda, dayContext, happenings, visitorsToday, describe, doorstep, greetLine, insideHouse, knownAsOf, smallTalk, streetWords, townView, whereabouts } from '../systems/townlife';
+import { fromSeconds } from '../systems/time/calendar';
+import { dayAgenda, dayContext, happenings, quarrelTalk, visitorsToday, describe, doorstep, greetLine, insideHouse, knownAsOf, smallTalk, streetWords, townView, whereabouts } from '../systems/townlife';
 import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
 import type { CrowdPerson } from '../game/crowd';
 
@@ -20,6 +21,15 @@ import type { CrowdPerson } from '../game/crowd';
 const DAY = 86400;
 
 /** A story person met in the street gets a stable id from their place in the town. */
+/** World flag: the calendar year the townsfolk were first drawn in this world (the game sets it once). */
+export const TOWN_EPOCH = 'townlife.epoch';
+
+/** Whole years since then: townsfolk are that much older. */
+export function townYears(world: Readonly<World>): number {
+  const epoch = world.flags[TOWN_EPOCH];
+  return typeof epoch === 'number' ? Math.max(0, fromSeconds(world.clock.seconds).year - epoch) : 0;
+}
+
 export function npcIdOf(residentId: string): string {
   let h = 2166136261;
   for (let i = 0; i < residentId.length; i++) h = Math.imul(h ^ residentId.charCodeAt(i), 16777619);
@@ -79,7 +89,8 @@ export class TownLife {
   /** A town's people: the made-up townsfolk and the story's people who live there. */
   view(world: Readonly<World>, plan: TownPlan): TownView {
     const own = Object.values(world.npcs).filter((n) => !n.id.startsWith('tl-') && n.status !== 'dead' && siteOf(world, n.placeId)?.placeId === plan.id);
-    const key = `${world.id}|${own.map((n) => `${n.id}:${n.description.length}`).join(',')}|${storyBuildings(world, plan.id).map((b) => b.id).join(',')}`;
+    const years = townYears(world);
+    const key = `${world.id}|${years}|${own.map((n) => `${n.id}:${n.description.length}`).join(',')}|${storyBuildings(world, plan.id).map((b) => b.id).join(',')}`;
     const hit = this.views.get(plan.id);
     if (hit && hit.key === key) return hit.view;
     const site = world.geo.sites[plan.id];
@@ -92,7 +103,7 @@ export class TownLife {
       const use = USE_WORDS.find(([re]) => re.test(text))?.[1];
       if (use && n < plan.houses.length) fixed[n] = use;
     });
-    const base = townView(plan, { worldId: world.id, terrain: site?.coast ? 'coast' : (site?.terrain ?? 'farmland'), culture, fixed });
+    const base = townView(plan, { worldId: world.id, terrain: site?.coast ? 'coast' : (site?.terrain ?? 'farmland'), culture, fixed, years });
     // The story's people live here too: each gets a home, a trade from how they are described, and a day.
     const homes = plan.houses.filter((h) => base.uses[h.n] === 'home');
     const extra: Resident[] = own.map((n, i) => {
@@ -215,10 +226,10 @@ export class TownLife {
         loop: w.activity.loop,
         enter: w.activity.house !== null,
         leftDoor: fresh && door ? [door[0] + 0.5, door[1] + 0.5] : null,
-        partner: w.activity.kind === 'chat' ? r.friend : null,
+        partner: w.activity.kind === 'chat' ? r.friend : w.activity.kind === 'quarrel' ? (happenings(view, day).find((x) => x.kind === 'quarrel')?.who.find((id) => id !== r.id) ?? null) : null,
         hurry: wet || day.cold,
         guard: r.job === 'guard' || r.job === 'watchman',
-        feel: label.actorId.startsWith('npc:') ? feelOf(world, label.actorId.slice(4)) : null,
+        feel: label.actorId.startsWith('npc:') && !world.people.disguise ? feelOf(world, label.actorId.slice(4)) : null,
         // Nearest first, but the watch, the crier and a minstrel are drawn before the crowd around them.
         d: Math.hypot(w.at[0] - near[0], w.at[1] - near[1]) - (r.job === 'guard' || r.job === 'watchman' || w.activity.kind === 'cry' || w.activity.kind === 'perform' ? 12 : 0),
       });
@@ -233,14 +244,18 @@ export class TownLife {
    * Market stalls on the land on screen (origin and size in tiles): one behind each seller who keeps a stall
    * today, standing from an hour before they come until they pack up. Global [row, col] tiles.
    */
-  stalls(world: Readonly<World>, origin: [number, number], size: number): { at: [number, number]; goods: string; cloth: string; label: string }[] {
+  stalls(world: Readonly<World>, origin: [number, number], size: number): { at: [number, number]; goods: string; cloth: string; label: string; bare: boolean }[] {
     const mid: [number, number] = [origin[0] + size / 2, origin[1] + size / 2];
     const h = this.here(world, mid);
     if (!h || !h.day.marketDay) return [];
     const { view, day } = h;
     const sq = view.plan.square ?? { row: view.plan.row, col: view.plan.col, r: 7 };
     const CLOTHS = ['#b8402c', '#2f5d8a', '#3d7a3a', '#a8862a', '#7a3a7a'];
-    const out: { at: [number, number]; goods: string; cloth: string; label: string }[] = [];
+    const out: { at: [number, number]; goods: string; cloth: string; label: string; bare: boolean }[] = [];
+    // Goods short in town (a price shock): those stalls stand nearly bare.
+    const now = world.clock.seconds;
+    const short = world.economy.shocks.filter((s) => s.from <= now && s.until >= now && s.factor >= 1.4 && (s.where === null || s.where === view.plan.id || s.where === realmOf(world))).map((s) => s.category.toLowerCase());
+    const SHORT_OF: Record<string, RegExp> = { bread: /all|grain|bread|food|flour/, produce: /all|food|produce|vegetable|fruit/, cloth: /all|cloth|textile|wool/, wares: /all|tool|ware|metal|iron/ };
     const seen = new Set<string>();
     for (const r of view.people) {
       const a = dayAgenda(view, r, day).find((x) => x.kind === 'stall' && x.spot);
@@ -256,7 +271,7 @@ export class TownLife {
       seen.add(key);
       const goods = r.job === 'baker' ? 'bread' : r.job === 'farmer' ? 'produce' : stableRoll(view.setting.worldId, 'goods', r.id) < 0.4 ? 'cloth' : 'wares';
       const cloth = CLOTHS[Math.floor(stableRoll(view.setting.worldId, 'awning', r.id) * CLOTHS.length)]!;
-      out.push({ at, goods, cloth, label: `stall of ${knownAsOf(r)}` });
+      out.push({ at, goods, cloth, label: `stall of ${knownAsOf(r)}`, bare: short.some((c) => SHORT_OF[goods]!.test(c)) });
     }
     return out;
   }
@@ -264,14 +279,18 @@ export class TownLife {
   private facts(world: Readonly<World>, view: TownView): TalkFacts {
     const now = world.clock.seconds;
     const place = world.places[view.plan.id];
-    const stranger = !!place && (place.firstVisited === null || now - place.firstVisited < 2 * DAY) && (world.people.reputation[`${view.plan.id}|${PLAYER}`]?.fame ?? 0) < 20;
+    // In disguise the town knows only the disguise: its own name (if it has made one), never the face under it.
+    const me = world.people.disguise ? `disguise:${world.people.disguise}` : PLAYER;
+    const stranger = world.people.disguise ? (world.people.reputation[`${view.plan.id}|${me}`]?.fame ?? 0) < 20 : !!place && (place.firstVisited === null || now - place.firstVisited < 2 * DAY) && (world.people.reputation[`${view.plan.id}|${PLAYER}`]?.fame ?? 0) < 20;
     const shocks = world.economy.shocks.filter((s) => s.from <= now && s.until >= now);
     const today = happenings(view, dayContext(world, view.plan)).map((x) => x.news);
+    const ill = dayContext(world, view.plan).sick;
+    if (ill) today.unshift(`${ill.name} is going round: ${spreadWord(ill.share)}`);
     const news = [...today, ...townRhythm(world).filter((l) => !/bell|dark|asleep/i.test(l)), ...marksHere(world).map((m) => m.text)].slice(0, 5);
     const names = view.people.filter((r) => r.stage !== 'child').slice(0, 40).map((r) => r.name);
-    const rep = world.people.reputation[`${view.plan.id}|${PLAYER}`];
+    const rep = world.people.reputation[`${view.plan.id}|${me}`];
     const realm = realmOf(world);
-    const wanted = Object.values(world.law.notices).some((n) => n.active && n.culprit === 'player' && (n.jurisdiction === realm || n.jurisdiction === view.plan.id) && newsReached(world, n.origin, n.postedAt));
+    const wanted = !world.people.disguise && Object.values(world.law.notices).some((n) => n.active && n.culprit === 'player' && (n.jurisdiction === realm || n.jurisdiction === view.plan.id) && newsReached(world, n.origin, n.postedAt));
     return {
       fame: rep?.fame ?? 0,
       standing: rep?.standing ?? 0,
@@ -284,6 +303,7 @@ export class TownLife {
       cheap: shocks.filter((s) => s.factor <= 0.8).map((s) => s.category),
       news,
       names,
+      custom: (world.living.customs[realm ?? view.plan.id] ?? customsFor(world, realm ?? view.plan.id)).greeting,
     };
   }
 
@@ -301,7 +321,7 @@ export class TownLife {
     if (!h || !r) return null;
     const w = whereabouts(h.view, r, h.day);
     const npcId = r.npcId ?? npcIdOf(r.id);
-    const met = !!world.npcs[npcId];
+    const met = !world.people.disguise && !!world.npcs[npcId];
     return greetLine(r, w.activity, h.day, { ...this.facts(world, h.view), met, feel: met ? feelOf(world, npcId) : null }, this.roll);
   }
 
@@ -310,6 +330,7 @@ export class TownLife {
     const ra = h ? this.personIn(h.view, h.day, a) : undefined;
     const rb = h ? this.personIn(h.view, h.day, b) : undefined;
     if (!h || !ra || !rb) return [];
+    if (happenings(h.view, h.day).some((x) => x.kind === 'quarrel' && x.who.includes(a) && x.who.includes(b))) return quarrelTalk(this.roll);
     return smallTalk(ra, rb, h.day, this.facts(world, h.view), this.roll);
   }
 
@@ -469,6 +490,9 @@ export class TownLife {
       if (b.id === mine) return;
       const span = HOURS[h.view.uses[n] ?? 'home'];
       if (!span) return;
+      // A sickness going round shuts some shops and workshops for want of hands (homes and the temple stay open).
+      const use = h.view.uses[n] ?? 'home';
+      if (h.day.sick && h.day.sick.share >= 0.12 && use !== 'home' && use !== 'temple' && use !== 'tavern' && stableRoll(world.id, 'sickshut', b.id, Math.floor(h.day.day / 3)) < h.day.sick.share * 1.5) return void out.push(b.id);
       const restDay = h.day.restDay && h.view.uses[n] !== 'temple' && h.view.uses[n] !== 'home' && h.view.uses[n] !== 'farm' && h.view.uses[n] !== 'stable';
       if (restDay || hour < span[0] || hour >= span[1]) out.push(b.id);
     });
@@ -510,6 +534,7 @@ export class TownLife {
     if (!h) return null;
     const f = this.facts(world, h.view);
     const calls: string[] = [];
+    if (h.day.sick) calls.push(`Hear ye! By order of the council, all who have ${h.day.sick.name} are to keep to their homes!`);
     if (f.wanted) calls.push('Hear ye! A reward is posted for a stranger wanted by the law. Report them to the watch!');
     for (const n of f.news) calls.push(`Hear ye! ${n.replace(/\.$/, '')}!`);
     if (f.short.length) calls.push(`Hear ye! ${f.short[0]} is short this week; the prices rise!`);
@@ -524,7 +549,7 @@ export class TownLife {
   private watchCache: { key: string; v: { wanted: boolean; night: boolean; stranger: boolean } | null } | null = null;
   watchOn(world: Readonly<World>, at: [number, number]): { wanted: boolean; night: boolean; stranger: boolean } | null {
     // Asked once a second: worked out again only when the game minute or the place changes.
-    const key = `${Math.floor(world.clock.seconds / 60)}|${world.player.placeId}|${Object.keys(world.law.notices).length}`;
+    const key = `${Math.floor(world.clock.seconds / 60)}|${world.player.placeId}|${Object.keys(world.law.notices).length}|${world.people.disguise ?? ''}`;
     if (this.watchCache?.key === key) return this.watchCache.v;
     const h = this.here(world, at);
     let v: { wanted: boolean; night: boolean; stranger: boolean } | null = null;

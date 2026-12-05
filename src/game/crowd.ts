@@ -52,6 +52,11 @@ const WARES: Record<string, string[]> = {
 /** A child come up to look at the player. */
 const KIDS = ['Are you a knight?', 'Where are you from?', 'Got any sweets?', 'Mama says not to talk to strangers…', 'Wanna see a frog?', 'Can I come with you?'];
 
+/** What is worth stooping for in the street. */
+const WORTH = new Set(['valuable', 'weapon', 'tool', 'container']);
+
+const DRUNK = ['*hic*', 'I’m not drunk! I’m… *hic*… thinking.', 'One more! Jusht one…', '♪ Oh the river runs… *hic* ♪', 'Who moved the street?'];
+
 const MOURN = ['…', 'Rest easy now.', 'With the gods now.', 'Good years, long years.', '*a quiet sob*'];
 
 const SONGS = ['♪ ♫ ♪', '♪ Oh the river runs down to the sea… ♪', '♫ Fill the cup and fill it high… ♫', '♪ ♪ ♫', '♪ My love wears a ribbon of green… ♪'];
@@ -80,6 +85,8 @@ export interface CrowdPort {
   caught?(why: 'wanted' | 'crime', guard: string): void;
   /** The player gave a chasing guard the slip. */
   lost?(guard: string): void;
+  /** A townsperson picked up something of the player's left in the street: handed back, or pocketed. */
+  found?(itemId: string, residentId: string, honest: boolean, seen: boolean): void;
 }
 
 interface Walker {
@@ -98,6 +105,10 @@ interface Walker {
   fleeing: boolean;
   /** A guard on their way to the trouble. */
   responding: boolean;
+  /** Gathered round a fight to watch (they scatter when the watch comes). */
+  gawk?: boolean;
+  /** Going to pick up something left lying in the street: an honest one brings it back, others pocket it. */
+  fetch?: { id: string; honest: boolean };
   /** Why they came running: a wanted face or a crime ends in a hand on the shoulder, a brawl only in a stare. */
   why?: 'wanted' | 'crime' | 'alarm';
   /** When they came running, and since when they have stood within arm's reach (real ms). */
@@ -214,11 +225,24 @@ export class Crowd {
       this.sync(now);
     }
     const alarm = this.port.alarm?.() ?? false;
+    // The watch close to the trouble: those who gathered to watch scatter.
+    let watchNear = false;
+    for (const w of this.walkers.values()) if (w.responding && Math.hypot(w.actor.x - p.x, w.actor.y - p.y) < 7) watchNear = true;
     for (const [id, w] of this.walkers) {
       const a = w.actor;
-      if (alarm && !w.fleeing && !w.responding && Math.hypot(a.x - p.x, a.y - p.y) < 22) {
+      if (alarm && !w.fleeing && !w.responding && !w.gawk && Math.hypot(a.x - p.x, a.y - p.y) < 22) {
         if (w.person.guard) this.respond(w, 'Halt! Break it up!', 'alarm', now);
+        // Some come to watch a fight (grown folk, not the timid); the rest run.
+        else if (w.person.kind !== 'play' && w.person.feel !== 'afraid' && !watchNear && this.rand() < 0.4) this.gather(w);
         else this.flee(w);
+      }
+      if (w.gawk) {
+        if (!alarm || watchNear) {
+          w.gawk = false;
+          if (watchNear && this.rand() < 0.5) this.onSay(a.id, this.rand() < 0.5 ? 'The watch!' : 'Scatter!');
+          this.flee(w);
+        } else if (!a.path) this.session.lookAt(a, p);
+        continue;
       }
       if (w.responding) {
         if (this.pursuit(w, now)) continue;
@@ -227,6 +251,10 @@ export class Crowd {
           w.hold = 0;
           this.chase(w);
         } else if (!a.path) this.session.lookAt(a, p);
+        continue;
+      }
+      if (w.fetch && (!a.path || a.drive === 0)) {
+        this.pickUp(w, now);
         continue;
       }
       if (w.hold > now) {
@@ -313,6 +341,14 @@ export class Crowd {
       w.idle = 8 + this.rand() * 8;
       return;
     }
+    if (k === 'drunk') {
+      // Put out of the inn at closing: sways, sits down in the street, talks to nobody in particular.
+      a.pose = this.rand() < 0.4 ? 'sit' : 'stand';
+      this.faceNearest(w);
+      if (this.rand() < 0.5) this.onSay(a.id, DRUNK[Math.floor(this.rand() * DRUNK.length)]!);
+      w.idle = 6 + this.rand() * 6;
+      return;
+    }
     if (k === 'funeral') {
       // Mourners at the temple door, quiet; a low word now and then.
       a.pose = 'stand';
@@ -358,7 +394,7 @@ export class Crowd {
       w.idle = 3 + this.rand() * 5;
       return;
     }
-    if (k === 'chat' && w.person.partner) {
+    if ((k === 'chat' || k === 'quarrel') && w.person.partner) {
       const o = this.walkers.get(w.person.partner);
       if (o) this.session.lookAt(a, o.actor);
       w.idle = 2 + this.rand() * 2;
@@ -484,6 +520,60 @@ export class Crowd {
   }
 
   /** Run for the nearest door and get inside. */
+  /** Things of worth left lying in the street (the player walked off): someone near notices and goes for it. */
+  private readonly noticed = new Set<string>();
+  private lootTick(): void {
+    if (!this.port.found) return;
+    const p = this.session.player;
+    for (const it of this.session.items) {
+      if (this.noticed.has(it.id) || !WORTH.has(it.kind) || Math.hypot(it.x - p.x, it.y - p.y) < 3.5) continue;
+      let best: Walker | null = null;
+      let bd = 7;
+      for (const w of this.walkers.values()) {
+        if (w.fleeing || w.responding || w.gawk || w.fetch || w.person.kind === 'play' || w.person.kind === 'stall') continue;
+        const d = Math.hypot(w.actor.x - it.x, w.actor.y - it.y);
+        if (d < bd) {
+          bd = d;
+          best = w;
+        }
+      }
+      if (!best) continue;
+      this.noticed.add(it.id);
+      best.fetch = { id: it.id, honest: !!best.person.guard || best.person.feel === 'warm' || best.person.feel === 'grateful' || this.rand() < 0.55 };
+      best.hold = 0;
+      this.walkTo(best, { x: it.x, y: it.y }, false);
+      return;
+    }
+  }
+
+  /** At the thing: picked up, then brought to the player or slipped into a pocket with a look round. */
+  private pickUp(w: Walker, now: number): void {
+    const f = w.fetch!;
+    w.fetch = undefined;
+    const it = this.session.items.find((i) => i.id === f.id);
+    const a = w.actor;
+    if (!it || Math.hypot(a.x - it.x, a.y - it.y) > 1.6) return;
+    const p = this.session.player;
+    const seen = Math.hypot(a.x - p.x, a.y - p.y) < 16;
+    if (f.honest) {
+      this.walkUp(w, now);
+      this.onSay(a.id, this.rand() < 0.5 ? `Is this yours? You dropped your ${it.name}!` : `Here, you left this lying in the street.`);
+    } else if (seen && this.rand() < 0.5) this.onSay(a.id, '*glances round, and pockets something*');
+    this.port.found!(it.id, w.person.id, f.honest, seen);
+  }
+
+  /** Come over to watch a fight: a ring of onlookers a few steps off, shouting now and then. */
+  private gather(w: Walker): void {
+    w.gawk = true;
+    const p = this.session.player;
+    const a = w.actor;
+    const d = Math.max(0.5, Math.hypot(a.x - p.x, a.y - p.y));
+    const ring = 4.5 + this.rand() * 2;
+    const spot = this.session.nearestFree(a, p.x + ((a.x - p.x) / d) * ring, p.y + ((a.y - p.y) / d) * ring, 2) ?? { x: a.x, y: a.y };
+    this.walkTo(w, spot, false);
+    if (this.rand() < 0.3) this.onSay(a.id, ['Fight! Fight!', 'Hit back!', 'Somebody get the watch!', 'Ooh, that’ll hurt!'][Math.floor(this.rand() * 4)]!);
+  }
+
   private flee(w: Walker): void {
     w.fleeing = true;
     w.person = { ...w.person, kind: 'flee', loop: undefined };
@@ -566,12 +656,13 @@ export class Crowd {
 
   private sync(now: number): void {
     this.watchTick(now);
+    this.lootTick();
     const p = this.session.player;
     const near: [number, number] = [p.y + this.origin[0], p.x + this.origin[1]];
     const list = this.port.folk(this.origin, this.size, near, this.cap);
     const want = new Set(list.map((x) => x.id));
     for (const [id, w] of this.walkers) {
-      if (want.has(id) || w.fleeing || w.responding) continue;
+      if (want.has(id) || w.fleeing || w.responding || w.gawk || w.fetch) continue;
       // Gone in at a door or off somewhere: those walking to a door finish the walk first.
       if (w.vanish && w.goal && (w.actor.path || w.actor.drive)) continue;
       this.session.removeActor(w.actor.id);
@@ -581,7 +672,7 @@ export class Crowd {
     for (const person of list) {
       const have = this.walkers.get(person.id);
       if (have) {
-        if (!have.responding && !have.fleeing) this.follow(have, person, now);
+        if (!have.responding && !have.fleeing && !have.gawk && !have.fetch) this.follow(have, person, now);
         continue;
       }
       // Someone already on the map under this name (a story person the story placed): leave them be.
@@ -608,7 +699,7 @@ export class Crowd {
     w.actor.pose = 'stand';
     w.loopAt = 0;
     const to = this.local(person.to);
-    if (person.kind === 'chat' && person.partner) {
+    if ((person.kind === 'chat' || person.kind === 'quarrel') && person.partner) {
       // Friends stand a step apart, facing each other.
       const side = person.id < person.partner ? -0.6 : 0.6;
       this.walkTo(w, { x: to.x + side, y: to.y + side * 0.3 }, false);
@@ -661,10 +752,11 @@ export class Crowd {
     let best: [Walker, Walker] | null = null;
     let bd = 14;
     for (const w of this.walkers.values()) {
-      if (w.person.kind !== 'chat' || !w.person.partner || w.actor.path) continue;
+      if ((w.person.kind !== 'chat' && w.person.kind !== 'quarrel') || !w.person.partner || w.actor.path) continue;
       const o = this.walkers.get(w.person.partner);
       if (!o || o.actor.path || Math.hypot(o.actor.x - w.actor.x, o.actor.y - w.actor.y) > 3) continue;
-      const d = Math.hypot(w.actor.x - p.x, w.actor.y - p.y);
+      // A quarrel is heard over everything else on the street.
+      const d = Math.hypot(w.actor.x - p.x, w.actor.y - p.y) - (w.person.kind === 'quarrel' ? 10 : 0);
       if (d < bd) {
         bd = d;
         best = [w, o];

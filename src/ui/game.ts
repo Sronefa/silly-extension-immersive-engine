@@ -21,7 +21,8 @@ import type { BarkKind } from '../ai/barks';
 import { chipsJob, cleanChips } from '../ai/chips';
 import { BeatLog, beatPrompt, engineLine } from '../game/beats';
 import { lookWords } from '../game/tavern';
-import { TownLife } from './townlife';
+import { TOWN_EPOCH, TownLife } from './townlife';
+import { fromSeconds } from '../systems/time/calendar';
 import { placeChain } from '../systems/tracker/views';
 import { bakePrompt, bakedKey } from '../game/artbake';
 import type { BakedArt } from '../game/artbake';
@@ -124,6 +125,8 @@ function townOf(app: EngineApp): TownLife {
 /** On market day the sellers' stalls stand around the square of the land on screen. */
 async function withStalls(app: EngineApp, w: NonNullable<EngineApp['world']['value']>, win: Promise<GameOutdoorWin>): Promise<GameOutdoorWin> {
   const out = await win;
+  // The year the townsfolk were first drawn: from then on they age with the calendar.
+  if (typeof w.flags[TOWN_EPOCH] !== 'number') app.act([{ type: 'flag.set', payload: { key: TOWN_EPOCH, value: fromSeconds(w.clock.seconds).year } }] as never);
   try {
     const place = out.place as { floor: string[]; legend: Record<string, string>; props: { id: string; at: [number, number]; params?: Record<string, unknown> }[] };
     const size = place.floor.length;
@@ -136,7 +139,7 @@ async function withStalls(app: EngineApp, w: NonNullable<EngineApp['world']['val
       if (!ground || /roof|water|house|bridge|rock/.test(ground) || taken.has(`${r},${c}`)) continue;
       if (Math.abs(out.start[1] - (r + 0.5)) < 1 && Math.abs(out.start[0] - (c + 0.5)) < 1) continue;
       taken.add(`${r},${c}`);
-      place.props.push({ id: 'market-stall', at: [r, c], params: { goods: s.goods, cloth: s.cloth, label: s.label } });
+      place.props.push({ id: 'market-stall', at: [r, c], params: { goods: s.goods, cloth: s.cloth, label: s.label, ...(s.bare ? { bare: true } : {}) } });
       // A crate or a barrel of stock beside some stalls.
       const k = (s.at[0] * 31 + s.at[1] * 17) >>> 0;
       if (k % 3 === 2) continue;
@@ -375,6 +378,25 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
           if (err) console.warn(LOG, 'arrest not recorded:', err);
         }
         setTimeout(() => checkBeat(app), 600);
+      },
+      found(itemId, residentId, honest, seen) {
+        const w = world();
+        const it = w?.items[itemId];
+        if (!w || !it || it.loc.at !== 'place') return;
+        if (honest) {
+          // Handed back: into your hands or pack if there is room, else it stays where they set it down by you.
+          const back = pickUpAction(w, it);
+          if (back.ok) app.act(back.patches as never);
+          beatsOf(app).push(`a passer-by picked up the ${it.name} you left in the street and gave it back`, false, Date.now());
+          return;
+        }
+        // Pocketed: the one who took it becomes someone the story knows (and can be found, accused or robbed back).
+        const m = townOf(app).meet(w, residentId, [NaN, NaN]);
+        if (!m) return;
+        const why = app.act([...m.patches, { type: 'item.move', payload: { id: it.id, loc: { at: 'npc', npcId: m.npcId } } }] as never);
+        if (why) return console.warn(LOG, 'pocketing not tracked:', why);
+        const n = world()?.npcs[m.npcId];
+        if (seen && n) beatsOf(app).push(`saw ${n.nameKnown ? n.name : n.knownAs} pick up the ${it.name} you left in the street and pocket it`, true, Date.now());
       },
       lost(guard) {
         beatsOf(app).push(`gave ${guard} of the watch the slip`, false, Date.now());

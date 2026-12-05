@@ -136,6 +136,11 @@ describe('town animals', () => {
     // The stalls are props the game can stand on the land.
     const place = parsePlace({ ...o.place, props: [...o.place.props, ...stalls.map((s) => ({ id: 'market-stall', at: [s.at[0] - o.origin[0], s.at[1] - o.origin[1]] as [number, number], params: { goods: s.goods } }))] }, pack);
     expect(place.props.filter((p) => p.id === 'market-stall').length).toBe(stalls.length);
+    expect(stalls.some((s) => s.bare)).toBe(false);
+    // A shortage of everything: the stalls stand nearly bare.
+    w.economy.shocks.push({ id: 'sh1', where: null, category: 'all', factor: 2, from: 0, until: w.clock.seconds + 86400, reason: 'a bad harvest' });
+    expect(life.stalls(w, o.origin, size).every((s) => s.bare)).toBe(true);
+    w.economy.shocks.pop();
     // Packed away by evening.
     w.clock.seconds = found[0]! * 86400 + 19 * 3600;
     expect(life.stalls(w, o.origin, size)).toEqual([]);
@@ -194,6 +199,41 @@ describe('town animals', () => {
     }
     expect(silent).toBeGreaterThan(0);
     expect(answered).toBeGreaterThan(0);
+  });
+
+  it('in disguise the watch does not know the wanted face, and old friends take you for a stranger', async () => {
+    const life = new TownLife();
+    const w = landWorld();
+    const plan = townPlansStub(w).find((p) => p.id === 'mill')!;
+    const at: [number, number] = [plan.row, plan.col];
+    w.clock.seconds = 200 * 86400 + 10 * 3600;
+    w.law.notices.n1 = { id: 'n1', jurisdiction: plan.id, culprit: 'player', crimes: [], description: 'a tall stranger', bounty: 10, postedAt: w.clock.seconds - 3600, origin: null as never, seen: false, imageId: null, active: true } as never;
+    w.places[plan.id]!.firstVisited = 0;
+    expect(life.watchOn(w, at)!.wanted).toBe(true);
+    w.people.disguise = 'a hooded figure';
+    w.clock.seconds += 60;
+    const v = life.watchOn(w, at)!;
+    expect(v.wanted).toBe(false);
+    expect(v.stranger).toBe(true);
+  });
+
+  it('a sickness going round keeps the sick abed, shuts some shops, and the crier calls the quarantine', async () => {
+    const life = new TownLife();
+    const w = landWorld();
+    const plan = townPlansStub(w).find((p) => p.id === 'mill')!;
+    const at: [number, number] = [plan.row, plan.col];
+    const t = 200 * 86400 + 10 * 3600;
+    w.clock.seconds = t;
+    const out = () => life.folk(w, [plan.row - 40, plan.col - 40], 80, at, 200).length;
+    const well = out();
+    // At its peak, two fifths of the town are down with it.
+    w.living.outbreaks.push({ id: 'ob1', placeId: plan.id, diseaseId: 'grippe', since: t - 7 * 86400, until: t + 13 * 86400, spread: 0.3, why: 'people crowded indoors' });
+    const life2 = new TownLife();
+    const ill = life2.folk(w, [plan.row - 40, plan.col - 40], 80, at, 200).length;
+    expect(ill).toBeLessThan(well);
+    const calls = new Set<string>();
+    for (let i = 0; i < 8; i++) calls.add(life2.cry(w, at)!);
+    expect([...calls].some((c) => /keep to their homes/.test(c))).toBe(true);
   });
 
   it('the crier calls the news in turn, and the hour', async () => {
@@ -282,6 +322,73 @@ describe('crime in the street', () => {
     s.session.placePlayer(a.x + 2, a.y);
     run({ session: s.session, crowd }, 30);
     expect(said.some((t) => /knight|from|sweets|strangers|frog|come with/.test(t))).toBe(true);
+  });
+
+  it('a purse left lying in the street gets picked up by a passer-by', async () => {
+    const s = await street(10.5);
+    const found: [string, boolean][] = [];
+    const crowd = new Crowd(
+      s.session,
+      { folk: (o, z, n, c) => s.life.folk(s.w, o, z, n, c).map((p) => ({ ...p, kind: 'errand', loop: undefined })), greet: () => null, chat: () => [], found: (id, _r, honest) => found.push([id, honest]) },
+      s.o.origin,
+      s.o.place.floor.length,
+      (l, h) => specFromActorLook(actorLookSchema.parse(l), h, ITEM_TEMPLATES),
+    );
+    let seed = 3;
+    crowd.rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let now = 1000;
+    const tick = (sec: number) => {
+      for (let t = 0; t < sec; t += 0.1) {
+        now += 100;
+        crowd.update(0.1, now);
+        s.session.update(0.1, { dx: 0, dy: 0 });
+      }
+    };
+    tick(1.2);
+    const a = [...crowd.walkers.values()][0]!.actor;
+    const spot = s.session.nearestFree(a, a.x + 1.5, a.y, 2)!;
+    s.session.placeItem({ id: 'i-purse', name: 'purse', kind: 'valuable', template: '', x: spot.x, y: spot.y });
+    // The player walked off and left it.
+    const away = s.session.nearestFree(s.session.player, a.x + 12, a.y + 12, 6)!;
+    s.session.placePlayer(away.x, away.y);
+    tick(15);
+    expect(found.map((f) => f[0])).toEqual(['i-purse']);
+  });
+
+  it('a fight draws a ring of onlookers, who scatter when the watch comes', async () => {
+    const s = await street(10.5);
+    let alarm = false;
+    const crowd = new Crowd(
+      s.session,
+      { folk: (o, z, n, c) => s.life.folk(s.w, o, z, n, c).map((p) => ({ ...p, kind: 'errand', guard: false })), greet: () => null, chat: () => [], alarm: () => alarm },
+      s.o.origin,
+      s.o.place.floor.length,
+      (l, h) => specFromActorLook(actorLookSchema.parse(l), h, ITEM_TEMPLATES),
+    );
+    let seed = 7;
+    crowd.rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let now = 1000;
+    const tick = (sec: number) => {
+      for (let t = 0; t < sec; t += 0.1) {
+        now += 100;
+        crowd.update(0.1, now);
+        s.session.update(0.1, { dx: 0, dy: 0 });
+      }
+    };
+    tick(1.2);
+    alarm = true;
+    tick(4);
+    const ws = [...crowd.walkers.values()];
+    const gawkers = ws.filter((w) => w.gawk);
+    expect(gawkers.length).toBeGreaterThan(0);
+    expect(ws.some((w) => w.fleeing)).toBe(true);
+    // The watch arrives at the fight: the onlookers scatter.
+    const g = gawkers[0]!;
+    g.responding = true;
+    g.gawk = false;
+    s.session.placePlayer(g.actor.x + 1, g.actor.y);
+    tick(0.3);
+    expect(ws.filter((w) => w.gawk).length).toBe(0);
   });
 
   it('a guard who keeps up takes hold of a wanted player; one left behind gives up', async () => {
