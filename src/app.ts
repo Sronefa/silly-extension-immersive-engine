@@ -1309,8 +1309,20 @@ export class EngineApp {
   promptText(): string {
     const world = this.timeline?.world;
     const s = this.settings.value;
-    return world && s.enabled && s.tracker.inject ? stateInWords(world, this.tracker, this.context(world), this.latestText()) : '';
+    if (!world || !s.enabled || !s.tracker.inject) return '';
+    const extra = this.promptExtras.flatMap((f) => {
+      try {
+        return f(world) ?? [];
+      } catch (e) {
+        console.warn(LOG, 'a prompt line failed', e);
+        return [];
+      }
+    });
+    return [stateInWords(world, this.tracker, this.context(world), this.latestText()), ...extra].join('\n');
   }
+
+  /** More lines for the narrator from the views (the street around the player, from the living town). */
+  readonly promptExtras: ((world: Readonly<World>) => string | null)[] = [];
 
   /** The latest player message and reply, for the relevance gate of optional modules. */
   latestText(): string {

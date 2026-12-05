@@ -35,7 +35,7 @@ const LEVEL_M = 0.4;
 const STOREY = 7;
 const LEVEL_CHARS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const MAX_LEVEL = LEVEL_CHARS.length - 1;
-const CHUNK_V = 2;
+const CHUNK_V = 3;
 
 const LEGEND: Record<string, string> = {
   g: 'grass',
@@ -630,6 +630,18 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
       }
     }
   }
+  // The trades every settlement keeps near its square, so the drawn houses and the townsfolk agree: the inn on the
+  // square, then a smithy and a bakery (and in a town a second inn, a second bakery and more shops).
+  const trades = houses.length < 4 ? [] : houses.length < 6 ? ['tavern', 'smithy'] : big ? ['tavern', 'smithy', 'bakery', 'shop', 'tavern', 'bakery', 'shop'] : ['tavern', 'smithy', 'bakery'];
+  const notSpecial = (h: House) => h.use !== 'temple' && h.use !== 'hall' && h.use !== 'mill';
+  const pool = houses.slice(0, Math.max(trades.length + 3, Math.ceil(houses.length * 0.5))).filter(notSpecial);
+  const order = pool.map((h, i) => ({ h, r: i === 0 ? -1 : hash2(ts, 11, h.n) })).sort((a, b) => a.r - b.r);
+  trades.forEach((u, i) => {
+    const h = order[i]?.h;
+    if (!h) return;
+    h.use = u;
+    if (u === 'tavern') h.storeys = Math.max(2, h.storeys);
+  });
   return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet, walled: !!s.site.walled, ...(harbour ? { sea: harbour } : {}) };
 }
 
@@ -1596,7 +1608,8 @@ function makeChunk(Lall: Lands, cx: number, cy: number): Chunk {
 function useOf(story: Place[], h: { n: number; use: string }): string {
   const owner = story[h.n];
   if (owner) return useFromName(owner.name) ?? (h.use === 'temple' || h.use === 'mill' || h.use === 'hall' ? 'home' : h.use);
-  if ((h.use === 'temple' || h.use === 'hall') && story.some((p) => useFromName(p.name) === h.use)) return 'home';
+  // The story's own church, hall, inn, smithy or bakery stands in for ours (ours becomes a home).
+  if (['temple', 'hall', 'tavern', 'smithy', 'bakery'].includes(h.use) && story.some((p) => useFromName(p.name) === h.use)) return 'home';
   return h.use;
 }
 

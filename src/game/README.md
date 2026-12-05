@@ -135,3 +135,14 @@ Extensions panel can download them all or clear them.
 Performance budget: 60 fps on a Samsung Galaxy S20 FE (frames capped at 60 on its 120 Hz screen), and a
 lighter mode (30 fps cap, resolution 1, static light map, no glows or embers) for older phones. **Auto**
 switches to it when the frame rate stays under 48 for 3 seconds.
+
+Living towns: every settlement on the map has its people (`src/systems/townlife/`), made up from its street plan
+and the same every time: households in the houses, the trades a town of that size needs in the right buildings
+(inn, temple, smithy, bakery, shops), children and old folk, friends across the street. Each has a day built from
+their work, the weekday, market and rest days, festivals, season, light and weather (sleep, work, the fields,
+errands, the well, yard chores, a talk with a friend, the inn in the evening, the night watch), so where anyone is
+can be worked out for any hour without simulating the hours between. `crowd.ts` puts the ones out near the player
+on the land (40, 28 or 14 by quality tier), walks them along the streets, in at their doors and out again, keeps
+friends talking (overheard nearer, murmurs further), has them greet or stare at the player (blood, drawn steel, bare
+skin, rain) and clears the street when a fight starts. Talking to one makes them a story person (`tl-…`, name not yet
+known) standing with the player. Story people who live in the town walk the same kind of day.

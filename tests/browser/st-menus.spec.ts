@@ -22,8 +22,14 @@ const act = (page: Page, patches: unknown[]) => page.evaluate(([p]) => (globalTh
 const hourIn = (seconds: number, hour: number) => (((hour * 3600 - (seconds % 86400)) % 86400) + 86400) % 86400;
 const tapSelf = async (page: Page) => {
   await expect.poll(() => page.evaluate(`!${G}.session.player.moving && !${G}.session.player.tween`), { timeout: 15_000 }).toBe(true);
-  const at = (await page.evaluate(`${G}.renderer.screenOfTarget({ kind: 'self' })`)) as { x: number; y: number };
-  await page.touchscreen.tap(at.x, at.y);
+  // The camera can still be easing back from a sheet: tap where you stand now, and again if the view moved.
+  for (let n = 0; n < 3; n++) {
+    const at = (await page.evaluate(`${G}.renderer.screenOfTarget({ kind: 'self' })`)) as { x: number; y: number };
+    await page.touchscreen.tap(at.x, at.y);
+    if (await page.getByTestId('iee-game-ring').isVisible({ timeout: 2_000 }).catch(() => false)) break;
+    await expect.poll(() => page.evaluate(`!${G}.session.player.moving && !${G}.session.player.tween`), { timeout: 15_000 }).toBe(true);
+    await page.waitForTimeout(500);
+  }
   await expect(page.getByTestId('iee-game-ring')).toBeVisible();
 };
 
@@ -89,7 +95,10 @@ test('menus inside Play: your things, taking stock, time in words, Backstage', a
   // No map carried: no map on the ring.
   await tapSelf(page);
   await expect(page.getByTestId('iee-verb-m-map')).toHaveCount(0);
+  // (A click in the first 350 ms is taken for the end of the opening tap, and ignored.)
+  await page.waitForTimeout(400);
   await page.getByTestId('iee-game-ring').click({ position: { x: 10, y: 10 } });
+  await expect(page.getByTestId('iee-game-ring')).toBeHidden();
 
   // Backstage screens from the game menu.
   await page.getByTestId('iee-game-menu-btn').click();

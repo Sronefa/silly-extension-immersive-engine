@@ -5,7 +5,7 @@ import { CreatorSheet } from './creator/CreatorSheet';
 import { loadCreator } from './creator/store';
 import { Drawer } from './Drawer';
 import { TalkStrip } from './talk/TalkStrip';
-import { openGame } from './game';
+import { openGame, startTownPrompt } from './game';
 import { MapSheet } from './travel/MapSheet';
 import { MarketStrip } from './market/MarketStrip';
 import { SocietySheet } from './sheets/SocietySheet';
@@ -126,6 +126,7 @@ export function mountUi(app: EngineApp, root: HTMLElement): () => void {
   const stopContent = startContent(app);
   const stopAutoPlay = startAutoPlay(app);
   void loadCreator(app.host.bulk);
+  startTownPrompt(app);
   // Automatic portraits: whenever the scene or the album changes, paint the next missing face (one at a time).
   const stopAuto = effect(() => {
     void app.viewVersion.value;
