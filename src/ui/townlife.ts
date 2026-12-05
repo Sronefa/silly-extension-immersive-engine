@@ -425,6 +425,27 @@ export class TownLife {
     return { night: h.day.hour < h.day.dawn - 0.5 || h.day.hour > h.day.dusk + 0.7, stranger: this.facts(world, h.view).stranger, hour: h.day.hour };
   }
 
+  /**
+   * The story's buildings in this town whose doors are shut now: shops and workshops out of hours, the temple late
+   * at night, a family's house in the small hours. The player's own home or lodging is never shut to them.
+   */
+  shut(world: Readonly<World>, at: [number, number]): string[] {
+    const h = this.here(world, at);
+    if (!h) return [];
+    const hour = h.day.hour;
+    const mine = world.life.home?.placeId ?? null;
+    const HOURS: Partial<Record<HouseUse, [number, number]>> = { shop: [7, 19], smithy: [6.5, 19], bakery: [5, 18], workshop: [7, 19], temple: [6, 21.5], stable: [5.5, 21], warehouse: [6, 19], home: [6, 22.5], farm: [5, 22] };
+    const out: string[] = [];
+    storyBuildings(world, h.view.plan.id).forEach((b, n) => {
+      if (b.id === mine) return;
+      const span = HOURS[h.view.uses[n] ?? 'home'];
+      if (!span) return;
+      const restDay = h.day.restDay && h.view.uses[n] !== 'temple' && h.view.uses[n] !== 'home' && h.view.uses[n] !== 'farm' && h.view.uses[n] !== 'stable';
+      if (restDay || hour < span[0] || hour >= span[1]) out.push(b.id);
+    });
+    return out;
+  }
+
   private cries = 0;
   /** The crier's next call in this town: the news, a wanted notice, market day, the hour; in turn. */
   cry(world: Readonly<World>, at: [number, number]): string | null {

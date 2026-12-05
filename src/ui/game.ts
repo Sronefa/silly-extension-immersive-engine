@@ -326,6 +326,10 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       return w ? playerLooks(w) : [];
     },
     town: {
+      shut() {
+        const w = world();
+        return w ? townOf(app).shut(w, OutdoorService.here(w)) : [];
+      },
       cry() {
         const w = world();
         return w ? townOf(app).cry(w, OutdoorService.here(w)) : null;

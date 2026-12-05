@@ -187,6 +187,8 @@ export interface GameBridge {
     crime?(handled: ReadonlySet<string>): { id: string; offense: string; cry: string; severe: boolean } | null;
     /** Night in the town and whether the player is a stranger there. */
     mood?(): { night: boolean; stranger: boolean; hour: number } | null;
+    /** The story's buildings on the land whose doors are shut now (out of hours). */
+    shut?(): string[];
   };
 }
 
@@ -1435,6 +1437,14 @@ function PlaceView({
       const t = bridge?.tavern?.();
       const clock = bridge?.clock?.();
       const weather = bridge?.weather?.() ?? { rain: 0, wind: 0 };
+      // Shops shut at night and open in the morning: their street doors follow the hours.
+      if (outside && bridge?.town?.shut) {
+        const shut = new Set(bridge.town.shut());
+        for (const pr of session.grid.props) {
+          const b = pr.id === 'house-door' ? pr.params.building : undefined;
+          if (typeof b === 'string') pr.locked = shut.has(b);
+        }
+      }
       if (!t || !clock) {
         // Any other building of the town: whoever's day has them in it (the smith at the forge, a customer, the
         // family at home, the faithful at prayers).

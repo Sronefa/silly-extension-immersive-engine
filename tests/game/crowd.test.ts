@@ -156,6 +156,25 @@ describe('town animals', () => {
     expect(life.streetBeat(w, [plan.row + 5000, plan.col + 5000])).toBeNull();
   });
 
+  it('the smithy shuts its door at night and on the rest day; the inn stays open', async () => {
+    const life = new TownLife();
+    const w = landWorld();
+    const plan = townPlansStub(w).find((p) => p.id === 'mill')!;
+    const at: [number, number] = [plan.row, plan.col];
+    // A work day (weekday 6 is the rest day).
+    let d = 200;
+    while (d % 7 === 6) d++;
+    w.clock.seconds = d * 86400 + 11 * 3600;
+    expect(life.shut(w, at)).not.toContain('smithy');
+    w.clock.seconds = d * 86400 + 23 * 3600;
+    expect(life.shut(w, at)).toContain('smithy');
+    expect(life.shut(w, at)).not.toContain('inn');
+    let rest = 200;
+    while (rest % 7 !== 6) rest++;
+    w.clock.seconds = rest * 86400 + 11 * 3600;
+    expect(life.shut(w, at)).toContain('smithy');
+  });
+
   it('the crier calls the news in turn, and the hour', async () => {
     const life = new TownLife();
     const w = landWorld();
