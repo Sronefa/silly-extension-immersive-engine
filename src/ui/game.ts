@@ -137,6 +137,19 @@ async function withStalls(app: EngineApp, w: NonNullable<EngineApp['world']['val
       if (Math.abs(out.start[1] - (r + 0.5)) < 1 && Math.abs(out.start[0] - (c + 0.5)) < 1) continue;
       taken.add(`${r},${c}`);
       place.props.push({ id: 'market-stall', at: [r, c], params: { goods: s.goods, cloth: s.cloth, label: s.label } });
+      // A crate or a barrel of stock beside some stalls.
+      const k = (s.at[0] * 31 + s.at[1] * 17) >>> 0;
+      if (k % 3 === 2) continue;
+      for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
+        const rr = r + dr;
+        const cc = c + dc;
+        const g = place.legend[place.floor[rr]?.[cc] ?? ''] ?? '';
+        if (!g || /roof|water|house|bridge|rock/.test(g) || taken.has(`${rr},${cc}`)) continue;
+        if (Math.abs(out.start[1] - (rr + 0.5)) < 1.5 && Math.abs(out.start[0] - (cc + 0.5)) < 1.5) continue;
+        taken.add(`${rr},${cc}`);
+        place.props.push({ id: k % 3 === 0 ? 'crate' : 'barrel', at: [rr, cc] });
+        break;
+      }
     }
   } catch (e) {
     console.warn('[Immersive Engine] market stalls skipped:', e);
