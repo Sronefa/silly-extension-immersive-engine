@@ -89,7 +89,10 @@ test('menus inside Play: your things, taking stock, time in words, Backstage', a
   // No map carried: no map on the ring.
   await tapSelf(page);
   await expect(page.getByTestId('iee-verb-m-map')).toHaveCount(0);
+  // (A click in the first 350 ms is taken for the end of the opening tap, and ignored.)
+  await page.waitForTimeout(400);
   await page.getByTestId('iee-game-ring').click({ position: { x: 10, y: 10 } });
+  await expect(page.getByTestId('iee-game-ring')).toBeHidden();
 
   // Backstage screens from the game menu.
   await page.getByTestId('iee-game-menu-btn').click();
