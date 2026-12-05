@@ -1274,6 +1274,8 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
     if (h.side === '-y' && row >= h.r0 - 3 && row <= h.r0 - 2 && col >= h.c0 && col <= h.c1) {
       const gr = hash2(L.seed + 35, h.n, t.row);
       if (gr < 0.55) return { ch: 'e', prop: hash2(L.seed + 47, row, col) < 0.7 ? 'veg' : null, door: null, flat: null };
+      // Or the washing hung out behind.
+      if (gr > 0.7 && row === h.r0 - 2 && col === h.c0 + 1 && (h.use === 'home' || h.use === 'tavern')) return { ch, prop: 'laundry-x', door: null, flat: null };
     }
     // Front gardens: a flower bed under the windows and a low picket fence along it, on village homes.
     if (FRONT_USES.has(h.use) && hash2(L.seed + 49, h.n, t.col) < (t.big ? 0.3 : 0.65)) {
@@ -1292,7 +1294,7 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
     const beside = (h.side === '-y' && row === h.r1 && (col === h.c0 - 1 || col === h.c1 + 1)) || (h.side === '-x' && col === h.c1 && (row === h.r0 - 1 || row === h.r1 + 1));
     if (beside) {
       const k = hash2(L.seed + 37, row, col);
-      const things = h.use === 'smithy' ? ['anvil', 'barrel', 'woodpile'] : h.use === 'farm' || h.use === 'stable' ? ['haystack', 'cart', 'woodpile', 'trough'] : h.use === 'tavern' ? ['barrel', 'bench', 'barrel'] : ['woodpile', 'barrel', 'bench', 'flowers', 'crate'];
+      const things = h.use === 'smithy' ? ['anvil', 'barrel', 'woodpile'] : h.use === 'farm' || h.use === 'stable' ? ['haystack', 'chickens', 'cart', 'woodpile', 'trough'] : h.use === 'tavern' ? ['barrel', 'bench', 'barrel'] : ['woodpile', 'barrel', 'bench', 'flowers', 'crate'];
       if (k < 0.75) prop = things[Math.floor(k * 13) % things.length]!;
       return { ch: 'd', prop, door: null, flat: null };
     }
@@ -1308,6 +1310,7 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
     }
   }
   if (!prop && r < 0.012 && ground === 'g') prop = 'flowers';
+  if (!prop && !t.big && r > 0.955 && r < 0.962 && ground !== 'a') prop = 'chickens';
   if (worn && !prop && r < 0.03) prop = 'stone-small';
   if (ch === 'd' && r > 0.6 && r < 0.62) ch = ground;
   return { ch, prop, door: null, flat: null };
@@ -1693,7 +1696,7 @@ export class OutdoorService {
     }
     const rows = floor.map((r) => r.join(''));
     const slopes = slope.map((r) => r.join(''));
-    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep' && p.id !== 'campfire').map((p) => `${p.at[0]},${p.at[1]}`));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep' && p.id !== 'campfire' && p.id !== 'chickens').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
       return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);

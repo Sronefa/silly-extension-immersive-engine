@@ -534,6 +534,90 @@ const campfire: PropPainter = (p, seed) => {
   return out;
 };
 
+/** A few hens scratching about: plump bodies, red combs, one pecking. */
+const chickens: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(76, 26, 26);
+  const { ox, oy } = out;
+  const n = 2 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) {
+    const [x, y] = P(ox, oy, (r() - 0.5) * 0.7, (r() - 0.5) * 0.7, 0);
+    const flip = r() < 0.5 ? -1 : 1;
+    const body = r() < 0.6 ? '#e8dcc4' : r() < 0.5 ? '#8a4a2a' : '#3a3030';
+    ctx.fillStyle = rgba('#000000', 0.2);
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1, 5, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c89a3a';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x - 1, y - 3);
+    ctx.lineTo(x - 1, y);
+    ctx.moveTo(x + 1, y - 3);
+    ctx.lineTo(x + 1, y);
+    ctx.stroke();
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 5, 5, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Tail up at the back, head at the front (down when pecking).
+    ctx.beginPath();
+    ctx.moveTo(x - 4 * flip, y - 6);
+    ctx.lineTo(x - 7 * flip, y - 10);
+    ctx.lineTo(x - 2 * flip, y - 7);
+    ctx.fill();
+    const peck = r() < 0.4;
+    const hx = x + 5 * flip;
+    const hy = y - (peck ? 2 : 9);
+    ctx.beginPath();
+    ctx.arc(hx, hy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c8302a';
+    ctx.fillRect(hx - 1, hy - 3.5, 2, 1.6);
+    ctx.fillStyle = '#d8a030';
+    ctx.fillRect(hx + 1.6 * flip - (flip < 0 ? 1.5 : 0), hy - 0.4, 1.5, 1);
+  }
+  return out;
+};
+
+/** A washing line between two posts with clothes hung out to dry. */
+function laundry(axis: 'x' | 'y'): PropPainter {
+  return (p, seed) => {
+    const r = rng(seed);
+    const { ctx, out } = standing(76, 84, 26);
+    const { ox, oy } = out;
+    const at = (u: number, z: number) => (axis === 'x' ? P(ox, oy, u, 0, z) : P(ox, oy, 0, u, z));
+    for (const u of [-0.45, 0.45]) {
+      const x = axis === 'x' ? u - 0.03 : -0.03;
+      const y = axis === 'x' ? -0.03 : u - 0.03;
+      isoBox(ctx, ox, oy, x, y, 0.06, 0.06, 0, 1.75, { top: '#7a5a3a' }, true);
+    }
+    const a = at(-0.45, 1.7);
+    const b = at(0.45, 1.7);
+    const sag = 5;
+    ctx.strokeStyle = rgba('#e8e0c8', 0.9);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.quadraticCurveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + sag * 2, b[0], b[1]);
+    ctx.stroke();
+    const cloths = ['#f0ece0', '#c8d8e8', '#d8b8a0', '#e8e0b0', '#a8b890', '#e0c8d0'];
+    for (let i = 0; i < 3; i++) {
+      const t = 0.2 + i * 0.3 + (r() - 0.5) * 0.05;
+      const x = a[0] + (b[0] - a[0]) * t;
+      const y = a[1] + (b[1] - a[1]) * t + sag * 2 * 2 * t * (1 - t);
+      const w = 7 + r() * 5;
+      const h = 9 + r() * 8;
+      const c = cloths[Math.floor(r() * cloths.length)]!;
+      const dy = (axis === 'x' ? 0.5 : -0.5) * w;
+      poly(ctx, [[x - w / 2, y - dy / 2], [x + w / 2, y + dy / 2], [x + w / 2 + 1, y + dy / 2 + h], [x - w / 2 + 1, y - dy / 2 + h]], c, rgba(INK, 0.35), 0.6);
+      ctx.fillStyle = rgba('#000000', 0.08);
+      ctx.fillRect(x - 1, y, 2, h);
+    }
+    return out;
+  };
+}
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -892,6 +976,9 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   picketX: picket('x'),
   picketY: picket('y'),
   veg,
+  chickens,
+  laundryX: laundry('x'),
+  laundryY: laundry('y'),
   standingStone,
   campfire,
   bollard,
