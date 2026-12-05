@@ -954,8 +954,13 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
         ch = crop < 0.4 ? 'f' : crop < 0.6 ? 'v' : 'o';
         if (ch === 'f' && mr === 11 && mc === 15 && hash2(L.seed + 23, pr, pc) < 0.5) prop = 'scarecrow';
       }
-      else if (!inner && r < 0.25) prop = 'bush';
-      else if (!inner && r < 0.3) prop = 'grass-tuft';
+      else if (!inner && !steep && (mr === 0 || mc === 0) && !(mr === 0 && mc >= 14 && mc <= 15) && !(mc === 0 && mr >= 10 && mr <= 11)) {
+        // Field boundaries: hedgerows in the lowland, dry-stone walls up in the hills; a gateway in each side.
+        const stony = alt > 280 || fbm(L.seed + 25, pc, pr, 3) > 0.7;
+        prop = (stony ? 'wall-' : 'hedge-') + (mr === 0 ? 'x' : 'y');
+        if (!stony && hash2(L.seed + 27, row, col) < 0.06) prop = 'tree-oak';
+      }
+      else if (!inner && r < 0.12) prop = 'grass-tuft';
       break;
     }
     case 'forest': {

@@ -120,6 +120,119 @@ const veg: PropPainter = (_p, seed) => {
   return out;
 };
 
+/** A dry-stone field wall across the tile: a battered body of fieldstones with a row of capstones on end. */
+function drystone(axis: 'x' | 'y'): PropPainter {
+  return (p, seed) => {
+    const r = rng(seed);
+    const { ctx, out } = standing(80, 44, 30);
+    const { ox, oy } = out;
+    const base = jitter(str(p, 'stone', '#9a958a'), r, 0.05);
+    const L = 1.02;
+    const T = 0.42;
+    const H = 0.62;
+    const [x0, y0, w, d] = axis === 'x' ? [-L / 2, -T / 2, L, T] : [-T / 2, -L / 2, T, L];
+    isoBox(ctx, ox, oy, x0, y0, w, d, 0, H, { top: shade(base, 0.05), left: shade(base, -0.12), right: shade(base, -0.3) }, false);
+    // Fieldstones on the two faces we see: irregular courses, clipped to each face.
+    for (const face of ['front', 'side'] as const) {
+      const quad = face === 'front'
+        ? [P(ox, oy, x0, y0 + d, 0), P(ox, oy, x0 + w, y0 + d, 0), P(ox, oy, x0 + w, y0 + d, H), P(ox, oy, x0, y0 + d, H)]
+        : [P(ox, oy, x0 + w, y0 + d, 0), P(ox, oy, x0 + w, y0, 0), P(ox, oy, x0 + w, y0, H), P(ox, oy, x0 + w, y0 + d, H)];
+      ctx.save();
+      ctx.beginPath();
+      quad.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.clip();
+      const span = face === 'front' ? w : d;
+      for (let z = 0.07; z < H; z += 0.12 + r() * 0.03) {
+        for (let u = (r() * 0.1); u < span; u += 0.13 + r() * 0.08) {
+          const pt = face === 'front' ? P(ox, oy, x0 + u, y0 + d, z) : P(ox, oy, x0 + w, y0 + d - u, z);
+          const rx = 3 + r() * 2.5;
+          ctx.fillStyle = rgba(r() < 0.5 ? '#ffffff' : '#000000', 0.06 + r() * 0.1);
+          ctx.beginPath();
+          ctx.ellipse(pt[0], pt[1], rx, 2.4, face === 'front' ? 0.46 : -0.46, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = rgba(INK, 0.28);
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    // Capstones set on edge along the top.
+    for (let u = 0.03; u < L - 0.05; u += 0.09 + r() * 0.03) {
+      const a = axis === 'x' ? P(ox, oy, x0 + u, 0, H) : P(ox, oy, 0, y0 + u, H);
+      ctx.fillStyle = jitter(shade(base, 0.02), r, 0.08);
+      ctx.fillRect(a[0] - 2, a[1] - 5 - r() * 1.5, 4, 6);
+      ctx.strokeStyle = rgba(INK, 0.45);
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(a[0] - 2, a[1] - 5, 4, 6);
+    }
+    // Moss along the foot.
+    ctx.fillStyle = rgba('#4a6a2a', 0.35);
+    for (let i = 0; i < 6; i++) {
+      const u = r();
+      const pt = axis === 'x' ? P(ox, oy, x0 + u * w, y0 + d, 0.04) : P(ox, oy, x0 + w, y0 + u * d, 0.04);
+      ctx.beginPath();
+      ctx.ellipse(pt[0], pt[1], 4 + r() * 4, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return out;
+  };
+}
+
+/** A laid hedgerow across the tile: a dense green bank, rounded leafy top, a few flowers or berries. */
+function hedge(axis: 'x' | 'y'): PropPainter {
+  return (p, seed) => {
+    const r = rng(seed);
+    const { ctx, out } = standing(84, 62, 30);
+    const { ox, oy } = out;
+    const leaf = jitter(str(p, 'leaf', '#4f7434'), r, 0.06);
+    const L = 1.04;
+    const T = 0.62;
+    const H = 1.05;
+    const [x0, y0, w, d] = axis === 'x' ? [-L / 2, -T / 2, L, T] : [-T / 2, -L / 2, T, L];
+    // Shadow on the ground behind (the sun is to the south and west).
+    ctx.fillStyle = rgba('#000000', 0.2);
+    poly(ctx, [P(ox, oy, x0, y0 + d - 0.1, 0), P(ox, oy, x0 + w, y0 + d - 0.1, 0), P(ox, oy, x0 + w + 0.1, y0 + d + 0.12, 0), P(ox, oy, x0 + 0.1, y0 + d + 0.12, 0)], rgba('#000000', 0.2));
+    isoBox(ctx, ox, oy, x0 + 0.06, y0 + 0.06, w - 0.12, d - 0.12, 0, H * 0.7, { top: shade(leaf, -0.05), left: shade(leaf, -0.18), right: shade(leaf, -0.34) }, false);
+    // Leaf clumps: the body back to front, so nearer clumps overlap; lighter on top, darker low and in the shade.
+    const clumps: { x: number; y: number; z: number }[] = [];
+    for (let i = 0; i < 56; i++) {
+      const z = H * (0.06 + Math.sqrt(r()) * 0.84);
+      const k = r();
+      // On the face toward the viewer on each side, or anywhere over the top.
+      if (k < 0.4) clumps.push({ x: x0 + 0.06 + r() * (w - 0.12), y: y0 + d - 0.06 - r() * 0.1, z });
+      else if (k < 0.75) clumps.push({ x: x0 + w - 0.06 - r() * 0.1, y: y0 + 0.06 + r() * (d - 0.12), z });
+      else clumps.push({ x: x0 + 0.06 + r() * (w - 0.12), y: y0 + 0.06 + r() * (d - 0.12), z: H * (0.75 + r() * 0.2) });
+    }
+    clumps.sort((a, b) => a.x + a.y - (b.x + b.y) || a.z - b.z);
+    for (const c of clumps) {
+      const pt = P(ox, oy, c.x, c.y, c.z);
+      const lift = (c.z / H - 0.5) * 0.24 - (c.x > x0 + w - 0.2 && c.z < H * 0.75 ? 0.14 : 0);
+      ctx.fillStyle = jitter(shade(leaf, lift), r, 0.06);
+      ctx.beginPath();
+      ctx.arc(pt[0], pt[1], 5 + r() * 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 7; i++) {
+      const pt = P(ox, oy, x0 + 0.1 + r() * (w - 0.2), y0 + 0.1 + r() * (d - 0.2), H * 0.92);
+      ctx.fillStyle = rgba('#e8f0b0', 0.16);
+      ctx.beginPath();
+      ctx.arc(pt[0] - 1, pt[1] - 1, 2 + r() * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (r() < 0.5) {
+      const berry = r() < 0.5 ? '#f4f0e6' : '#9a2a3a';
+      for (let i = 0; i < 6; i++) {
+        const pt = P(ox, oy, x0 + r() * w, y0 + d, H * (0.3 + r() * 0.5));
+        ctx.fillStyle = berry;
+        ctx.fillRect(pt[0], pt[1], 1.6, 1.6);
+      }
+    }
+    return out;
+  };
+}
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -478,6 +591,10 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   picketX: picket('x'),
   picketY: picket('y'),
   veg,
+  drystoneX: drystone('x'),
+  drystoneY: drystone('y'),
+  hedgeX: hedge('x'),
+  hedgeY: hedge('y'),
   woodpile,
   haystack,
   cart,
