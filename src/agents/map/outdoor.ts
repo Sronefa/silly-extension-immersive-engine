@@ -608,6 +608,16 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
     church.storeys = 1;
     church.walls = style.walls.includes('stone') ? 'stone' : church.walls;
     if (church.roof === 'flat' && style.roofs.some((k) => k !== 'flat')) church.roof = 'hip';
+    // A town keeps its hall on the square: the biggest of the houses nearest it after the first few.
+    if (big) {
+      const front = houses.slice(2, 7).filter((h) => h.use !== 'temple' && h.r1 - h.r0 >= 4 && h.c1 - h.c0 >= 4);
+      const hall = front.reduce<House | null>((a, b) => (!a || area(b) > area(a) ? b : a), null);
+      if (hall) {
+        hall.use = 'hall';
+        hall.storeys = Math.max(2, hall.storeys);
+        hall.walls = style.walls.includes('stone') ? 'stone' : hall.walls;
+      }
+    }
     const farming = !big && ['farmland', 'plains', 'hills', 'coast', 'town'].includes(s.site.terrain);
     if (farming) {
       const edge = houses.slice(Math.floor(houses.length * 0.6)).filter((h) => h.use !== 'temple' && h.r1 - h.r0 >= 3 && h.c1 - h.c0 >= 3);
@@ -1527,8 +1537,8 @@ function makeChunk(Lall: Lands, cx: number, cy: number): Chunk {
  *  the village's own church gives way when the story has a temple of its own. */
 function useOf(story: Place[], h: { n: number; use: string }): string {
   const owner = story[h.n];
-  if (owner) return useFromName(owner.name) ?? (h.use === 'temple' || h.use === 'mill' ? 'home' : h.use);
-  if (h.use === 'temple' && story.some((p) => useFromName(p.name) === 'temple')) return 'home';
+  if (owner) return useFromName(owner.name) ?? (h.use === 'temple' || h.use === 'mill' || h.use === 'hall' ? 'home' : h.use);
+  if ((h.use === 'temple' || h.use === 'hall') && story.some((p) => useFromName(p.name) === h.use)) return 'home';
   return h.use;
 }
 

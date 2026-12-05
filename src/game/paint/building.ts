@@ -84,7 +84,7 @@ function paintL(b: BuildingDef, wing: { dn: number; w1: number }, scale: number)
   const wingRoof = b.roof === 'hip' ? 'hip' : b.roof === 'gable-x' ? 'gable-y' : 'gable-x';
   const wingStoreys = Math.max(1, b.storeys - (rng(b.seed * 17 + 1)() < 0.6 ? 1 : 0));
   // A lower wing's chimney would stand alone above the main roof, its foot hidden: it has none.
-  const back = paintBlock({ ...b, size: [dn, w1], door: null, roof: wingRoof, storeys: wingStoreys, use: b.use === 'tavern' || b.use === 'shop' ? 'home' : b.use, seed: b.seed + 7919 }, scale, true, wingStoreys >= b.storeys);
+  const back = paintBlock({ ...b, size: [dn, w1], door: null, roof: wingRoof, storeys: wingStoreys, use: b.use === 'tavern' || b.use === 'shop' || b.use === 'hall' ? 'home' : b.use, seed: b.seed + 7919 }, scale, true, wingStoreys >= b.storeys);
   // The main block stands dn meters south of the origin, the wing (W - w1) meters east: their origins on screen.
   const mx = -dn * 32;
   const my = dn * 16;
@@ -136,9 +136,10 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
   const tower = b.use === 'temple' && !flat && Math.min(W, D) >= 4 ? Math.min(3, Math.max(2, Math.min(W, D) * 0.5)) : 0;
   const towerTop = E + rise + 2.6;
   const spire = tower * 1.7;
-  const chimney = tower || !chimneyOk || b.walls === 'adobe' ? false : b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
+  const chimney = tower || !chimneyOk || b.walls === 'adobe' || (b.use === 'hall' && b.storeys >= 2 && b.roof !== 'flat') ? false : b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
   // Canvas: from the west corner (overhang) to the east corner, from the chimney top to the south corner.
-  const top = Math.max(E + rise + (chimney ? 1.4 : 0.6) + 0.6, tower ? towerTop + spire + 0.8 : 0);
+  const hall = b.use === 'hall' && !flat && b.storeys >= 2;
+  const top = Math.max(E + rise + (chimney ? 1.4 : 0.6) + 0.6, tower ? towerTop + spire + 0.8 : 0, hall ? E + rise + 2.6 : 0);
   const left = Math.ceil(((D + o + 0.6) * 32) / 4) * 4;
   const right = (W + o + 0.6) * 32;
   const up = Math.ceil((top * 40 + o * 16 + 8) / 4) * 4;
@@ -186,6 +187,8 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
         const h = s === 0 ? 0.86 : 0.78;
         if (openings.some((q) => q.face === face && q.z < z + h && q.z + q.h > z && Math.abs(q.u + q.w / 2 - u) < q.w / 2 + w / 2 + 0.25)) continue;
         if (s === 0 && b.use === 'smithy' && face !== doorFace && k === 0) continue;
+        if (hall && s === 0) continue;
+        if (hall && s === 1 && face === doorFace && Math.abs(u - doorU) < 1.2) continue;
         openings.push({ face, u: u - w / 2, z, w, h, kind: 'window' });
       }
     }
@@ -339,6 +342,70 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
         ctx.fillRect(a, 0.02, 0.025, PLINTH_M - 0.05);
       }
       for (const q of openings.filter((o2) => o2.face === f)) opening(ctx, q, { timber, shutter, stone, wall: wallBase, walls: b.walls, use: b.use }, r);
+      // A town hall: an open arcade on the ground floor where the market goes on in the rain, a clock over the door.
+      if (hall) {
+        const n = Math.max(1, Math.floor(len / 1.6));
+        const step = len / n;
+        const ashlar = shade(stone, 0.12);
+        for (let k2 = 0; k2 < n; k2++) {
+          const u = step * (k2 + 0.5);
+          if (f === doorFace && Math.abs(u - doorU) < 0.9) continue;
+          const hw = Math.min(0.62, step / 2 - 0.22);
+          const spring = 1.75;
+          ctx.fillStyle = ashlar;
+          ctx.beginPath();
+          ctx.rect(u - hw - 0.14, 0, hw * 2 + 0.28, spring);
+          ctx.ellipse(u, spring, hw + 0.14, hw + 0.14, 0, 0, Math.PI);
+          ctx.fill();
+          const g = linear(ctx, 0, 0, 0, spring + hw);
+          g.addColorStop(0, '#2a2018');
+          g.addColorStop(1, '#120e0a');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.rect(u - hw, 0, hw * 2, spring);
+          ctx.ellipse(u, spring, hw, hw, 0, 0, Math.PI);
+          ctx.fill();
+          // Voussoirs round the arch, the far pillars inside catching a little light.
+          ctx.strokeStyle = rgba(INK, 0.45);
+          ctx.lineWidth = 0.025;
+          for (let v = 0; v <= 6; v++) {
+            const a = (v / 6) * Math.PI;
+            ctx.beginPath();
+            ctx.moveTo(u + Math.cos(a) * hw, spring + Math.sin(a) * hw);
+            ctx.lineTo(u + Math.cos(a) * (hw + 0.14), spring + Math.sin(a) * (hw + 0.14));
+            ctx.stroke();
+          }
+          ctx.fillStyle = rgba('#d8c8a0', 0.12);
+          ctx.fillRect(u - hw * 0.35, 0, hw * 0.25, spring * 0.9);
+        }
+        if (f === doorFace && b.door) {
+          const cz = STOREY_M + 1.35;
+          ctx.fillStyle = '#c9a24a';
+          ctx.beginPath();
+          ctx.ellipse(doorU, cz, 0.5, 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f2ead6';
+          ctx.beginPath();
+          ctx.ellipse(doorU, cz, 0.42, 0.42, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#2a2018';
+          for (let t = 0; t < 12; t++) {
+            const a = (t / 12) * Math.PI * 2;
+            ctx.lineWidth = t % 3 ? 0.02 : 0.05;
+            ctx.beginPath();
+            ctx.moveTo(doorU + Math.cos(a) * 0.36, cz + Math.sin(a) * 0.36);
+            ctx.lineTo(doorU + Math.cos(a) * 0.41, cz + Math.sin(a) * 0.41);
+            ctx.stroke();
+          }
+          ctx.lineWidth = 0.05;
+          ctx.beginPath();
+          ctx.moveTo(doorU, cz);
+          ctx.lineTo(doorU + 0.12, cz + 0.24);
+          ctx.moveTo(doorU, cz);
+          ctx.lineTo(doorU + 0.3, cz - 0.05);
+          ctx.stroke();
+        }
+      }
       // A jettied upper storey: the bressumer beam stands proud on its joist ends, with a shadow under it.
       if (jetty) {
         for (let s = 1; s < b.storeys; s++) {
@@ -630,6 +697,42 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
   }
 
   // 5. Chimney on the front slope near the ridge (a big stone one on a smithy or a bakery).
+  // A town hall's cupola on the ridge: an open lantern for the bell, a pyramid cap, a gilt ball and vane.
+  if (hall) {
+    const cw = 0.9;
+    const x0 = W / 2 - cw / 2;
+    const y0 = D / 2 - cw / 2;
+    const z0 = zr - 0.2;
+    const z1 = zr + 1.0;
+    const wood = '#e8e0cc';
+    poly(ctx, [p3([x0, y0 + cw, z0]), p3([x0 + cw, y0 + cw, z0]), p3([x0 + cw, y0 + cw, z1]), p3([x0, y0 + cw, z1])], wood, rgba(INK, 0.7), 0.7);
+    poly(ctx, [p3([x0 + cw, y0, z0]), p3([x0 + cw, y0 + cw, z0]), p3([x0 + cw, y0 + cw, z1]), p3([x0 + cw, y0, z1])], shade(wood, -0.25), rgba(INK, 0.7), 0.7);
+    // Its open sides.
+    poly(ctx, [p3([x0 + 0.18, y0 + cw, z0 + 0.35]), p3([x0 + cw - 0.18, y0 + cw, z0 + 0.35]), p3([x0 + cw - 0.18, y0 + cw, z1 - 0.15]), p3([x0 + 0.18, y0 + cw, z1 - 0.15])], '#1a1410');
+    poly(ctx, [p3([x0 + cw, y0 + 0.18, z0 + 0.35]), p3([x0 + cw, y0 + cw - 0.18, z0 + 0.35]), p3([x0 + cw, y0 + cw - 0.18, z1 - 0.15]), p3([x0 + cw, y0 + 0.18, z1 - 0.15])], '#120e0a');
+    const bell = p3([x0 + cw / 2, y0 + cw, z1 - 0.3]);
+    ctx.fillStyle = '#c9a55a';
+    ctx.beginPath();
+    ctx.arc(bell[0], bell[1], 2.4, Math.PI, 0);
+    ctx.fill();
+    const capTop = p3([W / 2, D / 2, z1 + 0.8]);
+    const o2 = 0.12;
+    poly(ctx, [p3([x0 - o2, y0 + cw + o2, z1]), p3([x0 + cw + o2, y0 + cw + o2, z1]), capTop], shade(roofBase, 0.05), rgba(INK, 0.7), 0.7);
+    poly(ctx, [p3([x0 + cw + o2, y0 - o2, z1]), p3([x0 + cw + o2, y0 + cw + o2, z1]), capTop], shade(roofBase, -0.2), rgba(INK, 0.7), 0.7);
+    ctx.strokeStyle = '#2a2018';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(capTop[0], capTop[1]);
+    ctx.lineTo(capTop[0], capTop[1] - 12);
+    ctx.moveTo(capTop[0], capTop[1] - 10);
+    ctx.lineTo(capTop[0] + 6, capTop[1] - 9);
+    ctx.stroke();
+    ctx.fillStyle = '#d8b04a';
+    ctx.beginPath();
+    ctx.arc(capTop[0], capTop[1] - 2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   if (chimney) {
     const big = b.use === 'smithy' || b.use === 'bakery' || b.use === 'tavern';
     const cw = big ? 0.8 : 0.55;

@@ -152,8 +152,8 @@ test('the land has height and houses are real buildings, in nine kinds of countr
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-wide.png` });
     if (k === 0) {
-      // Up close to the church and the windmill (the player stands in front of each).
-      for (const use of ['mill', 'temple']) {
+      // Up close to the church, the windmill and a town hall (the player stands in front of each).
+      for (const use of ['mill', 'temple', 'hall']) {
         const at = (await page.evaluate(`(() => {
           const s = ${G}.session; const g = s.grid; const b = s.place.buildings.find((x) => x.use === '${use}');
           if (!b) return null;
