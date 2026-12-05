@@ -36,6 +36,8 @@ import type { SkyState } from './sky';
 import { CARRIED_LIGHT, ambientFor, sunShare, timeWords } from './sky';
 import { postFor } from './post';
 import { CROWD_CAP, Crowd } from './crowd';
+import { Herd, crittersFor } from './critters';
+import type { CritterHome } from './critters';
 import type { CrowdPort } from './crowd';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
@@ -179,6 +181,10 @@ export interface GameBridge {
     meet(id: string, near: [number, number]): string | null;
     /** Townsfolk inside the building the player is in (by their schedules), or null outside a town's houses. */
     inside?(): InsidePerson[] | null;
+    /** The households' doors on the land on screen (window coordinates), for their animals. */
+    homes?(origin: [number, number], size: number): CritterHome[];
+    /** Night in the town and whether the player is a stranger there. */
+    mood?(): { night: boolean; stranger: boolean; hour: number } | null;
   };
 }
 
@@ -290,6 +296,8 @@ const rebinding = signal<GameAction | null>(null);
 const prefs = signal<GamePrefs>(loadPrefs());
 const stats = signal<FrameStats | null>(null);
 const actualQuality = signal<Quality>('full');
+/** Animals on the land at each quality tier. */
+const CRITTER_CAP = { full: 36, balanced: 22, light: 10 } as const;
 const toast = signal<string | null>(null);
 const status = signal<'loading' | 'ready' | 'error'>('loading');
 const error = signal<string | null>(null);
@@ -665,6 +673,9 @@ function PlaceView({
       outside && opts.bridge?.town && scene.origin
         ? new Crowd(session, { ...opts.bridge.town, alarm: () => !!fight?.active || !!opts.bridge?.town?.alarm?.() }, scene.origin, place.floor.length, (look, h) => specFromActorLook(actorLookSchema.parse(look), h, ITEM_TEMPLATES))
         : null;
+    // Their animals: dogs, cats, hens, a pig at a farm.
+    const herd = crowd && opts.bridge?.town?.homes ? new Herd(session, { sound: (kind, d) => d < 30 && audio.play(kind, Math.max(0.12, 1 - d / 28)) }) : null;
+    if (herd && scene.origin) herd.set(crittersFor(opts.bridge!.town!.homes!(scene.origin, place.floor.length), CRITTER_CAP[actualQuality.value]));
     let lastSky: SkyState | null = null;
     if (outside) session.edgeMargin = 12;
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
@@ -1356,6 +1367,9 @@ function PlaceView({
     let nextChatter = performance.now() + 9000 + Math.random() * 8000;
     let lifeScan = 0;
     let crowdAt = 0;
+    let moodAt = 0;
+    let lastBell = -1;
+    let townMood: { night: boolean; stranger: boolean; hour: number } | null = null;
     let raf2 = 0;
     const say = (actor: string, text: string, now: number) => {
       lastLine.set(actor, text);
@@ -1420,7 +1434,7 @@ function PlaceView({
       const weather = bridge?.weather?.() ?? { rain: 0, wind: 0 };
       if (!t || !clock) {
         renderer.setLightLevels(1, 1);
-        audio.setAmbience(ambienceFor({ outside, tavern: false, patrons: 0, fire: 0, ...weather }));
+        audio.setAmbience(ambienceFor({ outside, tavern: false, patrons: 0, fire: 0, ...weather, street: crowd?.walkers.size ?? 0 }));
         return;
       }
       const fire = fireLevel(clock.seconds - (t.lastLog ?? clock.seconds - 3600));
@@ -1556,9 +1570,24 @@ function PlaceView({
         audio.play('step', outside ? 0.8 : 1);
       }
       if (crowd && !session.paused) {
+        const dt = Math.min(0.1, (now - (crowdAt || now)) / 1000);
         crowd.cap = CROWD_CAP[actualQuality.value];
-        crowd.update(Math.min(0.1, (now - (crowdAt || now)) / 1000), now);
+        crowd.update(dt, now);
         crowdAt = now;
+        if (herd) {
+          if (now >= moodAt) {
+            moodAt = now + 2000;
+            townMood = bridge?.town?.mood?.() ?? null;
+            // The bells for the hours of prayer: morning, noon and evening.
+            const hr = townMood ? Math.floor(townMood.hour) : -1;
+            if (townMood && hr !== lastBell && [6, 12, 18].includes(hr) && townMood.hour - hr < 0.1) {
+              lastBell = hr;
+              [0, 1600, 3200].forEach((ms) => setTimeout(() => !disposed && audio.play('bell', 0.8), ms));
+            }
+          }
+          const pl = session.player;
+          herd.update(dt, { night: !!townMood?.night, alarm: !!fight?.active, stranger: townMood?.stranger ?? true, playerRunning: pl.moving && Math.hypot(pl.vel.x, pl.vel.y) > 2.2 });
+        }
       }
       if (now - lifeScan < 300 || session.paused || fight?.active || !bridge) return;
       lifeScan = now;

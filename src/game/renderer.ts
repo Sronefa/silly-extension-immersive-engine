@@ -28,6 +28,8 @@ import { EDGE_FLOORS, FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall }
 import { S, hashString } from './paint/util';
 import type { Actor, MoveInput, PlaceSession, Target, VehicleBody } from './session';
 import { paintVehicle } from './vehicles';
+import { paintCritter } from './critters';
+import type { Critter } from './critters';
 import { sizeZoom } from './session';
 
 /** Full: everything; balanced: no tilt-shift, lower resolution; light: no finishing pass, fewer particles, 30 fps. */
@@ -179,6 +181,9 @@ export class IsoRenderer {
   private vehicleViews: { v: VehicleBody; sprite: Sprite; key: string }[] = [];
   private vehiclesVersion = -1;
   private readonly vehicleTextures = new Map<string, Frame>();
+  private critterViews = new Map<string, { c: Critter; sprite: Sprite; key: string }>();
+  private crittersVersion = -1;
+  private readonly critterTextures = new Map<string, Frame>();
   private hadStreaks = false;
   private readonly decalLayer = new Graphics();
   private decalsVersion = -1;
@@ -741,6 +746,60 @@ export class IsoRenderer {
     }
   }
 
+  /** A town's animals: one small placeholder painting per kind, color, facing and pose. */
+  private critterFrame(c: Critter): { frame: Frame; key: string } {
+    const alongX = Math.abs(c.dir.x) >= Math.abs(c.dir.y);
+    const sign = (alongX ? c.dir.x : c.dir.y) >= 0 ? 1 : -1;
+    const k = `${c.kind}:${c.color}:${alongX ? 'x' : 'y'}:${sign}:${c.rest && !c.moving ? 1 : 0}`;
+    let f = this.critterTextures.get(k);
+    if (!f) {
+      const painted = paintCritter(c.kind, c.color, alongX, sign, c.rest && !c.moving);
+      f = { texture: Texture.from(painted.canvas), ox: painted.ox, oy: painted.oy };
+      this.critterTextures.set(k, f);
+    }
+    return { frame: f, key: k };
+  }
+
+  private syncCritters(): void {
+    if (this.crittersVersion !== this.session.crittersVersion) {
+      this.crittersVersion = this.session.crittersVersion;
+      const want = new Set(this.session.critters.map((c) => c.id));
+      for (const [id, v] of this.critterViews) {
+        if (want.has(id)) continue;
+        v.sprite.destroy();
+        this.critterViews.delete(id);
+      }
+      for (const c of this.session.critters) {
+        const have = this.critterViews.get(c.id);
+        if (have) {
+          have.c = c;
+          continue;
+        }
+        const { frame, key: k } = this.critterFrame(c);
+        const sprite = frameSprite(frame);
+        this.sorted.addChild(sprite);
+        this.critterViews.set(c.id, { c, sprite, key: k });
+      }
+    }
+    for (const v of this.critterViews.values()) {
+      const c = v.c;
+      const visible = this.shows(c.x, c.y);
+      v.sprite.visible = visible;
+      if (!visible) continue;
+      const { frame, key: k } = this.critterFrame(c);
+      if (k !== v.key) {
+        v.sprite.texture = frame.texture;
+        v.sprite.anchor.set((frame.ox * S) / frame.texture.width, (frame.oy * S) / frame.texture.height);
+        v.key = k;
+      }
+      const hop = c.moving ? Math.abs(Math.sin(c.stride * (c.kind === 'hen' ? 14 : 8))) * 1.2 : 0;
+      const pos = toScreen(c.x, c.y, c.z);
+      v.sprite.position.set(pos.x, pos.y - hop);
+      const [r, cc] = tileOf(c.x, c.y);
+      v.sprite.zIndex = key(r, cc, 300, c.x + c.y);
+    }
+  }
+
   /** Blood on the floor: placeholder ellipses until the pack has decal art. */
   private syncDecals(): void {
     if (this.decalsVersion === this.session.decalsVersion) return;
@@ -921,6 +980,7 @@ export class IsoRenderer {
     this.syncFog();
     this.syncActorList();
     this.syncVehicles();
+    this.syncCritters();
     this.syncDecals();
     for (const v of this.actors) this.syncActor(v, dt);
     if (this.session.streaks.length || this.streakLayer.children.length || this.hadStreaks) {
@@ -1475,6 +1535,7 @@ export class IsoRenderer {
     for (const v of this.actors) v.sheet.destroy();
     for (const t of this.itemTextures.values()) t.texture.destroy(true);
     for (const t of this.vehicleTextures.values()) t.texture.destroy(true);
+    for (const t of this.critterTextures.values()) t.texture.destroy(true);
     this.atlas.destroy();
   }
 }

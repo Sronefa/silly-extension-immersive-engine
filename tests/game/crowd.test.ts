@@ -116,3 +116,32 @@ describe('townsfolk on the map', () => {
     expect(Array.isArray(day)).toBe(true);
   });
 });
+
+describe('town animals', () => {
+  it('the same households keep the same animals, more at farms', async () => {
+    const { crittersFor } = await import('../../src/game/critters');
+    const homes = Array.from({ length: 30 }, (_, i) => ({ at: { x: 10 + i, y: 10 }, key: `w:t:${i}`, farm: i % 5 === 0 }));
+    const a = crittersFor(homes, 999);
+    expect(crittersFor(homes, 999)).toEqual(a);
+    expect(a.some((c) => c.kind === 'dog')).toBe(true);
+    expect(a.some((c) => c.kind === 'hen')).toBe(true);
+    expect(crittersFor(homes, 5).length).toBe(5);
+  });
+
+  it('a dog barks at a stranger and hens scatter from running feet', async () => {
+    const { Herd } = await import('../../src/game/critters');
+    const s = await street(10.5);
+    const heard: string[] = [];
+    const herd = new Herd(s.session, { sound: (k) => heard.push(k) });
+    const p = s.session.player;
+    herd.set([
+      { id: 'd', kind: 'dog', home: { x: p.x + 4, y: p.y }, x: p.x + 4, y: p.y, z: 0, dir: { x: 1, y: 0 }, moving: false, stride: 0, path: null, speed: 0, idle: 0, noticed: false, rest: false, color: '#6b4a2b' },
+      { id: 'h', kind: 'hen', home: { x: p.x + 1, y: p.y }, x: p.x + 1, y: p.y, z: 0, dir: { x: 1, y: 0 }, moving: false, stride: 0, path: null, speed: 0, idle: 5, noticed: false, rest: false, color: '#c8743a' },
+    ]);
+    const hen0 = { ...herd.critters.find((c) => c.kind === 'hen')! };
+    for (let i = 0; i < 20; i++) herd.update(0.1, { night: false, alarm: false, stranger: true, playerRunning: true });
+    expect(heard).toContain('bark');
+    const hen = herd.critters.find((c) => c.kind === 'hen')!;
+    expect(Math.hypot(hen.x - p.x, hen.y - p.y)).toBeGreaterThan(Math.hypot(hen0.x - p.x, hen0.y - p.y));
+  });
+});

@@ -1,3 +1,4 @@
+import type { Critter } from './critters';
 import { ITEM_TEMPLATES } from '../systems/inventory/packs';
 import type { ChibiSpec, Pose } from './chibi/spec';
 import { actorLookSchema, specFromActorLook } from './chibi/spec';
@@ -316,6 +317,9 @@ export class PlaceSession {
   /** Marks on the floor, redrawn when `decalsVersion` changes. */
   decals: Decal[] = [];
   decalsVersion = 0;
+  /** Animals about the place (a town's dogs, cats and hens), moved by the screen's herd; drawn by the renderer. */
+  critters: Critter[] = [];
+  crittersVersion = 0;
   /** Mounts, carts and boats on the map, and the one the player is on. */
   vehicles: VehicleBody[] = [];
   vehiclesVersion = 0;

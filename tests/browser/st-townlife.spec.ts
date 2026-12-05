@@ -89,8 +89,16 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   await expect
     .poll(() => page.evaluate(`${G}.session.actors.some((a) => a.id.startsWith('town:') && a.moving)`), { timeout: 20_000 })
     .toBe(true);
+  // The town's animals are about: hens in the yards, a dog or a cat.
+  expect(await page.evaluate(`${G}.session.critters.length`)).toBeGreaterThan(2);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${SHOTS}/townlife-morning-phone.png` });
+  // Among the animals: a look at a yard.
+  const yard = (await page.evaluate(`(() => { const c = ${G}.session.critters.find((c) => c.kind === 'hen') ?? ${G}.session.critters[0]; return { x: c.home.x, y: c.home.y }; })()`)) as { x: number; y: number };
+  const stand = (await page.evaluate(`${G}.session.nearestFree(${G}.session.player, ${yard.x + 2}, ${yard.y + 2}, 4)`)) as { x: number; y: number } | null;
+  if (stand) await page.evaluate(`${G}.session.placePlayer(${stand.x}, ${stand.y})`);
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${SHOTS}/townlife-animals-phone.png` });
 
   // Talk to the nearest of them: they stop, and the story knows them now.
   const who = (await page.evaluate(

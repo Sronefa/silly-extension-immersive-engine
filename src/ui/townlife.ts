@@ -5,7 +5,7 @@ import { realmOf } from '../systems/economy/money';
 import { PLAYER } from '../systems/people/schema';
 import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
-import { dayContext, describe, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
+import { dayContext, describe, doorstep, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
 import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
 import type { CrowdPerson } from '../game/crowd';
 
@@ -304,6 +304,30 @@ export class TownLife {
       out.push({ id: r.id, actorId: label.actorId, name: label.name, heightM: r.heightM, look: { ...r.look, holds: a.kind === 'tavern' && r.stage !== 'child' ? ['ale'] : r.look.holds }, kind: a.kind });
     }
     return out;
+  }
+
+  /** The households' doors on the land on screen, for their animals (window coordinates). */
+  homesIn(world: Readonly<World>, origin: [number, number], size: number): { at: { x: number; y: number }; key: string; farm: boolean }[] {
+    const near: [number, number] = [origin[0] + size / 2, origin[1] + size / 2];
+    const plan = this.townAt(world, near);
+    if (!plan) return [];
+    const view = this.view(world, plan);
+    const out: { at: { x: number; y: number }; key: string; farm: boolean }[] = [];
+    for (const h of plan.houses) {
+      const use = view.uses[h.n];
+      if (use !== 'home' && use !== 'farm' && use !== 'tavern' && use !== 'stable') continue;
+      const [r, c] = doorstep(view, h.n);
+      if (r < origin[0] + 1 || c < origin[1] + 1 || r >= origin[0] + size - 1 || c >= origin[1] + size - 1) continue;
+      out.push({ at: { x: c - origin[1], y: r - origin[0] }, key: `${world.id}:${plan.id}:${h.n}`, farm: use === 'farm' || use === 'stable' });
+    }
+    return out;
+  }
+
+  /** Night in the town, and whether the player is still a stranger there (dogs bark at strangers). */
+  mood(world: Readonly<World>, at: [number, number]): { night: boolean; stranger: boolean; hour: number } | null {
+    const h = this.here(world, at);
+    if (!h) return null;
+    return { night: h.day.hour < h.day.dawn - 0.5 || h.day.hour > h.day.dusk + 0.7, stranger: this.facts(world, h.view).stranger, hour: h.day.hour };
   }
 
   /** A line for the narrator about the street (who is about, what they do). */

@@ -299,6 +299,14 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       heard(text) {
         beatsOf(app).hear(text, Date.now());
       },
+      homes(origin, size) {
+        const w = world();
+        return w ? townOf(app).homesIn(w, origin, size) : [];
+      },
+      mood() {
+        const w = world();
+        return w ? townOf(app).mood(w, OutdoorService.here(w)) : null;
+      },
       inside() {
         const w = world();
         if (!w?.player.placeId) return null;
