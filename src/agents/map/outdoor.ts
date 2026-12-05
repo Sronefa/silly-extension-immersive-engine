@@ -1340,7 +1340,7 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
     const beside = (h.side === '-y' && row === h.r1 && (col === h.c0 - 1 || col === h.c1 + 1)) || (h.side === '-x' && col === h.c1 && (row === h.r0 - 1 || row === h.r1 + 1));
     if (beside) {
       const k = hash2(L.seed + 37, row, col);
-      const things = h.use === 'smithy' ? ['anvil', 'barrel', 'woodpile'] : h.use === 'farm' || h.use === 'stable' ? ['haystack', 'chickens', 'cart', 'woodpile', 'trough'] : h.use === 'tavern' ? ['barrel', 'bench', 'barrel'] : ['woodpile', 'barrel', 'bench', 'flowers', 'crate'];
+      const things = h.use === 'smithy' ? ['anvil', 'barrel', 'woodpile'] : h.use === 'stable' ? ['horse', 'haystack', 'trough', 'horse', 'cart'] : h.use === 'farm' ? ['haystack', 'chickens', 'cart', 'woodpile', 'trough', 'horse'] : h.use === 'tavern' ? ['barrel', 'bench', 'horse', 'barrel'] : ['woodpile', 'barrel', 'bench', 'flowers', 'crate'];
       if (k < 0.75) prop = things[Math.floor(k * 13) % things.length]!;
       return { ch: 'd', prop, door: null, flat: null };
     }

@@ -1093,7 +1093,81 @@ const ducks: PropPainter = (_p, seed) => {
   return out;
 };
 
+/** A horse standing at rest: a bay, chestnut, grey or black body on long legs, mane and tail, head low. */
+const horse: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(110, 90, 26);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.6, 0.25);
+  const coats = ['#6a3e22', '#8a4a24', '#4a2e1c', '#a8a29a', '#2a2420', '#7a5232'];
+  const coat = jitter(coats[Math.floor(r() * coats.length)]!, r, 0.05);
+  const mane = shade(coat, -0.45);
+  const flip = r() < 0.5 ? -1 : 1;
+  const [cx, cy] = P(ox, oy, 0, 0, 0.9);
+  const X = (dx: number) => cx + dx * flip;
+  // Legs (far pair darker), hooves.
+  for (const [dx, far] of [[-16, true], [12, true], [-12, false], [16, false]] as const) {
+    ctx.strokeStyle = far ? shade(coat, -0.3) : coat;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(X(dx), cy + 4);
+    ctx.lineTo(X(dx + (far ? 1 : -1)), cy + 33);
+    ctx.stroke();
+    ctx.fillStyle = '#1a1410';
+    ctx.fillRect(X(dx) - 2, cy + 33, 4, 3);
+  }
+  // Body and neck, head held low and forward.
+  ctx.fillStyle = coat;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 23, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(X(14), cy - 6);
+  ctx.lineTo(X(26), cy - 22);
+  ctx.lineTo(X(33), cy - 20);
+  ctx.lineTo(X(24), cy + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(X(33), cy - 16, 7, 3.8, flip * 0.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = rgba('#ffffff', 0.12);
+  ctx.beginPath();
+  ctx.ellipse(cx - 2 * flip, cy - 5, 16, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Mane, ear, eye, tail.
+  ctx.strokeStyle = mane;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(X(15), cy - 8);
+  ctx.lineTo(X(27), cy - 23);
+  ctx.stroke();
+  ctx.fillStyle = mane;
+  ctx.beginPath();
+  ctx.moveTo(X(28), cy - 24);
+  ctx.lineTo(X(27), cy - 29);
+  ctx.lineTo(X(31), cy - 23);
+  ctx.fill();
+  ctx.fillStyle = '#100c08';
+  ctx.fillRect(X(32) - 0.8, cy - 19, 1.6, 1.6);
+  ctx.strokeStyle = mane;
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(X(-21), cy - 3);
+  ctx.quadraticCurveTo(X(-27), cy + 6, X(-25), cy + 20);
+  ctx.stroke();
+  if (r() < 0.4) {
+    // A blaze down the face.
+    ctx.fillStyle = '#f0ece0';
+    ctx.beginPath();
+    ctx.ellipse(X(35), cy - 15, 2.5, 1, flip * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return out;
+};
+
 export const YARD_PROPS: Record<string, PropPainter> = {
+  horse,
   ducks,
   reeds,
   lilies,

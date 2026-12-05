@@ -57,7 +57,7 @@ const DIM = 0x4a5064;
 /** Standing props that look different open (others keep one painting). */
 const OPEN_ART = new Set(['trapdoor', 'chest']);
 /** Props painted in three variants by spot, so a wood or a row of barrels does not repeat. */
-const VARIED = new Set(['tree-birch', 'tree-willow', 'tree-dead', 'grass-tuft', 'fern', 'log', 'mushrooms', 'barrel', 'crate', 'tree-oak', 'tree-pine', 'tree-palm', 'bush', 'reeds', 'rock', 'flowers', 'woodpile', 'haystack', 'cart', 'stone-small', 'fence-x', 'fence-y', 'veg', 'wall-x', 'wall-y', 'hedge-x', 'hedge-y', 'sheep', 'boat', 'standing-stone', 'chickens', 'laundry-x', 'lilies', 'tree-apple', 'ducks']);
+const VARIED = new Set(['tree-birch', 'tree-willow', 'tree-dead', 'grass-tuft', 'fern', 'log', 'mushrooms', 'barrel', 'crate', 'tree-oak', 'tree-pine', 'tree-palm', 'bush', 'reeds', 'rock', 'flowers', 'woodpile', 'haystack', 'cart', 'stone-small', 'fence-x', 'fence-y', 'veg', 'wall-x', 'wall-y', 'hedge-x', 'hedge-y', 'sheep', 'boat', 'standing-stone', 'chickens', 'laundry-x', 'lilies', 'tree-apple', 'ducks', 'horse']);
 
 interface Light {
   /** The room it is in (-1 for none): a light in a room out of view is not drawn. */
