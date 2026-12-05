@@ -54,6 +54,69 @@ interface Opening {
 /** Paint a building. The result's origin is the north corner of the footprint at the building's floor level. */
 export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
   if (b.use === 'mill') return paintMill(b, scale);
+  const wing = wingOf(b);
+  if (wing) return paintL(b, wing, scale);
+  return paintBlock(b, scale);
+}
+
+/**
+ * Some houses are L-shaped: a lower back wing at the east end, its roof across the main one and its gable to the
+ * east, leaving a nook in the back west corner (a yard behind, where the footprint has no house). Only where there is room for both, and the
+ * street door stays on the front block.
+ */
+function wingOf(b: BuildingDef): { dn: number; w1: number } | null {
+  const W = b.size[1];
+  const D = b.size[0];
+  if (b.roof === 'flat' || b.walls === 'adobe' || b.use === 'temple' || b.use === 'mill' || W < 5 || D < 5) return null;
+  if (b.door?.side === '+x' && D < 6) return null;
+  if (rng(b.seed * 13 + 3)() > 0.45) return null;
+  const dn = D >= 7 ? 3 : 2;
+  const w1 = Math.max(3, Math.min(W - 2, Math.round(W * 0.55)));
+  return { dn, w1 };
+}
+
+function paintL(b: BuildingDef, wing: { dn: number; w1: number }, scale: number): Painted {
+  const W = b.size[1];
+  const D = b.size[0];
+  const { dn, w1 } = wing;
+  const door = b.door ? (b.door.side === '+x' ? { side: '+x' as const, u: b.door.u - dn } : b.door) : null;
+  const main = paintBlock({ ...b, size: [D - dn, W], door }, scale);
+  const wingRoof = b.roof === 'hip' ? 'hip' : b.roof === 'gable-x' ? 'gable-y' : 'gable-x';
+  const back = paintBlock({ ...b, size: [dn, w1], door: null, roof: wingRoof, storeys: Math.max(1, b.storeys - (rng(b.seed * 17 + 1)() < 0.6 ? 1 : 0)), use: b.use === 'tavern' || b.use === 'shop' ? 'home' : b.use, seed: b.seed + 7919 }, scale);
+  // The main block stands dn meters south of the origin, the wing (W - w1) meters east: their origins on screen.
+  const mx = -dn * 32;
+  const my = dn * 16;
+  const wx = (W - w1) * 32;
+  const wy = (W - w1) * 16;
+  const sz = (q: Painted) => ({ w: q.canvas.width / scale, h: q.canvas.height / scale });
+  const ms = sz(main);
+  const bs = sz(back);
+  const left = Math.ceil(Math.max(back.ox - wx, main.ox - mx) / 4) * 4;
+  const up = Math.ceil(Math.max(back.oy - wy, main.oy - my) / 4) * 4;
+  const right = Math.max(bs.w - back.ox + wx, ms.w - main.ox + mx);
+  const down = Math.max(bs.h - back.oy + wy, ms.h - main.oy + my);
+  const { ctx, out } = surface(left + right, up + down, left, up, scale);
+  const ox = out.ox;
+  const oy = out.oy;
+  const p3 = (v: V3): Pt => P(ox, oy, v[0], v[1], v[2]);
+  // The nook: yard ground in the back corner (mostly hidden behind the house).
+  const r = rng(b.seed * 19 + 7);
+  poly(ctx, [p3([0, 0, 0]), p3([W - w1, 0, 0]), p3([W - w1, dn, 0]), p3([0, dn, 0])], jitter('#6f7f45', r, 0.05));
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(back.canvas, Math.round((ox + wx - back.ox) * scale), Math.round((oy + wy - back.oy) * scale));
+  ctx.drawImage(main.canvas, Math.round((ox + mx - main.ox) * scale), Math.round((oy + my - main.oy) * scale));
+  ctx.restore();
+  // Anchors: the main block's (moved to our origin); of the wing only its east windows show.
+  const anchors: Record<string, { x: number; y: number }> = {};
+  for (const [k, v] of Object.entries(main.anchors ?? {})) anchors[k] = { x: v.x + mx, y: v.y + my };
+  let n = 0;
+  for (const [k, v] of Object.entries(back.anchors ?? {})) if (k.startsWith('win') && k.endsWith('E')) anchors[`win${90 + n++}E`] = { x: v.x + wx, y: v.y + wy };
+  out.anchors = anchors;
+  return finish(ctx, out, scale);
+}
+
+function paintBlock(b: BuildingDef, scale: number): Painted {
   const r = rng(b.seed * 7 + 13);
   const W = b.size[1];
   const D = b.size[0];
