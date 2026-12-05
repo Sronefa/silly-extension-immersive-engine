@@ -2,18 +2,23 @@ import { signal } from '@preact/signals';
 import { memo } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { EngineApp } from '../../app';
+import { openGame } from '../../ui/game';
 import type { AppHost, StoredMessage } from '../host';
+import { PromptPage } from './Backstage';
+import { Pictures } from './Pictures';
 import { AiSetup } from './Setup';
+import { exportSave, importSave, openFileText, saveFileAs } from '../saves';
 import { storyHtml } from './format';
 
 /** Which app page is over the game: none, the settings, or the list of saved stories. */
 export const page = signal<null | 'settings' | 'stories'>(null);
-const settingsTab = signal<'ai' | 'engine' | 'about'>('ai');
+export const settingsTab = signal<'ai' | 'engine' | 'prompt' | 'about'>('ai');
 
 /** One message, drawn the way SillyTavern draws it (.mes / .mes_text) so the engine's chat view dresses it. */
 const Message = memo(function Message({ m, last, host }: { m: StoredMessage; last: boolean; host: AppHost }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.text);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const swipes = m.swipes?.length ?? 1;
   return (
     <div class="mes" {...{ mesid: String(m.id), is_user: String(m.isUser) }} data-testid="app-mes">
@@ -72,8 +77,18 @@ const Message = memo(function Message({ m, last, host }: { m: StoredMessage; las
           >
             ✎
           </button>
-          {last && (
-            <button type="button" title="Delete this message" disabled={host.generating.value} onClick={() => void host.deleteFrom(m.id)} data-testid="app-delete">
+          {confirmDelete ? (
+            <button type="button" class="iee-app-danger" onClick={() => void host.deleteFrom(m.id)} data-testid="app-delete-confirm">
+              Delete this and all after?
+            </button>
+          ) : (
+            <button
+              type="button"
+              title={last ? 'Delete this message' : 'Delete from here on'}
+              disabled={host.generating.value}
+              onClick={() => (last ? void host.deleteFrom(m.id) : setConfirmDelete(true))}
+              data-testid="app-delete"
+            >
               🗑
             </button>
           )}
@@ -198,6 +213,22 @@ function Stories({ host }: { host: AppHost }) {
       >
         New game
       </button>
+      <button
+        type="button"
+        class="iee-app-add"
+        onClick={() =>
+          void openFileText()
+            .then((text) => (text ? importSave(host, text) : null))
+            .then((id) => {
+              if (!id) return;
+              host.notify('Story imported.', 'success');
+            })
+            .catch((e: unknown) => host.notify(`Import failed: ${e instanceof Error ? e.message : String(e)}`, 'warning'))
+        }
+        data-testid="app-story-import"
+      >
+        Import a save file
+      </button>
       {list.length === 0 && <p class="iee-app-muted">No saved stories yet.</p>}
       <ul class="iee-app-list">
         {list.map((c) => (
@@ -215,6 +246,21 @@ function Stories({ host }: { host: AppHost }) {
               <small>
                 {c.messages} messages · {new Date(c.updated).toLocaleString()}
               </small>
+            </button>
+            <button
+              type="button"
+              class="iee-app-quiet"
+              aria-label="Export"
+              title="Save to a file"
+              onClick={() =>
+                void exportSave(host, c.id)
+                  .then(({ name, text }) => saveFileAs(name, text))
+                  .then((done) => done && host.notify('Saved to a file.', 'success'))
+                  .catch((e: unknown) => host.notify(`Export failed: ${e instanceof Error ? e.message : String(e)}`, 'warning'))
+              }
+              data-testid="app-story-export"
+            >
+              ⇩
             </button>
             {confirm === c.id ? (
               <button type="button" class="iee-app-danger" onClick={() => void host.deleteChat(c.id).then(() => setConfirm(null))}>
@@ -278,6 +324,7 @@ function Settings({ host, engine }: { host: AppHost; engine: EngineApp | null })
           [
             ['ai', 'AI models'],
             ['engine', 'Game'],
+            ['prompt', 'Prompt'],
             ['about', 'About'],
           ] as const
         ).map(([id, label]) => (
@@ -286,8 +333,14 @@ function Settings({ host, engine }: { host: AppHost; engine: EngineApp | null })
           </button>
         ))}
       </div>
-      {tab === 'ai' && <AiSetup host={host} onSideChange={setSide} />}
+      {tab === 'ai' && (
+        <>
+          <AiSetup host={host} onSideChange={setSide} />
+          <Pictures host={host} />
+        </>
+      )}
       {tab === 'engine' && <EngineSettings host={host} />}
+      {tab === 'prompt' && <PromptPage host={host} />}
       {tab === 'about' && <About host={host} />}
     </div>
   );
@@ -313,6 +366,11 @@ export function Shell({ host, engine }: { host: AppHost; engine: EngineApp | nul
   useLayoutEffect(() => {
     document.body.classList.toggle('iee-app-setup', !setUp);
   }, [setUp]);
+  // The stories list, once asked for, stays over the engine's title screen.
+  const storiesOpen = page.value === 'stories';
+  useLayoutEffect(() => {
+    document.body.classList.toggle('iee-app-stories', storiesOpen);
+  }, [storiesOpen]);
   if (!setUp) {
     return (
       <div class="iee-app iee-app--setup">
@@ -333,10 +391,24 @@ export function Shell({ host, engine }: { host: AppHost; engine: EngineApp | nul
         <button type="button" class="iee-app-icon" aria-label="Settings" onClick={() => (page.value = page.value === 'settings' ? null : 'settings')} data-testid="app-open-settings">
           ⚙
         </button>
-        <div class="iee-app-title">{chat ? (engine?.world.value?.player.name || chat.title) : 'Immersive Engine'}</div>
+        <div class="iee-app-title">{chat ? 'Journal' : 'Immersive Engine'}</div>
+        <span class="iee-app-topbar__right">
+        {chat && engine && (
+          <button
+            type="button"
+            class="iee-app-icon"
+            aria-label="Play"
+            title="Back to the world"
+            onClick={() => void openGame(engine).catch((e: unknown) => host.notify(`The game view failed to open: ${e instanceof Error ? e.message : String(e)}`, 'warning'))}
+            data-testid="app-play"
+          >
+            ▶
+          </button>
+        )}
         <button type="button" class="iee-app-icon" aria-label="Stories" onClick={() => (page.value = page.value === 'stories' ? null : 'stories')} data-testid="app-open-stories">
           ☰
         </button>
+        </span>
       </div>
       <main class="iee-app-main-area">
         {chat ? (

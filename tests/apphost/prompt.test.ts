@@ -54,3 +54,24 @@ describe('the app prompt builder', () => {
     expect(t.at(-1)).toEqual({ role: 'system', content: 'Describe Ari.' });
   });
 });
+
+describe('the prompt report and the expert editor', () => {
+  it('names every section with its place and tokens', async () => {
+    const { buildPromptReport } = await import('../../src/apphost/prompt');
+    const ext = new Map([['state', { text: 'STATE', options: { position: 'in-chat' as const, depth: 1, role: 'system' as const } }]]);
+    const r = buildPromptReport({ card, persona: { name: 'Ari', description: 'Ari is the player.' }, chat: [msg(0, false, 'Hi'), msg(1, true, 'Yo')], extensions: ext, budget: 5000 });
+    expect(r.sections.map((s) => s.id)).toEqual(['main', 'lore:card', 'description', 'persona', 'ext:state', 'postHistory']);
+    expect(r.sections.find((s) => s.id === 'ext:state')).toMatchObject({ where: 'chat', depth: 1, label: 'The current state (engine)' });
+    expect(r.kept).toBe(2);
+    expect(r.dropped).toBe(0);
+    expect(r.tokens).toBeGreaterThan(10);
+  });
+
+  it('uses edited texts and leaves out switched-off sections', async () => {
+    const { buildPromptReport } = await import('../../src/apphost/prompt');
+    const r = buildPromptReport({ card, persona: { name: 'Ari', description: 'P' }, chat: [msg(0, true, 'a dragon')], extensions: new Map(), budget: 5000, templates: { main: 'Narrate for {{user}}.', off: ['lore:card', 'persona'] } });
+    expect(r.turns[0]!.content.startsWith('Narrate for Ari.')).toBe(true);
+    expect(r.turns[0]!.content).not.toContain('Dragons are rare');
+    expect(r.sections.some((s) => s.id === 'persona')).toBe(false);
+  });
+});

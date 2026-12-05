@@ -32,3 +32,10 @@ Android phones and tablets. It is a [Tauri 2](https://v2.tauri.app/) app in `app
 
 `.github/workflows/app.yml` builds the Linux (.deb, .AppImage) and Windows (.msi, setup .exe) installers and a
 debug-signed Android APK on every push that touches the app, as workflow artifacts.
+
+## Story, prompt and saves (phase B)
+
+- `src/apphost/prompt.ts` builds every prompt as named sections (system, card, persona, engine blocks, chat, tail) inside the context budget. Settings → Prompt shows the last sent prompt section by section, and the expert editor changes or switches off each template.
+- The Journal (chat) has swipes, regenerate, edit and "delete from here".
+- `src/apphost/images.ts`: picture makers (OpenAI-compatible, ComfyUI, A1111/Forge) behind the engine's ImagePort.
+- `src/apphost/saves.ts`: one file per story (`immersive-engine-save` v1: chat, world bulk data, lorebooks), exported and imported from the Stories page.

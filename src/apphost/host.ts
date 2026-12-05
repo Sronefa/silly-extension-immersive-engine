@@ -6,8 +6,10 @@ import type { ChatMessage, ContentPort, ExtensionPromptOptions, GenerateIntercep
 import { AiClient, DEFAULT_CONFIG } from './ai';
 import type { AiConfig } from './ai';
 import type { Bridge } from './bridge';
-import { buildPrompt, macros } from './prompt';
-import type { NarratorCard, Persona } from './prompt';
+import { AppImages, DEFAULT_IMAGES } from './images';
+import type { ImageConfig } from './images';
+import { buildPromptReport, macros } from './prompt';
+import type { BuiltPrompt, NarratorCard, Persona, PromptTemplates } from './prompt';
 import type { KV } from './store';
 
 /** One message as the app stores it: the engine's view plus the other versions (swipes) of a reply. */
@@ -87,7 +89,12 @@ export class AppHost implements HostAdapter {
   readonly streaming = signal<{ text: string; replaces: number | null } | null>(null);
   readonly toasts = signal<Toast[]>([]);
   readonly aiConfig = signal<AiConfig>(DEFAULT_CONFIG);
+  readonly imageConfig = signal<ImageConfig>(DEFAULT_IMAGES);
   readonly persona = signal<Persona>({ name: PERSONA_NAME, description: PERSONA_DESCRIPTION });
+  /** The expert editor's prompt changes. */
+  readonly templates = signal<PromptTemplates>({});
+  /** The last prompt sent, for Backstage. */
+  readonly lastPrompt = signal<(BuiltPrompt & { kind: 'reply' | 'regenerate' | 'narration'; at: number }) | null>(null);
 
   readonly card: NarratorCard = builtinNarrator();
   readonly prompts = new Map<string, { text: string; options: ExtensionPromptOptions }>();
@@ -100,13 +107,16 @@ export class AppHost implements HostAdapter {
   private settingsEl: HTMLElement | undefined;
   private abort: AbortController | null = null;
   private toastSeq = 0;
+  /** A story opened only because there was none yet (see newChat). */
+  private freshChat: string | null = null;
   private saving: Promise<void> = Promise.resolve();
 
   private constructor(
     readonly bridge: Bridge,
     readonly store: KV,
-    bulk: KV,
+    readonly bulkStore: KV,
   ) {
+    const bulk = bulkStore;
     this.ai = new AiClient(bridge, DEFAULT_CONFIG);
     this.header = {
       read: () => structuredClone(this.chat.value?.meta[HEADER_KEY]),
@@ -133,10 +143,7 @@ export class AppHost implements HostAdapter {
       load: async (name) => ((await store.get(`lore:${name}`)) as LoreBook | undefined) ?? null,
       save: async (book) => store.set(`lore:${book.name}`, book),
     };
-    this.images = {
-      available: () => false,
-      generate: () => Promise.reject(new Error('No image generator is set up in the app yet; copy the prompt instead.')),
-    };
+    this.images = new AppImages(bridge, () => this.imageConfig.value);
     this.content = this.makeContent();
   }
 
@@ -149,6 +156,8 @@ export class AppHost implements HostAdapter {
     const persona = (await stores.app.get('persona')) as Persona | undefined;
     if (persona) host.persona.value = persona;
     host.chats.value = ((await stores.app.get('chats')) as ChatSummary[] | undefined) ?? [];
+    host.imageConfig.value = { ...DEFAULT_IMAGES, ...((await stores.app.get('image-config')) as Partial<ImageConfig> | undefined) };
+    host.templates.value = ((await stores.app.get('prompt-templates')) as PromptTemplates | undefined) ?? {};
     return host;
   }
 
@@ -158,6 +167,28 @@ export class AppHost implements HostAdapter {
     this.aiConfig.value = config;
     this.ai.config = config;
     if (save) void this.store.set('ai-config', config);
+  }
+
+  setImageConfig(c: ImageConfig): void {
+    this.imageConfig.value = c;
+    void this.store.set('image-config', c);
+  }
+
+  setTemplates(t: PromptTemplates): void {
+    this.templates.value = t;
+    void this.store.set('prompt-templates', t);
+  }
+
+  /** Build the story prompt from the chat (up to `upTo`, exclusive) and remember it for Backstage. */
+  private prompt(kind: 'reply' | 'regenerate' | 'narration', chat: ChatMessage[], instruction?: string) {
+    const built = buildPromptReport({ card: this.card, persona: this.persona.value, chat, extensions: this.prompts, budget: this.aiConfig.value.context, instruction, templates: this.templates.value });
+    this.lastPrompt.value = { ...built, kind, at: Date.now() };
+    return built.turns;
+  }
+
+  /** The prompt the next reply would get, as it stands (Backstage preview). */
+  previewPrompt(): BuiltPrompt {
+    return buildPromptReport({ card: this.card, persona: this.persona.value, chat: this.getChat(), extensions: this.prompts, budget: this.aiConfig.value.context, templates: this.templates.value });
   }
 
   /** True once a story model is picked. */
@@ -249,6 +280,11 @@ export class AppHost implements HostAdapter {
   }
 
   async newChat(): Promise<string | null> {
+    // The title screen opens the narrator first (which makes the first story when there is none) and then asks for
+    // a new one: that untouched first story is the new one.
+    const fresh = this.freshChat;
+    this.freshChat = null;
+    if (fresh && this.chat.value?.id === fresh && this.chat.value.messages.length <= 1) return fresh;
     const now = Date.now();
     const names = { user: this.persona.value.name, char: this.card.name };
     const chat: StoredChat = {
@@ -277,7 +313,7 @@ export class AppHost implements HostAdapter {
 
   async narrate(instruction: string): Promise<string> {
     await this.interceptor?.([], this.aiConfig.value.context, () => undefined, 'quiet');
-    const turns = buildPrompt({ card: this.card, persona: this.persona.value, chat: this.getChat(), extensions: this.prompts, budget: this.aiConfig.value.context, instruction });
+    const turns = this.prompt('narration', this.getChat(), instruction);
     return this.ai.generate(undefined, turns, { maxTokens: this.aiConfig.value.reply });
   }
 
@@ -379,7 +415,7 @@ export class AppHost implements HostAdapter {
       if (abort.signal.aborted) return;
       const history = this.getChat();
       if (target !== null) history.splice(target);
-      const turns = buildPrompt({ card: this.card, persona: this.persona.value, chat: history, extensions: this.prompts, budget: this.aiConfig.value.context });
+      const turns = this.prompt(target === null ? 'reply' : 'regenerate', history);
       let sofar = '';
       const text = (
         await this.ai.generate(
@@ -512,7 +548,9 @@ export class AppHost implements HostAdapter {
         if (avatar !== NARRATOR_AVATAR) return false;
         const latest = this.chats.value[0];
         if (latest && (await this.openChat(latest.id))) return true;
-        return (await this.newChat()) !== null;
+        const id = await this.newChat();
+        this.freshChat = id;
+        return id !== null;
       },
       notify: (text, kind) => this.notify(text, kind),
     };

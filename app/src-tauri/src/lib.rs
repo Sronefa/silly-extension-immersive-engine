@@ -34,6 +34,9 @@ struct ProviderRequest {
     auth: Option<String>,
     #[serde(default)]
     timeout_secs: Option<u64>,
+    /// Give the body back as base64 (images).
+    #[serde(default)]
+    binary: bool,
 }
 
 #[derive(Serialize)]
@@ -102,10 +105,16 @@ async fn run_abortable<T>(state: &State<'_, Inflight>, id: Option<String>, fut: 
 #[tauri::command]
 async fn provider_request(app: AppHandle, state: State<'_, Inflight>, request: ProviderRequest) -> Result<ProviderResponse, String> {
     let rb = build(&app, &request)?;
+    let binary = request.binary;
     run_abortable(&state, request.id.clone(), async move {
         let res = rb.send().await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
-        let body = res.text().await.map_err(|e| e.to_string())?;
+        let body = if binary {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(res.bytes().await.map_err(|e| e.to_string())?)
+        } else {
+            res.text().await.map_err(|e| e.to_string())?
+        };
         Ok(ProviderResponse { status, body })
     })
     .await
@@ -177,6 +186,8 @@ fn app_info() -> serde_json::Value {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .manage(Inflight::default())
         .invoke_handler(tauri::generate_handler![provider_request, provider_stream, provider_abort, secret_set, secret_has, secret_delete, app_info])
         .run(tauri::generate_context!())

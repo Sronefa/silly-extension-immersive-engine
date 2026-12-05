@@ -63,7 +63,7 @@ test('first launch, a story of several turns, swipes, edits, deletes and a resta
   expect(await world(page)).toEqual(after[last]);
 
   // Delete the last exchange: the state goes back to the reply before.
-  await page.getByTestId('app-delete').click();
+  await page.locator(`#chat .mes[mesid="${last}"]`).getByTestId('app-delete').click();
   await expect.poll(() => chatLength(page)).toBe(last);
   await page.locator(`#chat .mes[mesid="${last - 1}"]`).getByTestId('app-delete').click();
   await expect.poll(() => chatLength(page)).toBe(last - 1);

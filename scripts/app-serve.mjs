@@ -3,6 +3,7 @@
 // the same way app/src-tauri/src/lib.rs does.
 // Run: node scripts/app-serve.mjs [--watch] [--build]   (port 5173, or APP_PORT)
 import { createServer } from 'node:http';
+import { Buffer } from 'node:buffer';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -76,7 +77,7 @@ const server = createServer(async (req, res) => {
           return json(200);
         case 'request': {
           const r = await call(body);
-          return json(200, { status: r.status, body: await r.text() });
+          return json(200, { status: r.status, body: body.binary ? Buffer.from(await r.arrayBuffer()).toString('base64') : await r.text() });
         }
         case 'stream': {
           const r = await call(body);

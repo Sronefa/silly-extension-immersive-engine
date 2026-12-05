@@ -12,7 +12,8 @@ export interface Bridge {
   secretHas(id: string): Promise<boolean>;
   secretDelete(id: string): Promise<void>;
   /** One whole request. */
-  request(call: HttpCall & { secretId?: string | undefined; id?: string | undefined }): Promise<{ status: number; body: string }>;
+  /** One whole request; with `binary`, the body comes back as base64. */
+  request(call: HttpCall & { secretId?: string | undefined; id?: string | undefined; binary?: boolean }): Promise<{ status: number; body: string }>;
   /** A streamed request: raw body chunks go to onChunk; resolves with the status once the body ends. */
   stream(call: HttpCall & { secretId?: string | undefined; id?: string | undefined }, onChunk: (text: string) => void): Promise<number>;
   abort(id: string): Promise<void>;
@@ -28,7 +29,8 @@ const tauri = (): TauriInternals | undefined => (globalThis as { __TAURI_INTERNA
 
 export const inTauri = (): boolean => !!tauri();
 
-const req = (call: HttpCall & { secretId?: string | undefined; id?: string | undefined }) => ({
+const req = (call: HttpCall & { secretId?: string | undefined; id?: string | undefined; binary?: boolean }) => ({
+  binary: !!call.binary,
   id: call.id ?? null,
   url: call.url,
   method: call.method,

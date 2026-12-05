@@ -15,7 +15,7 @@
   --SmartThemeBlurStrength: 6px;
   --app-gold: #c9a45c;
   --app-gold-hi: #ecca82;
-  --app-panel: rgba(21, 15, 11, 0.96);
+  --app-panel: #15100b;
   --app-ink: #0f0b08;
   color-scheme: dark;
 }
@@ -74,16 +74,19 @@ textarea {
   background: radial-gradient(ellipse at 50% 110%, rgba(201, 120, 60, 0.25), transparent 60%), linear-gradient(180deg, #1b1424, #120d0a 70%);
 }
 
+/* Not positioned on purpose: a fixed box would make its own stacking layer and keep the app's pages under the
+   engine's HUD. */
 .iee-app {
-  position: fixed;
-  inset: 0;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .iee-app-topbar {
   position: relative;
-  z-index: 3000;
+  z-index: 9600;
   height: var(--topBarBlockSize);
   padding: env(safe-area-inset-top, 0px) 6px 0;
   display: flex;
@@ -244,7 +247,8 @@ textarea {
 
 .iee-app-page {
   position: fixed;
-  z-index: 3500;
+  /* Above the engine's own layer (HUD, sheets), below toasts. */
+  z-index: 9500;
   top: var(--topBarBlockSize);
   left: 0;
   right: 0;
@@ -416,7 +420,7 @@ textarea {
 
 .iee-app-toasts {
   position: fixed;
-  z-index: 9000;
+  z-index: 9900;
   left: 50%;
   bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
@@ -456,5 +460,57 @@ textarea {
 }
 
 body.iee-app-setup #iee-root {
+  display: none;
+}
+
+/* ---------- Backstage: the prompt ---------- */
+.iee-app-section {
+  border-top: 1px solid var(--SmartThemeBorderColor);
+  padding: 6px 0;
+}
+.iee-app-section summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.iee-app-section summary small {
+  color: #b29f80;
+}
+.iee-app-section pre,
+.iee-app-turn {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 8px;
+  border-radius: 8px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.iee-app-turn--user {
+  border-left: 3px solid #7fae6a;
+}
+.iee-app-turn--assistant {
+  border-left: 3px solid var(--app-gold);
+}
+.iee-app-turn--system {
+  border-left: 3px solid #8a7fb0;
+}
+.iee-app-grow {
+  flex: 1;
+  text-align: left;
+}
+.iee-app-topbar__right {
+  display: flex;
+}
+.iee-app-preview {
+  max-width: 160px;
+  border-radius: 8px;
+  border: 1px solid var(--SmartThemeBorderColor);
+}
+body.iee-app-stories .iee-title {
   display: none;
 }
