@@ -19,6 +19,14 @@ export interface TalkFacts {
   news: string[];
   /** Names of other townsfolk and story people here, for gossip. */
   names: string[];
+  /** How known the player is in this town (0..100) and how well liked (-100..100), and what is said of them. */
+  fame?: number;
+  standing?: number;
+  said?: string[];
+  /** A wanted notice for the player is up here and has reached this town. */
+  wanted?: boolean;
+  /** This person has met the player before (a story person now). */
+  met?: boolean;
 }
 
 /** A chance source in [0, 1). */
@@ -76,6 +84,13 @@ export function greetLine(r: Resident, a: Activity, c: DayContext, f: TalkFacts,
     if (/tiny/.test(look)) return one(['Oh! Didn’t see you down there.', 'Mind you don’t get stepped on, little one.'], p);
     if (/giant/.test(look)) return one(['Gods above...', 'Mind the roofs!'], p);
   }
+  // Known faces: a wanted poster, a bad name or a good one, someone met before.
+  if (f.wanted && !child && p() < 0.6) return one(a.kind === 'patrol' || a.kind === 'guard' ? ['You there! Your face is on the board.', 'Halt. You match a description.'] : ['That’s the one from the notice...', 'Gods, it’s them. From the poster.', '*looks away quickly*'], p);
+  const fame = f.fame ?? 0;
+  const standing = f.standing ?? 0;
+  if (fame >= 25 && standing <= -40 && !child) return one(['*spits on the ground*', 'Keep walking.', 'We know what you did.', 'Not welcome here.'], p);
+  if (fame >= 25 && standing >= 40) return one(child ? ['It’s you! Mama talks about you!', 'Are you a hero?'] : ['Good to see you again, friend!', 'Bless you.', 'There’s the one everyone’s talking about!'], p);
+  if (f.met && !child && p() < 0.5) return one(['You again! Good day.', 'Back, are you?', 'Ah, it’s you.'], p);
   const bank: string[] = [];
   if (a.kind === 'stall' && f.cheap.length) bank.push(`${cap(f.cheap[0]!)} is cheap today, come and see!`);
   if (a.kind === 'cry' && f.news.length) return `Hear ye, hear ye! ${f.news[Math.floor(p() * f.news.length)]}`;
@@ -110,6 +125,14 @@ export function smallTalk(a: Resident, b: Resident, c: DayContext, f: TalkFacts,
       { who: 1, line: one(['You don’t say.', 'That one, honestly.', 'Keep your voice down.'], p), lead: false },
     ]);
   }
+  if (f.said?.length && (f.fame ?? 0) >= 15) {
+    const it = f.said[f.said.length - 1 - Math.floor(p() * Math.min(3, f.said.length))]!;
+    topics.push([
+      { who: 0, line: `They say ${it.replace(/^they say /i, '').replace(/\.$/, '')}.`, lead: false },
+      { who: 1, line: one((f.standing ?? 0) < -20 ? ['Bad business.', 'I’d lock my door.', 'Shameful.'] : ['Good for them.', 'Is that so?', 'I heard different.'], p), lead: false },
+    ]);
+  }
+  if (f.wanted) topics.push([{ who: 0, line: 'Seen the new notice on the board? A bounty and all.', lead: true }, { who: 1, line: 'I’d keep my eyes open, if I were you.', lead: false }]);
   if (f.stranger) topics.push([{ who: 0, line: 'Who’s that, then?', lead: false }, { who: 1, line: one(['Never seen them before.', 'Traveller, by the look.', 'Trouble, maybe.'], p), lead: false }]);
   if (c.marketDay) topics.push([{ who: 0, line: 'Busy market today.', lead: false }, { who: 1, line: 'Too busy. I lost my purse last time.', lead: false }]);
   if (a.stage === 'child') topics.push([{ who: 0, line: 'Bet you can’t climb the wall by the well.', lead: false }, { who: 1, line: 'Bet I can!', lead: false }]);

@@ -125,3 +125,18 @@ describe('talk', () => {
     expect(lines.map((l) => l.line).join(' ')).toMatch(/grain|weather|family|back|day|hot|aye|rain/i);
   });
 });
+
+describe('known faces', () => {
+  it('a bad name gets cold words, a wanted notice gets stares, someone met says hello again', () => {
+    const v = townView(plans(), setting);
+    const r = v.people.find((x) => x.stage === 'adult')!;
+    const a = whereabouts(v, r, day(9)).activity;
+    const base = { town: 'Millbrook', stranger: false, look: [], short: [], cheap: [], news: [], names: [] };
+    expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, fame: 50, standing: -70 }, () => 0)).toMatch(/spits|walking|did|welcome/i);
+    expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, wanted: true }, () => 0)).toMatch(/notice|poster/i);
+    expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, met: true }, () => 0)).toMatch(/again|back|you/i);
+    const [x, y] = v.people.filter((p) => p.stage === 'adult');
+    const lines = smallTalk(x!, y!, day(15), { ...base, fame: 40, standing: -30, said: ['the stranger burned the mill'] }, () => 0);
+    expect(lines.length).toBe(2);
+  });
+});

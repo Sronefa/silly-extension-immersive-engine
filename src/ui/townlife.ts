@@ -5,7 +5,7 @@ import { realmOf } from '../systems/economy/money';
 import { PLAYER } from '../systems/people/schema';
 import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
-import { accountOf, reports, severityOf } from '../systems/law/engine';
+import { accountOf, newsReached, reports, severityOf } from '../systems/law/engine';
 import { stableRoll } from '../core/rng';
 import { dayContext, describe, doorstep, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
 import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
@@ -213,7 +213,14 @@ export class TownLife {
     const shocks = world.economy.shocks.filter((s) => s.from <= now && s.until >= now);
     const news = [...townRhythm(world).filter((l) => !/bell|dark|asleep/i.test(l)), ...marksHere(world).map((m) => m.text)].slice(0, 4);
     const names = view.people.filter((r) => r.stage !== 'child').slice(0, 40).map((r) => r.name);
+    const rep = world.people.reputation[`${view.plan.id}|${PLAYER}`];
+    const realm = realmOf(world);
+    const wanted = Object.values(world.law.notices).some((n) => n.active && n.culprit === 'player' && (n.jurisdiction === realm || n.jurisdiction === view.plan.id) && newsReached(world, n.origin, n.postedAt));
     return {
+      fame: rep?.fame ?? 0,
+      standing: rep?.standing ?? 0,
+      said: rep?.known.map((k) => k.text) ?? [],
+      wanted,
       town: view.plan.name,
       stranger,
       look: this.look,
@@ -237,7 +244,8 @@ export class TownLife {
     const r = h?.view.byId.get(id);
     if (!h || !r) return null;
     const w = whereabouts(h.view, r, h.day);
-    return greetLine(r, w.activity, h.day, this.facts(world, h.view), this.roll);
+    const met = !!world.npcs[r.npcId ?? npcIdOf(r.id)];
+    return greetLine(r, w.activity, h.day, { ...this.facts(world, h.view), met }, this.roll);
   }
 
   chat(world: Readonly<World>, a: string, b: string, at: [number, number]): ChatLine[] {
