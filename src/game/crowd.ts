@@ -38,6 +38,8 @@ export interface CrowdPerson {
   hurry: boolean;
   /** Keeps the peace (a guard, the watch): runs toward trouble, not away. */
   guard?: boolean;
+  /** Someone the player met: how they feel about them (they come over gladly, or shy away). */
+  feel?: 'warm' | 'cold' | 'afraid' | 'grateful' | 'angry' | null;
 }
 
 const SONGS = ['♪ ♫ ♪', '♪ Oh the river runs down to the sea… ♪', '♫ Fill the cup and fill it high… ♫', '♪ ♪ ♫', '♪ My love wears a ribbon of green… ♪'];
@@ -560,10 +562,17 @@ export class Crowd {
     for (const w of this.walkers.values()) {
       if (w.fleeing) continue;
       const d = Math.hypot(w.actor.x - p.x, w.actor.y - p.y);
-      if (d > 2.4 || now - w.lastGreet < 90000) continue;
+      const fond = w.person.feel === 'warm' || w.person.feel === 'grateful';
+      if (d > (fond ? 4.5 : 2.4) || now - w.lastGreet < 90000) continue;
       w.lastGreet = now;
       if (!w.actor.path) this.session.lookAt(w.actor, p);
-      if (now < this.globalGreet || this.rand() > 0.45) continue;
+      if (w.person.feel === 'afraid') {
+        // They remember you and want no part of you: a word, then a few quick steps away.
+        const k = 4 / Math.max(0.5, d);
+        this.walkTo(w, { x: w.actor.x + (w.actor.x - p.x) * k, y: w.actor.y + (w.actor.y - p.y) * k }, false);
+        w.idle = 8;
+      }
+      if (now < this.globalGreet || (!w.person.feel && this.rand() > 0.45)) continue;
       const line = this.port.greet(w.person.id);
       if (!line) continue;
       this.globalGreet = now + 5000;

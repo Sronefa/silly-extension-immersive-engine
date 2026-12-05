@@ -218,6 +218,7 @@ export class TownLife {
         partner: w.activity.kind === 'chat' ? r.friend : null,
         hurry: wet || day.cold,
         guard: r.job === 'guard' || r.job === 'watchman',
+        feel: label.actorId.startsWith('npc:') ? feelOf(world, label.actorId.slice(4)) : null,
         d: Math.hypot(w.at[0] - near[0], w.at[1] - near[1]),
       });
     }
