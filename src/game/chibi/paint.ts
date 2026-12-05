@@ -638,6 +638,19 @@ function heldItem(ctx: Ctx, x: number, y: number, shape: string, dir: number) {
       draw([[-1.4, -2], [1.4, -2], [1.4, 3], [-1.4, 3]], '#3f6b3a');
       draw([[-0.5, -5], [0.5, -5], [0.5, -2], [-0.5, -2]], '#3f6b3a');
       break;
+    case 'lute':
+      // A round-backed lute held across the body: the bowl, the neck, the pegbox.
+      ctx.fillStyle = '#a8703a';
+      ctx.beginPath();
+      ctx.ellipse(0, 1.5, 3, 2.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a2412';
+      ctx.beginPath();
+      ctx.arc(0, 1.2, 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      draw([[-0.6, -6.5], [0.6, -6.5], [0.6, -1], [-0.6, -1]], '#6a4424');
+      draw([[-1, -8], [1, -8], [0.6, -6.5], [-0.6, -6.5]], '#4a2c14');
+      break;
     case 'apple':
       ctx.fillStyle = '#c0302a';
       ctx.beginPath();

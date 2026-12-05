@@ -40,6 +40,9 @@ export interface CrowdPerson {
   guard?: boolean;
 }
 
+const SONGS = ['♪ ♫ ♪', '♪ Oh the river runs down to the sea… ♪', '♫ Fill the cup and fill it high… ♫', '♪ ♪ ♫', '♪ My love wears a ribbon of green… ♪'];
+const CHEERS = ['To the happy couple!', 'Long life to them both!', 'A kiss! A kiss!', 'Ha! Look at them blush!'];
+
 export interface CrowdPort {
   /** Everyone out near the land on screen, nearest to the player first, at most `cap`. */
   folk(origin: [number, number], size: number, near: [number, number], cap: number): CrowdPerson[];
@@ -251,6 +254,21 @@ export class Crowd {
         this.walkTo(w, { x: home.x + (this.rand() - 0.5) * r, y: home.y + (this.rand() - 0.5) * r * 0.6 }, false);
       }
       w.idle = 5 + this.rand() * 8;
+      return;
+    }
+    if (k === 'perform') {
+      // A minstrel on the square: a tune, now and then a verse; the near ones drift over to listen.
+      const p = this.session.player;
+      this.faceNearest(w);
+      if (Math.hypot(a.x - p.x, a.y - p.y) < 20) this.onSay(a.id, SONGS[Math.floor(this.rand() * SONGS.length)]!);
+      w.idle = 10 + this.rand() * 8;
+      return;
+    }
+    if (k === 'wedding') {
+      // The wedding party at the temple door: the couple at its heart, the guests about them, a cheer now and then.
+      this.faceNearest(w);
+      if (this.rand() < 0.12) this.onSay(a.id, CHEERS[Math.floor(this.rand() * CHEERS.length)]!);
+      w.idle = 8 + this.rand() * 8;
       return;
     }
     if (k === 'shelter') {

@@ -7,7 +7,7 @@ import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
 import { accountOf, newsReached, reports, severityOf } from '../systems/law/engine';
 import { stableRoll } from '../core/rng';
-import { dayAgenda, dayContext, describe, doorstep, greetLine, insideHouse, knownAsOf, smallTalk, streetWords, townView, whereabouts } from '../systems/townlife';
+import { dayAgenda, dayContext, happenings, visitorsToday, describe, doorstep, greetLine, insideHouse, knownAsOf, smallTalk, streetWords, townView, whereabouts } from '../systems/townlife';
 import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
 import type { CrowdPerson } from '../game/crowd';
 
@@ -152,6 +152,17 @@ export class TownLife {
     return { view: this.view(world, plan), day };
   }
 
+  /** Everyone in town today: the townsfolk and any strangers passing through. */
+  private everyone(view: TownView, day: DayContext): Resident[] {
+    const v = visitorsToday(view, day);
+    return v.length ? [...view.people, ...v] : view.people;
+  }
+
+  /** A townsperson or today's visitor by id. */
+  private personIn(view: TownView, day: DayContext, id: string): Resident | undefined {
+    return view.byId.get(id) ?? visitorsToday(view, day).find((r) => r.id === id);
+  }
+
   /** Whether a resident is a story person the player is with right now (the story places them, not the town). */
   private present(world: Readonly<World>, r: Resident): boolean {
     const id = r.npcId ?? npcIdOf(r.id);
@@ -174,7 +185,7 @@ export class TownLife {
     const out: (CrowdPerson & { d: number })[] = [];
     const m = 6;
     const inWin = (t: [number, number]) => t[0] >= origin[0] - m && t[1] >= origin[1] - m && t[0] < origin[0] + size + m && t[1] < origin[1] + size + m;
-    for (const r of view.people) {
+    for (const r of this.everyone(view, day)) {
       const w = whereabouts(view, r, day);
       if (!w.out) {
         // Not out, but still walking to a door that is on screen: keep them until they are in.
@@ -253,7 +264,8 @@ export class TownLife {
     const place = world.places[view.plan.id];
     const stranger = !!place && (place.firstVisited === null || now - place.firstVisited < 2 * DAY) && (world.people.reputation[`${view.plan.id}|${PLAYER}`]?.fame ?? 0) < 20;
     const shocks = world.economy.shocks.filter((s) => s.from <= now && s.until >= now);
-    const news = [...townRhythm(world).filter((l) => !/bell|dark|asleep/i.test(l)), ...marksHere(world).map((m) => m.text)].slice(0, 4);
+    const today = happenings(view, dayContext(world, view.plan)).map((x) => x.news);
+    const news = [...today, ...townRhythm(world).filter((l) => !/bell|dark|asleep/i.test(l)), ...marksHere(world).map((m) => m.text)].slice(0, 5);
     const names = view.people.filter((r) => r.stage !== 'child').slice(0, 40).map((r) => r.name);
     const rep = world.people.reputation[`${view.plan.id}|${PLAYER}`];
     const realm = realmOf(world);
@@ -283,7 +295,7 @@ export class TownLife {
 
   greet(world: Readonly<World>, id: string, at: [number, number]): string | null {
     const h = this.here(world, at);
-    const r = h?.view.byId.get(id);
+    const r = h ? this.personIn(h.view, h.day, id) : undefined;
     if (!h || !r) return null;
     const w = whereabouts(h.view, r, h.day);
     const met = !!world.npcs[r.npcId ?? npcIdOf(r.id)];
@@ -292,8 +304,8 @@ export class TownLife {
 
   chat(world: Readonly<World>, a: string, b: string, at: [number, number]): ChatLine[] {
     const h = this.here(world, at);
-    const ra = h?.view.byId.get(a);
-    const rb = h?.view.byId.get(b);
+    const ra = h ? this.personIn(h.view, h.day, a) : undefined;
+    const rb = h ? this.personIn(h.view, h.day, b) : undefined;
     if (!h || !ra || !rb) return [];
     return smallTalk(ra, rb, h.day, this.facts(world, h.view), this.roll);
   }
@@ -306,7 +318,7 @@ export class TownLife {
     // Their town is in their id (`<town>#<n>`); the spot is only a fallback.
     const plan = this.plansOf(world).find((p) => id.startsWith(`${p.id}#`)) ?? this.townAt(world, at);
     const h = plan ? { view: this.view(world, plan), day: dayContext(world, plan) } : null;
-    const r = h?.view.byId.get(id);
+    const r = h ? this.personIn(h.view, h.day, id) : undefined;
     if (!h || !r) return null;
     const npcId = r.npcId ?? npcIdOf(r.id);
     const patches: unknown[] = [];
@@ -348,7 +360,11 @@ export class TownLife {
     const view = this.view(world, plan);
     const day = dayContext(world, plan);
     const out: ReturnType<TownLife['inside']> & object = [];
-    for (const { r, a } of insideHouse(view, day, n)) {
+    const guests = visitorsToday(view, day).flatMap((r) => {
+      const w = whereabouts(view, r, day);
+      return !w.out && w.activity.house === n ? [{ r, a: w.activity }] : [];
+    });
+    for (const { r, a } of [...insideHouse(view, day, n), ...guests]) {
       if (a.kind === 'sleep' || this.present(world, r)) continue;
       // The family at home upstairs stays out of the taproom; staff and guests are in it.
       if (a.kind === 'home' && view.uses[n] !== 'home') continue;
@@ -496,7 +512,7 @@ export class TownLife {
   streetBeat(world: Readonly<World>, at: [number, number]): string | null {
     const h = this.here(world, at);
     if (!h) return null;
-    const near = h.view.people
+    const near = this.everyone(h.view, h.day)
       .map((r) => ({ r, w: whereabouts(h.view, r, h.day) }))
       .filter((x) => x.w.out && !this.present(world, x.r))
       .map((x) => ({ ...x, d: Math.hypot(x.w.at[0] - at[0], x.w.at[1] - at[1]) }))

@@ -62,6 +62,9 @@ export type JobId =
   | 'stablehand'
   | 'homemaker'
   | 'apprentice'
+  /** Visitors passing through (see happenings). */
+  | 'peddler'
+  | 'minstrel'
   | 'none';
 
 /** A look in the creator's words, as the chibi painter reads it (see game/chibi/spec actorLookSchema). */
@@ -128,7 +131,12 @@ export type ActivityKind =
   | 'festival'
   /** Chores just outside their own door. */
   | 'yard'
-  | 'shelter';
+  | 'shelter'
+  /** A minstrel playing; a wedding party at the temple door. */
+  | 'perform'
+  | 'wedding'
+  /** Away from the town (a visitor before they arrive). */
+  | 'away';
 
 export interface Activity {
   kind: ActivityKind;

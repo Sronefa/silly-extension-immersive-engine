@@ -1,3 +1,4 @@
+import { visitorDay, withHappenings } from './happenings';
 import { stableRoll } from '../../core/rng';
 import { houseUses, populate } from './population';
 import type { TownSetting } from './population';
@@ -101,7 +102,7 @@ export function ringLoop(v: TownView, key: string, frac: number, n = 6): Tile[] 
   return out;
 }
 
-function nearestOf(v: TownView, use: HouseUse, from: number): number | null {
+export function nearestOf(v: TownView, use: HouseUse, from: number): number | null {
   let best: number | null = null;
   let bd = Infinity;
   const f = v.plan.houses[from]?.door ?? [v.plan.row, v.plan.col];
@@ -211,7 +212,8 @@ export function dayAgenda(v: TownView, r: Resident, c: DayContext): Activity[] {
 }
 
 function buildAgenda(v: TownView, r: Resident, c: DayContext): Activity[] {
-  return errands(v, r, c, dayPlan(v, r, c));
+  if (r.job === 'peddler' || r.job === 'minstrel') return visitorDay(v, r, c);
+  return withHappenings(v, r, c, errands(v, r, c, dayPlan(v, r, c)));
 }
 
 /**

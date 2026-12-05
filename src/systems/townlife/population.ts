@@ -114,6 +114,8 @@ export const JOBS: Record<JobId, JobDef> = {
   stablehand: { title: 'stablehand', wears: [], holds: [] },
   homemaker: { title: 'homemaker', wears: ['apron'], holds: [] },
   apprentice: { title: 'apprentice', wears: [], holds: [] },
+  peddler: { title: 'peddler', wears: ['backpack', 'hat:brown', 'wool-cloak:brown'], holds: ['staff'] },
+  minstrel: { title: 'minstrel', wears: ['hat:crimson', 'coat:green'], holds: ['lute'] },
   none: { title: 'townsperson', wears: [], holds: [] },
 };
 
@@ -360,4 +362,34 @@ export function describe(r: Resident, plan: TownPlan, uses: HouseUse[]): string 
   const work = r.workHouse !== null && uses[r.workHouse] && uses[r.workHouse] !== 'home' ? ` at the ${uses[r.workHouse]}` : '';
   const job = r.job === 'none' ? '' : `, ${JOBS[r.job].title}${work}`;
   return `${r.name} ${r.surname} of ${plan.name}, ${who}${job}. ${r.traits.length ? `Known as ${r.traits.join(', ')}.` : ''}`.trim();
+}
+
+/**
+ * A visitor passing through a town (a peddler, a minstrel): a stranger with a name and a look, the same for the
+ * same key. They lodge at `lodging` (the inn) for the night.
+ */
+export function visitorOf(plan: TownPlan, s: TownSetting, key: string, job: 'peddler' | 'minstrel', lodging: number): Resident {
+  const set = NAMES[s.culture] ?? NAMES.default!;
+  const id = `${plan.id}#visit-${key}`;
+  const r = (k: string) => stableRoll(s.worldId, 'visit', id, k);
+  const sex: 'female' | 'male' = r('sex') < (job === 'minstrel' ? 0.4 : 0.25) ? 'female' : 'male';
+  const age = 20 + Math.floor(r('age') * 35);
+  return {
+    id,
+    town: plan.id,
+    household: -1,
+    name: pickOf(sex === 'female' ? set.f : set.m, r('name')),
+    surname: pickOf(set.sur, r('sur')),
+    sex,
+    age,
+    stage: 'adult',
+    job,
+    home: lodging,
+    workHouse: null,
+    traits: job === 'minstrel' ? ['sociable', 'drinker'] : ['sociable'],
+    friend: null,
+    look: lookFor(set, sex, age, 'adult', job, r),
+    heightM: heightFor(sex, age, r('height')),
+    npcId: null,
+  };
 }
