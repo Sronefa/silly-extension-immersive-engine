@@ -223,9 +223,9 @@ interface Town {
   col: number;
   R: number;
   big: boolean;
-  street: number;
-  block: number;
   houses: House[];
+  /** The plan: streets, houses and paths on a grid around the centre. */
+  plan: { grid: Uint8Array; N0: number; SZ: number };
   /** Level of the square (worked out when first needed). */
   level?: number;
   /** The land it stands on (yards are sand in the desert, snow on the tundra). */
@@ -321,65 +321,179 @@ function useFromName(name: string): string | null {
   return null;
 }
 
-function townOf(s: SiteAt, seed: number): Town {
+function townOf(s: SiteAt, seed: number, roads: number[] = []): Town {
   const big = s.site.terrain === 'town' || s.site.walled;
   const R = big ? 64 : 40;
-  const street = big ? 3 : 2;
-  const block = 16;
   const row = Math.round(s.row);
   const col = Math.round(s.col);
   const houses: House[] = [];
-  const k = Math.ceil(R / block);
   const ts = hashSeed(`${seed}:${s.site.placeId}`);
   const style = styleOf(s, big);
-  for (let bi = -k; bi < k; bi++) {
-    for (let bj = -k; bj < k; bj++) {
-      const r0 = row + bi * block + street;
-      const r1 = row + (bi + 1) * block - 1;
-      const c0 = col + bj * block + street;
-      const c1 = col + (bj + 1) * block - 1;
-      const rnd = (n: number) => hash2(ts, bi * 31 + n, bj * 17 - n);
-      const add = (h: Omit<House, 'n' | 'roof' | 'roofMat' | 'walls' | 'storeys' | 'use' | 'seed'>, n: number) => {
-        if (rnd(n + 40) < (big ? 0.08 : 0.2)) return;
-        const corners = [[h.r0, h.c0], [h.r0, h.c1], [h.r1, h.c0], [h.r1, h.c1]] as const;
-        // Inside the settlement and clear of the square.
-        if (corners.some(([r, c]) => Math.hypot(r - row, c - col) > R - 1)) return;
-        if (corners.some(([r, c]) => Math.hypot(r - row, c - col) < 8)) return;
-        const rows = h.r1 - h.r0 + 1;
-        const cols = h.c1 - h.c0 + 1;
-        const pick = <T>(xs: readonly T[], m: number) => xs[Math.floor(rnd(n + m) * xs.length)]!;
-        const kind = pick(style.roofs, 50);
-        const roof: Roof = kind === 'flat' || kind === 'hip' ? kind : cols >= rows ? 'gable-x' : 'gable-y';
-        const [s0, s1] = style.storeys;
-        const outskirts = Math.hypot((h.r0 + h.r1) / 2 - row, (h.c0 + h.c1) / 2 - col) > R * 0.62;
-        const u = rnd(n + 70);
-        const use = outskirts && !big && u < 0.22 ? 'farm' : u < 0.08 ? 'workshop' : u < 0.13 ? 'stable' : big && u < 0.25 ? 'shop' : big && u < 0.3 ? 'warehouse' : !big && u < 0.16 ? 'shop' : 'home';
-        houses.push({
-          ...h,
-          n: 0,
-          roof,
-          roofMat: pick(style.mats, 55),
-          walls: pick(style.walls, 60),
-          storeys: Math.min(s1, s0 + Math.floor(rnd(n + 65) * (s1 - s0 + 1))),
-          use,
-          seed: Math.floor(rnd(n + 75) * 1e9),
-        });
-      };
-      // Two houses along the block's south side, doors to the street; one in the north-east, door east.
-      const wA = 4 + Math.floor(rnd(1) * 3);
-      const hA = 4 + Math.floor(rnd(2) * 2);
-      add({ r0: r1 - hA, c0: c0 + 1, r1: r1 - 1, c1: c0 + wA, door: [r1, c0 + 1 + Math.floor(wA / 2)], side: '-y' }, 1);
-      const bc0 = c0 + wA + 3;
-      const wB = c1 - 1 - bc0 + 1;
-      if (wB >= 4) {
-        const hB = 4 + Math.floor(rnd(3) * 2);
-        add({ r0: r1 - hB, c0: bc0, r1: r1 - 1, c1: c1 - 1, door: [r1, bc0 + Math.floor(wB / 2)], side: '-y' }, 2);
+  let rn = 0;
+  const rnd = () => hash2(ts, rn++, 7919);
+  // The plan grid around the centre: 1 street, 2 house, 3 a trodden path to a door.
+  const N0 = R + 4;
+  const SZ = N0 * 2 + 1;
+  const grid = new Uint8Array(SZ * SZ);
+  const at = (r: number, c: number) => (r - row + N0) * SZ + (c - col + N0);
+  const inBox = (r: number, c: number) => Math.abs(r - row) <= N0 && Math.abs(c - col) <= N0;
+  const hw = big ? 1.6 : 1.15;
+
+  // Lanes wander out from the square: one along each road that comes in (straightening to meet it at the edge),
+  // and a few more between them; a town also has a ring street part way out.
+  const lanes: [number, number][][] = [];
+  const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  const dirs: { a: number; road: boolean }[] = [];
+  for (const a of roads) if (dirs.every((d) => angDiff(d.a, a) > 0.35)) dirs.push({ a, road: true });
+  const want = big ? 6 : 4 + (rnd() < 0.5 ? 1 : 0);
+  for (let tries = 0; dirs.length < want && tries < 60; tries++) {
+    const a = rnd() * Math.PI * 2;
+    if (dirs.every((d) => angDiff(d.a, a) > (big ? 0.7 : 0.85))) dirs.push({ a, road: false });
+  }
+  dirs.forEach((d, i) => {
+    const len = d.road ? R + 4 : R * (0.6 + 0.35 * rnd());
+    const bend = d.road ? 0 : (rnd() - 0.5) * 0.8;
+    const pts: [number, number][] = [];
+    let pr = row;
+    let pc = col;
+    for (let t = 0; t <= len; t += 3) {
+      const a = d.a + (bend * t) / len;
+      const taper = d.road ? Math.min(1, (len - t) / 12) : 1;
+      const wob = (fbm(ts + 100 + i, t, i * 37, 16) - 0.5) * (big ? 4 : 7) * Math.min(1, t / 10) * taper;
+      pts.push([pr + Math.cos(a) * wob, pc - Math.sin(a) * wob]);
+      pr += Math.sin(a) * 3;
+      pc += Math.cos(a) * 3;
+    }
+    lanes.push(pts);
+  });
+  if (big) {
+    const rr = R * 0.55;
+    const pts: [number, number][] = [];
+    for (let k = 0; k <= 48; k++) {
+      const a = (k / 48) * Math.PI * 2;
+      const w = rr + (fbm(ts + 200, k, 0, 6) - 0.5) * 6;
+      pts.push([row + Math.sin(a) * w, col + Math.cos(a) * w]);
+    }
+    lanes.push(pts);
+  }
+  for (const pts of lanes) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const [ar, ac] = pts[k]!;
+      const [br, bc] = pts[k + 1]!;
+      for (let r = Math.floor(Math.min(ar, br) - hw - 1); r <= Math.ceil(Math.max(ar, br) + hw + 1); r++) {
+        for (let c = Math.floor(Math.min(ac, bc) - hw - 1); c <= Math.ceil(Math.max(ac, bc) + hw + 1); c++) {
+          if (!inBox(r, c) || Math.hypot(r - row, c - col) > R + 3) continue;
+          const vr = br - ar;
+          const vc = bc - ac;
+          const l2 = vr * vr + vc * vc || 1;
+          const u = Math.max(0, Math.min(1, ((r + 0.5 - ar) * vr + (c + 0.5 - ac) * vc) / l2));
+          if (Math.hypot(r + 0.5 - (ar + vr * u), c + 0.5 - (ac + vc * u)) < hw) grid[at(r, c)] = 1;
+        }
       }
-      const wC = 4 + Math.floor(rnd(4) * 3);
-      const hC = 4;
-      add({ r0: r0 + 1, c0: c1 - wC, r1: r0 + hC, c1: c1 - 1, door: [r0 + 1 + Math.floor(hC / 2), c1], side: '-x' }, 3);
     }
   }
+
+  // Houses front the lanes on both sides, set back a step or two, with room between them.
+  const free = (r0: number, c0: number, r1: number, c1: number) => {
+    for (let r = r0 - 1; r <= r1 + 1; r++) for (let c = c0 - 1; c <= c1 + 1; c++) if (!inBox(r, c) || grid[at(r, c)] === 1) return false;
+    for (const [r, c] of [[r0, c0], [r0, c1], [r1, c0], [r1, c1]] as const) {
+      const d = Math.hypot(r - row, c - col);
+      if (d > R - 1 || d < 10) return false;
+    }
+    // Room between neighbours: a passage in a town, a yard's width in a village.
+    const g = big ? 1 : 2;
+    return houses.every((h) => r0 > h.r1 + g || r1 < h.r0 - g || c0 > h.c1 + g || c1 < h.c0 - g);
+  };
+  lanes.forEach((pts, li) => {
+    for (const side of [1, -1]) {
+      let k = big && li === lanes.length - 1 ? 0 : 3;
+      while (k + 1 < pts.length) {
+        const [pr, pc] = pts[k]!;
+        const [qr, qc] = pts[k + 1]!;
+        const ul = Math.hypot(qr - pr, qc - pc) || 1;
+        const ur = (qr - pr) / ul;
+        const uc = (qc - pc) / ul;
+        const nr = uc * side;
+        const nc = -ur * side;
+        const w = (big ? 5 : 4) + Math.floor(rnd() * 3);
+        const h = (big ? 5 : 4) + Math.floor(rnd() * 2);
+        const set = big ? 1 : 1 + Math.floor(rnd() * 2);
+        const half = Math.abs(nr) > Math.abs(nc) ? h / 2 : w / 2;
+        const cr = pr + nr * (hw + set + half);
+        const cc = pc + nc * (hw + set + half);
+        const r0 = Math.round(cr - h / 2);
+        const c0 = Math.round(cc - w / 2);
+        const r1 = r0 + h - 1;
+        const c1 = c0 + w - 1;
+        if (rnd() > (big ? 0.06 : 0.16) && free(r0, c0, r1, c1)) {
+          // The door on the side toward the lane when that side shows (south or east); else round the back.
+          const dr = pr - (r0 + r1) / 2;
+          const dc = pc - (c0 + c1) / 2;
+          const southish = dr > 0 && dr >= dc;
+          const eastish = dc > 0 && dc > dr;
+          const sideOf: '-y' | '-x' = southish ? '-y' : eastish ? '-x' : -dr > -dc ? '-x' : '-y';
+          const door: [number, number] = sideOf === '-y' ? [r1 + 1, c0 + Math.floor(w / 2)] : [r0 + Math.floor(h / 2), c1 + 1];
+          houses.push(newHouse({ r0, c0, r1, c1, door, side: sideOf }, rnd, style, Math.hypot(cr - row, cc - col) > R * 0.62, big));
+          for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) grid[at(r, c)] = 2;
+          k += Math.max(big ? 1 : 2, Math.ceil((Math.abs(nr) > Math.abs(nc) ? w : h) / 3) + (big ? 0 : 1));
+        } else k += 1;
+      }
+    }
+  });
+  // Back rows: more houses in the space behind the street fronts, reached by paths (a town fills in more).
+  for (let i = 0; i < (big ? 500 : 120); i++) {
+    const a = rnd() * Math.PI * 2;
+    const dist = 12 + rnd() * (R - 14);
+    const w = (big ? 5 : 4) + Math.floor(rnd() * 3);
+    const h = (big ? 5 : 4) + Math.floor(rnd() * 2);
+    const r0 = Math.round(row + Math.sin(a) * dist - h / 2);
+    const c0 = Math.round(col + Math.cos(a) * dist - w / 2);
+    const r1 = r0 + h - 1;
+    const c1 = c0 + w - 1;
+    if (!free(r0, c0, r1, c1)) continue;
+    // Not right against a street (those are the fronts) but not far from one either.
+    let near = Infinity;
+    for (let r = r0 - 6; r <= r1 + 6; r += 2) for (let c = c0 - 6; c <= c1 + 6; c += 2) if (inBox(r, c) && grid[at(r, c)] === 1) near = Math.min(near, Math.max(r0 - r, r - r1, c0 - c, c - c1, 0));
+    if (near > 6) continue;
+    const side: '-y' | '-x' = rnd() < 0.5 ? '-y' : '-x';
+    const door: [number, number] = side === '-y' ? [r1 + 1, c0 + Math.floor(w / 2)] : [r0 + Math.floor(h / 2), c1 + 1];
+    houses.push(newHouse({ r0, c0, r1, c1, door, side }, rnd, style, dist > R * 0.62, big));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) grid[at(r, c)] = 2;
+  }
+  // Trodden paths from each door to the nearest street (round the house when the door faces away).
+  const kept: House[] = [];
+  for (const h of houses) {
+    const [sr, sc] = h.door;
+    if (!inBox(sr, sc) || grid[at(sr, sc)] === 2) continue;
+    const prev = new Map<number, number>([[at(sr, sc), -1]]);
+    let q: [number, number][] = [[sr, sc]];
+    let goal = -1;
+    for (let step = 0; step < 18 && q.length && goal < 0; step++) {
+      const next: [number, number][] = [];
+      for (const [r, c] of q) {
+        if (grid[at(r, c)] === 1 || (Math.hypot(r - row, c - col) < 7)) {
+          goal = at(r, c);
+          break;
+        }
+        for (const [er, ec] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const r2 = r + er;
+          const c2 = c + ec;
+          if (!inBox(r2, c2) || grid[at(r2, c2)] === 2 || prev.has(at(r2, c2))) continue;
+          prev.set(at(r2, c2), at(r, c));
+          next.push([r2, c2]);
+        }
+      }
+      q = next;
+    }
+    if (goal < 0) {
+      for (let r = h.r0; r <= h.r1; r++) for (let c = h.c0; c <= h.c1; c++) grid[at(r, c)] = 0;
+      continue;
+    }
+    for (let i = prev.get(goal)!; i >= 0; i = prev.get(i)!) if (grid[i] === 0) grid[i] = 3;
+    kept.push(h);
+  }
+  houses.length = 0;
+  houses.push(...kept);
   houses.sort((a, b) => Math.hypot(a.door[0] - row, a.door[1] - col) - Math.hypot(b.door[0] - row, b.door[1] - col) || a.door[0] - b.door[0] || a.door[1] - b.door[1]);
   houses.forEach((h, i) => (h.n = i));
   // A village has its church a little way from the square (the biggest house there), and farming villages a
@@ -402,7 +516,29 @@ function townOf(s: SiteAt, seed: number): Town {
       }
     }
   }
-  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, street, block, houses, terrain: s.site.terrain };
+  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ } };
+}
+
+/** A house's build: roof from the local style along its longer side, its use, storeys and seed. */
+function newHouse(h: Pick<House, 'r0' | 'c0' | 'r1' | 'c1' | 'door' | 'side'>, rnd: () => number, style: Style, outskirts: boolean, big: boolean): House {
+  const rows = h.r1 - h.r0 + 1;
+  const cols = h.c1 - h.c0 + 1;
+  const pick = <T>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
+  const kind = pick(style.roofs);
+  const roof: Roof = kind === 'flat' || kind === 'hip' ? kind : cols >= rows ? 'gable-x' : 'gable-y';
+  const [s0, s1] = style.storeys;
+  const u = rnd();
+  const use = outskirts && !big && u < 0.22 ? 'farm' : u < 0.08 ? 'workshop' : u < 0.13 ? 'stable' : big && u < 0.25 ? 'shop' : big && u < 0.3 ? 'warehouse' : !big && u < 0.16 ? 'shop' : 'home';
+  return { ...h, n: 0, roof, roofMat: pick(style.mats), walls: pick(style.walls), storeys: Math.min(s1, s0 + Math.floor(rnd() * (s1 - s0 + 1))), use, seed: Math.floor(rnd() * 1e9) };
+}
+
+/** What the town's plan has at a tile: 0 open, 1 street, 2 house, 3 path. */
+function planAt(t: Town, row: number, col: number): number {
+  const { grid, N0, SZ } = t.plan;
+  const r = row - t.row + N0;
+  const c = col - t.col + N0;
+  if (r < 0 || c < 0 || r >= SZ || c >= SZ) return 0;
+  return grid[r * SZ + c]!;
 }
 
 function lands(world: Readonly<World>): Lands {
@@ -412,7 +548,20 @@ function lands(world: Readonly<World>): Lands {
   const ways: Way[] = [];
   const rivers: River[] = [];
   const signs: [number, number][] = [];
-  const towns = sites.filter(isTown).map((s) => townOf(s, seed));
+  // Which ways the roads leave each settlement (its lanes follow them out).
+  const roadDirs = new Map<string, number[]>();
+  for (const route of Object.values(world.geo.routes)) {
+    if (route.kind === 'river' || HALF[route.kind] === undefined) continue;
+    const a = byId.get(route.a);
+    const b = byId.get(route.b);
+    if (!a || !b) continue;
+    for (const [from, to] of [[a, b], [b, a]] as const) {
+      const list = roadDirs.get(from.site.placeId) ?? [];
+      list.push(Math.atan2(to.row - from.row, to.col - from.col));
+      roadDirs.set(from.site.placeId, list);
+    }
+  }
+  const towns = sites.filter(isTown).map((s) => townOf(s, seed, roadDirs.get(s.site.placeId)));
   const townAt = new Map(towns.map((t) => [t.id, t]));
   for (const route of Object.values(world.geo.routes)) {
     const a = byId.get(route.a);
@@ -573,6 +722,8 @@ function vertexLevel(L: Lands, row: number, col: number): number {
     const d = Math.hypot(row - t.row, col - t.col);
     if (d > t.R + 3) continue;
     if (d < 8) return squareOf(L, t);
+    // A house's own corners first, then the margin round it (neighbours can stand close in a town).
+    for (const h of t.houses) if (row >= h.r0 && row <= h.r1 + 1 && col >= h.c0 && col <= h.c1 + 1) return padOf(L, h);
     for (const h of t.houses) if (row >= h.r0 - 1 && row <= h.r1 + 2 && col >= h.c0 - 1 && col <= h.c1 + 2) return padOf(L, h);
   }
   return q(groundM(L, col, row));
@@ -704,11 +855,11 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
 function yard(L: Lands, t: Town, row: number, col: number): Tile {
   const r = hash2(L.seed + 31, col, row);
   // Yards: grass worn to earth in patches.
-  const worn = fbm(L.seed + 33, col, row, 6) > 0.68;
+  const worn = fbm(L.seed + 33, col, row, 6) > 0.74;
   const ground = t.terrain === 'desert' ? 'a' : t.terrain === 'tundra' ? 'n' : t.terrain === 'jungle' ? 'j' : 'g';
   let ch = worn ? 'd' : ground;
   const treeKind = t.terrain === 'desert' || t.terrain === 'jungle' || t.terrain === 'coast' ? 'tree-palm' : t.terrain === 'mountains' || t.terrain === 'tundra' ? 'tree-pine' : 'tree-oak';
-  let prop: string | null = r > 0.985 ? (t.terrain === 'desert' && r < 0.992 ? null : treeKind) : r > 0.975 ? (t.terrain === 'desert' ? 'rock' : 'bush') : null;
+  let prop: string | null = r > (t.big ? 0.996 : 0.985) ? (t.terrain === 'desert' && r < 0.992 ? null : treeKind) : r > 0.975 ? (t.terrain === 'desert' ? 'rock' : 'bush') : null;
   // Kitchen gardens behind houses (north of a south-door house).
   for (const h of t.houses) {
     if (h.side === '-y' && row >= h.r0 - 3 && row <= h.r0 - 2 && col >= h.c0 && col <= h.c1) {
@@ -757,14 +908,14 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
       if (row >= h.r0 && row <= h.r1 && col >= h.c0 && col <= h.c1) return { ch: 'h', prop: null, door: null, flat: padOf(L, h) + STOREY * h.storeys + 1 };
       if (row === h.door[0] && col === h.door[1]) return { ch: 'd', prop: 'house-door', door: { side: h.side, town: t.id, house: h.n }, flat: null };
     }
-    const sr = (((row - t.row) % t.block) + t.block) % t.block;
-    const sc = (((col - t.col) % t.block) + t.block) % t.block;
-    if (d <= t.R && (sr < t.street || sc < t.street)) {
-      // Lamp posts along the streets of a town, at the crossings.
-      const lamp = t.big && sr === 0 && sc === 0 && hash2(L.seed + 39, row, col) < 0.7;
-      return { ch: pave, prop: lamp ? 'lamp-post' : null, door: null, flat: null };
+    const plan = planAt(t, row, col);
+    if (plan === 1) return { ch: t.big && d < t.R * 0.7 ? 'c' : 'd', prop: null, door: null, flat: null };
+    if (plan === 3) return { ch: 'd', prop: null, door: null, flat: null };
+    if (d <= t.R) {
+      // Lamp posts beside the streets of a town.
+      if (t.big && hash2(L.seed + 39, row, col) < 0.05 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => planAt(t, row + a!, col + b!) === 1)) return { ch: 'g', prop: 'lamp-post', door: null, flat: null };
+      return yard(L, t, row, col);
     }
-    if (d <= t.R) return yard(L, t, row, col);
   }
   const tile = wild(L, row, col, steep);
   // Rivers: deep in the middle, shallow at the banks, the water flat in its bed.
