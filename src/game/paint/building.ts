@@ -509,6 +509,48 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
     }
   }
 
+  // 2c. Shops and bakeries: a striped canvas awning over each ground-floor window on the street side.
+  if ((b.use === 'shop' || b.use === 'bakery') && !flat) {
+    const f = doorFace;
+    const at = (a: number, out: number, z: number): Pt => (f === 'S' ? p3([a, D + out, z]) : p3([W + out, a, z]));
+    const pairs: [string, string][] = [['#b03a32', '#f2e8d6'], ['#3e6a3a', '#efe4c8'], ['#2f4e7a', '#f0ece0'], ['#c9902a', '#f4ecd8']];
+    const [c1, c2] = pairs[Math.floor(rng(b.seed * 23 + 1)() * pairs.length)]!;
+    for (const q of openings) {
+      if (q.face !== f || q.kind !== 'window' || q.z > STOREY_M) continue;
+      const a0 = q.u - 0.15;
+      const a1 = q.u + q.w + 0.15;
+      const zt = q.z + q.h + 0.3;
+      const out = 0.75;
+      const zb = zt - 0.5;
+      const n = 6;
+      for (let k = 0; k < n; k++) {
+        const u0 = a0 + ((a1 - a0) * k) / n;
+        const u1 = a0 + ((a1 - a0) * (k + 1)) / n;
+        poly(ctx, [at(u0, 0, zt), at(u1, 0, zt), at(u1, out, zb), at(u0, out, zb)], k % 2 ? c2 : c1);
+      }
+      // The valance: a scalloped hem hanging from the front edge.
+      for (let k = 0; k < n; k++) {
+        const u0 = a0 + ((a1 - a0) * k) / n;
+        const u1 = a0 + ((a1 - a0) * (k + 1)) / n;
+        const [x0, y0] = at(u0, out, zb);
+        const [x1, y1] = at(u1, out, zb);
+        ctx.fillStyle = shade(k % 2 ? c2 : c1, -0.1);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 7, x0, y0);
+        ctx.fill();
+      }
+      ctx.strokeStyle = rgba(INK, 0.55);
+      ctx.lineWidth = 0.6;
+      pathOf(ctx, [at(a0, 0, zt), at(a1, 0, zt), at(a1, out, zb), at(a0, out, zb)]);
+      ctx.closePath();
+      ctx.stroke();
+      // Its shadow on the wall under it.
+      poly(ctx, [at(a0, 0, zt - 0.02), at(a1, 0, zt - 0.02), at(a1, 0, zt - 0.6), at(a0, 0, zt - 0.6)], rgba('#000000', 0.18));
+    }
+  }
+
   // 3. Flat roofs: the roof top inside the parapet, beam ends, a ladder or an awning.
   if (flat) {
     const t = E + 0.3;
