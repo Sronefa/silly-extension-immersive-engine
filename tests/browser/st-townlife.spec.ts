@@ -261,6 +261,8 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
     if (stand) await page.evaluate(`${G}.session.placePlayer(${stand.x}, ${stand.y})`);
     await page.waitForTimeout(3000);
     await page.screenshot({ path: `${SHOTS}/townlife-${kind}-phone.png` });
+    // A minstrel's tune plays near them.
+    if (kind === 'minstrel') expect(await page.evaluate(`${G}.audio.recent.includes('lute')`)).toBe(true);
     // The street talks of it, and the narrator hears.
     expect(await page.evaluate(`${APP_JS}.promptText()`)).toMatch(/Street in Hollowmere/);
     await page.getByTestId('iee-game-leave').click();

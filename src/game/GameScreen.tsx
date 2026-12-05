@@ -1431,9 +1431,19 @@ function PlaceView({
     let nextHeart = 0;
     let stepFrom: { x: number; y: number } | null = null;
     let lastPatrons = -1;
+    /** Actors inside who are playing music (a minstrel at the inn). */
+    const performers = new Set<string>();
     let turned = false;
     /** The tavern's hours: patrons come and go, candles burn down, the fire dies without logs, closing time. */
     const tavernTick = (now: number) => {
+      // A minstrel playing near: their tune, louder the closer you stand.
+      {
+        const p = session.player;
+        let near = Infinity;
+        if (crowd) for (const w of crowd.walkers.values()) if (w.person.kind === 'perform') near = Math.min(near, Math.hypot(w.actor.x - p.x, w.actor.y - p.y));
+        for (const a of session.actors) if (performers.has(a.id)) near = Math.min(near, Math.hypot(a.x - p.x, a.y - p.y));
+        audio.setLute(near === Infinity ? 0 : Math.max(0, 1 - near / 18));
+      }
       const t = bridge?.tavern?.();
       const clock = bridge?.clock?.();
       const weather = bridge?.weather?.() ?? { rain: 0, wind: 0 };
@@ -1501,6 +1511,8 @@ function PlaceView({
     /** Townsfolk inside a building (the inn's crowd): guests take the seats, staff stand about; they come and go by their day. */
     let crowdSource: 'town' | 'stock' | null = null;
     const syncInside = (folk: InsidePerson[]) => {
+      performers.clear();
+      for (const f of folk) if (f.kind === 'perform') performers.add(f.actorId);
       const want = new Set(folk.map((f) => f.actorId));
       for (const a of [...session.actors]) if (insideOwned.has(a.id) && !want.has(a.id)) {
         session.removeActor(a.id);

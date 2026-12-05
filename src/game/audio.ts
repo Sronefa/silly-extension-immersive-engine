@@ -44,6 +44,11 @@ export function musicNotes(mood: 'calm' | 'tense' | 'sad'): number[] {
   return steps.map((s) => root * Math.pow(2, s / 12));
 }
 
+/** A minstrel's tune in D dorian, one note a step (0 a rest): a jig-like turn, round and round. */
+const D = 293.66;
+const st = (n: number) => D * Math.pow(2, n / 12);
+export const LUTE_TUNE: number[] = [0, 3, 5, 7, 5, 3, 0, 0, 7, 10, 12, 10, 7, 5, 3, 0, 5, 7, 9, 7, 5, 3, 2, 0, 3, 2, 0, -2, 0, 0, 0, 0].map((n, i) => (i % 8 === 7 && n === 0 ? 0 : st(n)));
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -88,6 +93,7 @@ export class GameAudio {
       this.startLoops();
       this.timers.push(setInterval(() => this.crackle(), 140));
       this.timers.push(setInterval(() => this.musicNote(), 2300));
+      this.timers.push(setInterval(() => this.luteNote(), 280));
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
   }
@@ -99,6 +105,25 @@ export class GameAudio {
 
   setMood(m: 'calm' | 'tense' | 'sad'): void {
     this.mood = m;
+  }
+
+  /** A minstrel playing nearby: 0 none, 1 right beside you. Their tune takes over from the quiet music. */
+  private lute = 0;
+  private luteAt = 0;
+  setLute(level: number): void {
+    if (level > 0.05 && this.lute <= 0.05) this.note('lute');
+    this.lute = Math.max(0, Math.min(1, level));
+  }
+
+  private luteNote(): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || !this.prefs.sound || this.lute <= 0.05) return;
+    const i = this.luteAt++ % LUTE_TUNE.length;
+    const f = LUTE_TUNE[i]!;
+    if (!f) return;
+    this.ping(ctx.currentTime, f, 0.9, 0.07 * this.lute, 'triangle');
+    // A low drone string on the downbeat.
+    if (i % 8 === 0) this.ping(ctx.currentTime, LUTE_TUNE[0]! / 2, 2.2, 0.035 * this.lute, 'sine');
   }
 
   /** The place's ambience; the loops fade toward it. */
@@ -279,7 +304,7 @@ export class GameAudio {
 
   private musicNote(): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running' || !this.prefs.sound || !this.prefs.music) return;
+    if (!ctx || ctx.state !== 'running' || !this.prefs.sound || !this.prefs.music || this.lute > 0.1) return;
     if (Math.random() < (this.mood === 'calm' ? 0.35 : 0.5)) return;
     const notes = musicNotes(this.mood);
     const f = notes[Math.floor(Math.random() * notes.length)]!;
