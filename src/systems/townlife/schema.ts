@@ -127,7 +127,8 @@ export type ActivityKind =
   | 'beg'
   | 'festival'
   /** Chores just outside their own door. */
-  | 'yard';
+  | 'yard'
+  | 'shelter';
 
 export interface Activity {
   kind: ActivityKind;

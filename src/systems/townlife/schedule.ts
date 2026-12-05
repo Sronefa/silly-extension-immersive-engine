@@ -245,6 +245,21 @@ function errands(v: TownView, r: Resident, c: DayContext, A: Activity[]): Activi
     const what = v.uses[to.n] === 'home' ? 'visiting a neighbour' : v.uses[to.n] === 'tavern' ? 'stopping in at the inn' : `on an errand to the ${v.uses[to.n]}`;
     A.splice(k, 1, { ...a, to: h }, { kind: 'errand', house: to.n, spot: null, doing: what, from: h, to: h + dur }, { ...a, from: h + dur });
   }
+  // In the rain: a spell in the doorway watching it come down, out of the wet under the eaves; a child or two
+  // runs out to splash in the puddles while it is warm enough.
+  if (wet && !c.cold) {
+    const spells = r.stage === 'child' ? (c.rain < 0.85 && roll('splash') < 0.25 ? 1 : 0) : roll('door') < 0.55 ? 2 : 1;
+    for (let i = 0; i < spells; i++) {
+      const h = 8 + roll('dh', i) * 11;
+      const k = A.findIndex((a) => h >= a.from && h < a.to);
+      const a = A[k];
+      if (!a || a.kind !== 'home' || a.house === null) continue;
+      const dur = 0.2 + roll('dd', i) * 0.45;
+      if (h - a.from < 0.2 || a.to - (h + dur) < 0.2) continue;
+      const doing = r.stage === 'child' ? 'splashing in the puddles' : 'watching the rain from the doorway';
+      A.splice(k, 1, { ...a, to: h }, { kind: r.stage === 'child' ? 'play' : r.stage === 'elder' ? 'sit' : 'shelter', house: null, spot: doorstep(v, a.house), doing, from: h, to: h + dur }, { ...a, from: h + dur });
+    }
+  }
   // Work out in the yard or the doorway in fair weather: wood to split, a step to sweep, hens to feed.
   if (!wet && !c.cold && r.stage !== 'child') {
     const chores = r.job === 'homemaker' || r.stage === 'elder' ? 3 : 2;

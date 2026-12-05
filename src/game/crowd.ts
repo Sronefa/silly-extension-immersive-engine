@@ -253,6 +253,13 @@ export class Crowd {
       w.idle = 5 + this.rand() * 8;
       return;
     }
+    if (k === 'shelter') {
+      // Under the eaves by their own door, watching the street in the rain.
+      a.pose = 'stand';
+      this.faceNearest(w);
+      w.idle = 12 + this.rand() * 10;
+      return;
+    }
     if (k === 'sit') {
       a.pose = 'sit';
       w.idle = 20;

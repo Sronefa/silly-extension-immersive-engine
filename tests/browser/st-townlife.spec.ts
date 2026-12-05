@@ -127,6 +127,19 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${SHOTS}/townlife-animals-phone.png` });
 
+  // A downpour: the street empties as folk hurry home, and those still out pull up their hoods.
+  await page.getByTestId('iee-game-leave').click();
+  await page.evaluate(() => localStorage.setItem('iee:game:weather', JSON.stringify({ rain: 0.9, cloud: 1 })));
+  await play(page);
+  await page.waitForTimeout(4000);
+  const wet = await townsfolk(page);
+  console.log(`street by day: ${busy} out; in a downpour: ${wet}`);
+  expect(wet).toBeLessThan(busy);
+  await page.screenshot({ path: `${SHOTS}/townlife-rain-phone.png` });
+  await page.getByTestId('iee-game-leave').click();
+  await page.evaluate(() => localStorage.setItem('iee:game:weather', 'clear'));
+  await play(page);
+
   // Talk to the nearest of them: they stop, and the story knows them now.
   const who = (await page.evaluate(
     `(() => { const s = ${G}.session; const p = s.player; const a = s.actors.filter((x) => x.id.startsWith('town:')).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return { id: a.id, name: a.name }; })()`,

@@ -135,9 +135,19 @@ export class TownLife {
     if (!plan) return null;
     const day = dayContext(world, plan);
     // Tests and demos can ask for clear skies (the same switch the game's weather effects read).
-    if (typeof localStorage !== 'undefined' && localStorage.getItem('iee:game:weather') === 'clear') {
+    // Or force rain or snow on the town as on screen: {"rain":0.8} (the game view reads the same key).
+    const forced = typeof localStorage !== 'undefined' ? localStorage.getItem('iee:game:weather') : null;
+    if (forced === 'clear') {
       day.rain = 0;
       day.snow = 0;
+    } else if (forced?.startsWith('{')) {
+      try {
+        const f = JSON.parse(forced) as { rain?: number; snow?: number };
+        if (typeof f.rain === 'number') day.rain = f.rain;
+        if (typeof f.snow === 'number') day.snow = f.snow;
+      } catch {
+        /* not ours */
+      }
     }
     return { view: this.view(world, plan), day };
   }
