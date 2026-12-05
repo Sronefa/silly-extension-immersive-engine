@@ -35,6 +35,7 @@
     "garden": { "kind": "floor", "material": "garden soil", "sound": "soft", "art": { "paint": "garden" }, "sideArt": { "paint": "earthSide", "params": { "top": "#5a4028" } } }
   },
   "props": {
+    "tree-apple": { "name": "apple tree", "material": "apple wood", "heightM": 3, "weightKg": 600, "fade": true, "verbs": ["pick an apple", "climb up", "rest under"], "art": { "paint": "treeApple" } },
     "tree-oak": { "name": "oak tree", "material": "oak", "heightM": 5, "weightKg": 3000, "fade": true, "verbs": ["climb up", "hide behind", "rest under"], "art": { "paint": "treeOak" } },
     "tree-pine": { "name": "pine tree", "material": "pine", "heightM": 6, "weightKg": 2000, "fade": true, "verbs": ["hide behind", "rest under"], "art": { "paint": "treePine" } },
     "tree-palm": { "name": "palm", "material": "palm", "heightM": 6, "weightKg": 800, "fade": true, "verbs": ["hide behind", "rest under"], "art": { "paint": "treePalm", "params": { "leaf": "#4f8a3a" } } },

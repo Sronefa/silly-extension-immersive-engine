@@ -526,6 +526,32 @@ const treeOak: PropPainter = (p, seed) => {
   return out;
 };
 
+/** A fruit tree in an orchard: a short crooked trunk, a low round crown with apples (or blossom) in it. */
+const treeApple: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const h = 2.6 + r() * 0.6;
+  const { ctx, out } = standing(110, h * PX_PER_M + 16, 26);
+  const { ox, oy } = out;
+  const bark = str(p, 'bark', '#5e4434');
+  const leaf = jitter(str(p, 'leaf', '#5a8a3c'), r, 0.08);
+  shadow(ctx, ox, oy, 0.75, 0.28);
+  cylinder(ctx, ox, oy, 0, 0, 0.1, 0, h * 0.45, bark);
+  const [cx, cy] = P(ox, oy, 0, 0, h * 0.66);
+  foliage(ctx, cx, cy, 40 + r() * 6, 32 + r() * 5, leaf, r, 14);
+  const fruit = r() < 0.75 ? ['#c8322a', '#d8502a', '#b02a2a'] : ['#d8c040', '#c8b030'];
+  for (let k = 0; k < 14; k++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r());
+    ctx.fillStyle = fruit[Math.floor(r() * fruit.length)]!;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * d * 32, cy + Math.sin(a) * d * 22, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba('#ffffff', 0.4);
+    ctx.fillRect(cx + Math.cos(a) * d * 32 - 1, cy + Math.sin(a) * d * 22 - 1.2, 0.9, 0.9);
+  }
+  return out;
+};
+
 const treePine: PropPainter = (p, seed) => {
   const r = rng(seed);
   const h = 5 + r() * 1.5;
@@ -754,6 +780,7 @@ export const PROPS: Record<string, PropPainter> = {
   trapdoor,
   looseBoard,
   treeOak,
+  treeApple,
   treePine,
   bush,
   rock,

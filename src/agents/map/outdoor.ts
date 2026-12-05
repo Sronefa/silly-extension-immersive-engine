@@ -1177,6 +1177,10 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
         // Wheat, greens or a field left to rest; a scarecrow stands in some wheat.
         ch = crop < 0.4 ? 'f' : crop < 0.6 ? 'v' : 'o';
         if (ch === 'f' && mr === 11 && mc === 15 && hash2(L.seed + 23, pr, pc) < 0.5) prop = 'scarecrow';
+      } else if (inner && !steep && crop < 0.86 && townD < 1200) {
+        // An orchard near the village: apple trees in rows in the grass.
+        if (mr % 5 === 3 && mc % 5 === 3) prop = 'tree-apple';
+        else if (r < 0.04) prop = 'grass-tuft';
       }
       else if (!inner && !steep && (mr === 0 || mc === 0) && !(mr === 0 && mc >= 14 && mc <= 15) && !(mc === 0 && mr >= 10 && mr <= 11)) {
         // Field boundaries: hedgerows in the lowland, dry-stone walls up in the hills; a gateway in each side.
