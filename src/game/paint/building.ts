@@ -238,6 +238,8 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
     }
   };
 
+  const jetty = b.walls === 'timber' && b.storeys >= 2 && rng(b.seed * 11 + 5)() < 0.65;
+
   // 1. The back slopes (mostly hidden behind the front ones, but they show over low roofs).
   for (const pl of planes.back) drawRoof(pl);
 
@@ -272,6 +274,29 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
         ctx.fillRect(a, 0.02, 0.025, PLINTH_M - 0.05);
       }
       for (const q of openings.filter((o2) => o2.face === f)) opening(ctx, q, { timber, shutter, stone, wall: wallBase, walls: b.walls, use: b.use }, r);
+      // A jettied upper storey: the bressumer beam stands proud on its joist ends, with a shadow under it.
+      if (jetty) {
+        for (let s = 1; s < b.storeys; s++) {
+          const z = s * STOREY_M;
+          const sh = linear(ctx, 0, z - 0.28, 0, z - 0.85);
+          sh.addColorStop(0, rgba('#000000', 0.45));
+          sh.addColorStop(1, rgba('#000000', 0));
+          ctx.fillStyle = sh;
+          ctx.fillRect(-0.1, z - 0.85, len + 0.2, 0.57);
+          for (let a = 0.12; a < len - 0.1; a += 0.42) {
+            ctx.fillStyle = shade(timber, 0.22);
+            ctx.fillRect(a, z - 0.42, 0.14, 0.14);
+            ctx.fillStyle = rgba('#000000', 0.45);
+            ctx.fillRect(a, z - 0.42, 0.14, 0.035);
+          }
+          ctx.fillStyle = shade(timber, 0.14);
+          ctx.fillRect(-0.1, z - 0.28, len + 0.2, 0.3);
+          ctx.fillStyle = rgba('#ffffff', 0.12);
+          ctx.fillRect(-0.1, z, len + 0.2, 0.03);
+          ctx.fillStyle = rgba('#000000', 0.5);
+          ctx.fillRect(-0.1, z - 0.28, len + 0.2, 0.04);
+        }
+      }
       // Grime near the ground and a darker band under the eaves.
       const g = linear(ctx, 0, 0, 0, 1.2);
       g.addColorStop(0, rgba('#2a2216', 0.28));
