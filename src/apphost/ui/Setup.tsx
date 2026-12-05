@@ -196,7 +196,7 @@ function ProviderForm({ host, initial, onDone, onCancel }: { host: AppHost; init
   );
 }
 
-function ProfileSelect({ host, value, onChange, empty, testid }: { host: AppHost; value: string; onChange: (v: string) => void; empty?: string; testid: string }) {
+export function ProfileSelect({ host, value, onChange, empty, testid }: { host: AppHost; value: string; onChange: (v: string) => void; empty?: string; testid: string }) {
   const profiles = host.ai.profiles();
   return (
     <select value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)} data-testid={testid}>
@@ -233,7 +233,7 @@ export function AiSetup({ host, onSideChange, firstRun }: { host: AppHost; onSid
     await host.bridge.secretDelete(secretIdOf(p.id)).catch(() => undefined);
     const providers = cfg.providers.filter((x) => x.id !== p.id);
     const gone = (id: string) => splitProfile(id)?.providerId === p.id;
-    const next = { ...cfg, providers, story: gone(cfg.story) ? '' : cfg.story, side: gone(cfg.side) ? '' : cfg.side };
+    const next = { ...cfg, providers, story: gone(cfg.story) ? '' : cfg.story, side: gone(cfg.side) ? '' : cfg.side, decider: gone(cfg.decider) ? '' : cfg.decider };
     save(next);
     if (next.side !== cfg.side) onSideChange(next.side);
   };
@@ -293,9 +293,13 @@ export function AiSetup({ host, onSideChange, firstRun }: { host: AppHost; onSid
               testid="app-role-side"
             />
           </label>
+          <label class="iee-app-field">
+            <span>Decider (memory writing, what a move needs): a small fast model such as Jev</span>
+            <ProfileSelect host={host} value={cfg.decider} empty="Same as the side jobs" onChange={(decider) => save({ ...cfg, decider })} testid="app-role-decider" />
+          </label>
           <div class="iee-app-row">
             <label class="iee-app-field">
-              <span>Memory the storyteller reads (tokens)</span>
+              <span>Context the storyteller reads (tokens)</span>
               <input type="number" min={2000} max={1000000} step={1000} value={cfg.context} onChange={(e) => save({ ...cfg, context: Math.max(2000, Number((e.target as HTMLInputElement).value) || 16000) })} />
             </label>
             <label class="iee-app-field">

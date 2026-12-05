@@ -5,6 +5,7 @@ import type { EngineApp } from '../../app';
 import { openGame } from '../../ui/game';
 import type { AppHost, StoredMessage } from '../host';
 import { PromptPage } from './Backstage';
+import { MemoryPage } from './MemoryPage';
 import { Pictures } from './Pictures';
 import { AiSetup } from './Setup';
 import { exportSave, importSave, openFileText, saveFileAs } from '../saves';
@@ -12,7 +13,7 @@ import { storyHtml } from './format';
 
 /** Which app page is over the game: none, the settings, or the list of saved stories. */
 export const page = signal<null | 'settings' | 'stories'>(null);
-export const settingsTab = signal<'ai' | 'engine' | 'prompt' | 'about'>('ai');
+export const settingsTab = signal<'ai' | 'memory' | 'engine' | 'prompt' | 'about'>('ai');
 
 /** One message, drawn the way SillyTavern draws it (.mes / .mes_text) so the engine's chat view dresses it. */
 const Message = memo(function Message({ m, last, host }: { m: StoredMessage; last: boolean; host: AppHost }) {
@@ -323,6 +324,7 @@ function Settings({ host, engine }: { host: AppHost; engine: EngineApp | null })
         {(
           [
             ['ai', 'AI models'],
+            ['memory', 'Journal'],
             ['engine', 'Game'],
             ['prompt', 'Prompt'],
             ['about', 'About'],
@@ -339,6 +341,7 @@ function Settings({ host, engine }: { host: AppHost; engine: EngineApp | null })
           <Pictures host={host} />
         </>
       )}
+      {tab === 'memory' && <MemoryPage host={host} />}
       {tab === 'engine' && <EngineSettings host={host} />}
       {tab === 'prompt' && <PromptPage host={host} />}
       {tab === 'about' && <About host={host} />}

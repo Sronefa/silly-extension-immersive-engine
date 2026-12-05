@@ -6,6 +6,12 @@ import type { ChatMessage, ContentPort, ExtensionPromptOptions, GenerateIntercep
 import { AiClient, DEFAULT_CONFIG } from './ai';
 import type { AiConfig } from './ai';
 import type { Bridge } from './bridge';
+import type { Embedder } from '../memory/embed';
+import { MemoryService } from '../memory/service';
+import type { StoryMemory } from '../memory/service';
+import type { SceneView } from '../memory/types';
+import { DEFAULT_MEMORY, DeviceEmbedder, ProviderEmbedder } from './embedders';
+import type { DeviceProgress, MemoryConfig } from './embedders';
 import { AppImages, DEFAULT_IMAGES } from './images';
 import type { ImageConfig } from './images';
 import { buildPromptReport, macros } from './prompt';
@@ -19,6 +25,8 @@ export interface StoredMessage extends ChatMessage {
   swipe?: number;
   /** When it was written (ms). */
   at: number;
+  /** What the rules engine decided for this reply (its outcome note), for the memory. */
+  outcome?: string;
 }
 
 export interface StoredChat {
@@ -93,6 +101,16 @@ export class AppHost implements HostAdapter {
   readonly persona = signal<Persona>({ name: PERSONA_NAME, description: PERSONA_DESCRIPTION });
   /** The expert editor's prompt changes. */
   readonly templates = signal<PromptTemplates>({});
+  readonly memoryConfig = signal<MemoryConfig>(DEFAULT_MEMORY);
+  /** What the memory gave the last prompt (Backstage). */
+  readonly lastMemory = signal<StoryMemory | null>(null);
+  /** Bumped when the memory changes (the Journal page redraws). */
+  readonly memoryVersion = signal(0);
+  /** On-device model download progress. */
+  readonly deviceProgress = signal<{ file: string; loaded: number; total: number; status: string } | null>(null);
+  readonly memory: MemoryService;
+  /** The scene as the engine sees it (set once the engine runs); waits for the engine to take the newest reply in. */
+  sceneView: (() => Promise<SceneView | null>) | null = null;
   /** The last prompt sent, for Backstage. */
   readonly lastPrompt = signal<(BuiltPrompt & { kind: 'reply' | 'regenerate' | 'narration'; at: number }) | null>(null);
 
@@ -110,6 +128,8 @@ export class AppHost implements HostAdapter {
   /** A story opened only because there was none yet (see newChat). */
   private freshChat: string | null = null;
   private saving: Promise<void> = Promise.resolve();
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  private embedder: { key: string; e: Embedder } | null = null;
 
   private constructor(
     readonly bridge: Bridge,
@@ -145,6 +165,40 @@ export class AppHost implements HostAdapter {
     };
     this.images = new AppImages(bridge, () => this.imageConfig.value);
     this.content = this.makeContent();
+    this.memory = new MemoryService({
+      storage: bulk,
+      complete: (job) =>
+        this.ai.generate(
+          this.deciderProfile(),
+          [
+            { role: 'system', content: job.system },
+            { role: 'user', content: job.prompt },
+          ],
+          { maxTokens: job.maxTokens, ...(job.jsonSchema ? { jsonSchema: job.jsonSchema } : {}) },
+        ),
+      view: () => this.sceneView?.() ?? Promise.resolve(null),
+      embedder: () => this.currentEmbedder(),
+      log: (msg, error) => console.warn(LOG, msg, error),
+    });
+    this.memory.onChange(() => (this.memoryVersion.value += 1));
+  }
+
+  /** The decider slot (Jev): memory writes and the engine's decider; falls back to the side model, then the story model. */
+  deciderProfile(): string | undefined {
+    const c = this.aiConfig.value;
+    return c.decider || c.side || undefined;
+  }
+
+  /** The embedder the memory uses now (null = meaning search off). */
+  currentEmbedder(): Embedder | null {
+    const m = this.memoryConfig.value;
+    const key = m.embeddings === 'device' ? `d:${m.deviceHost}|${m.deviceModel}` : m.embeddings === 'provider' && m.providerModel ? `p:${m.providerModel}` : '';
+    if (!key) return null;
+    if (this.embedder?.key !== key) {
+      const onProgress: DeviceProgress = (p) => (this.deviceProgress.value = p.status === 'ready' || p.status === 'done' ? null : p);
+      this.embedder = { key, e: m.embeddings === 'device' ? new DeviceEmbedder(m.deviceModel, { onProgress, ...(m.deviceHost ? { remoteHost: m.deviceHost } : {}) }) : new ProviderEmbedder(this.bridge, this.ai, m.providerModel) };
+    }
+    return this.embedder.e;
   }
 
   /** Open the stores and load what the engine reads synchronously (settings, AI setup, persona, chat list). */
@@ -158,6 +212,7 @@ export class AppHost implements HostAdapter {
     host.chats.value = ((await stores.app.get('chats')) as ChatSummary[] | undefined) ?? [];
     host.imageConfig.value = { ...DEFAULT_IMAGES, ...((await stores.app.get('image-config')) as Partial<ImageConfig> | undefined) };
     host.templates.value = ((await stores.app.get('prompt-templates')) as PromptTemplates | undefined) ?? {};
+    host.memoryConfig.value = { ...DEFAULT_MEMORY, ...((await stores.app.get('memory-config')) as Partial<MemoryConfig> | undefined) };
     return host;
   }
 
@@ -174,21 +229,96 @@ export class AppHost implements HostAdapter {
     void this.store.set('image-config', c);
   }
 
+  setMemoryConfig(c: MemoryConfig): void {
+    const before = this.memoryConfig.value;
+    this.memoryConfig.value = c;
+    void this.store.set('memory-config', c);
+    // A new embeddings model: reopen, so vectors are made with it.
+    if (before.embeddings !== c.embeddings || before.deviceModel !== c.deviceModel || before.deviceHost !== c.deviceHost || before.providerModel !== c.providerModel || (c.enabled && !before.enabled)) {
+      void this.memory.open(this.chat.value?.id ?? null).then(() => this.memorySync());
+    }
+  }
+
+  /** Bring the memory in line with the open story (after a reply, a swipe, an edit or a delete). */
+  memorySync(): Promise<void> {
+    const c = this.chat.value;
+    if (!c || !this.memoryConfig.value.enabled) return Promise.resolve();
+    const outcome: Record<number, string> = {};
+    c.messages.forEach((m) => m.outcome && (outcome[m.id] = m.outcome));
+    const done = this.memory.sync(
+      c.messages.map((m) => ({ id: m.id, isUser: m.isUser, isSystem: m.isSystem, text: m.text })),
+      this.persona.value.name,
+      { outcome },
+    );
+    // A quiet while after the story moved: close the open scene.
+    if (this.restTimer) clearTimeout(this.restTimer);
+    this.restTimer = setTimeout(() => void this.memory.rest(), 180_000);
+    return done;
+  }
+
+  /** Rebuild the open story's memory from the whole chat (Journal). */
+  async rebuildMemory(): Promise<void> {
+    const c = this.chat.value;
+    if (!c) return;
+    await this.memory.rebuild(
+      c.messages.map((m) => ({ id: m.id, isUser: m.isUser, isSystem: m.isSystem, text: m.text })),
+      this.persona.value.name,
+    );
+  }
+
   setTemplates(t: PromptTemplates): void {
     this.templates.value = t;
     void this.store.set('prompt-templates', t);
   }
 
-  /** Build the story prompt from the chat (up to `upTo`, exclusive) and remember it for Backstage. */
-  private prompt(kind: 'reply' | 'regenerate' | 'narration', chat: ChatMessage[], instruction?: string) {
-    const built = buildPromptReport({ card: this.card, persona: this.persona.value, chat, extensions: this.prompts, budget: this.aiConfig.value.context, instruction, templates: this.templates.value });
+  /**
+   * Build the story prompt from the chat and remember it for Backstage. With the memory on, a first pass finds which
+   * messages fit next to the memory's room; the memory then fills that room with the story before them and with what
+   * it recalls for this moment.
+   */
+  private async prompt(kind: 'reply' | 'regenerate' | 'narration', chat: ChatMessage[], instruction?: string) {
+    const base = { card: this.card, persona: this.persona.value, chat, extensions: this.prompts, instruction, templates: this.templates.value };
+    const budget = this.aiConfig.value.context;
+    const mc = this.memoryConfig.value;
+    let memory: StoryMemory | null = null;
+    if (mc.enabled && this.chat.value && this.memory.chatId === this.chat.value.id) {
+      const recallBudget = Math.round(budget * Math.min(0.4, mc.recallShare));
+      const storyBudget = Math.round(budget * Math.min(0.4, mc.storyShare));
+      const first = buildPromptReport({ ...base, budget: budget - recallBudget - storyBudget });
+      const recent = chat.slice(-3).map((m) => m.text);
+      const view = this.memory.db.doc.last;
+      try {
+        memory = await this.memory.forPrompt({
+          query: [...recent.slice(0, -1).map((t) => t.slice(-400)), recent.at(-1) ?? '', instruction ?? ''].join('\n'),
+          present: view?.present ?? [],
+          where: view?.where ?? null,
+          now: chat.length,
+          visibleFrom: first.firstKept,
+          recallBudget,
+          storyBudget,
+        });
+      } catch (error) {
+        console.warn(LOG, 'memory recall failed', error);
+      }
+    }
+    this.lastMemory.value = memory;
+    const built = buildPromptReport({ ...base, budget, memory: memory ? { story: memory.story.text, recall: memory.recall.text } : undefined });
     this.lastPrompt.value = { ...built, kind, at: Date.now() };
     return built.turns;
   }
 
-  /** The prompt the next reply would get, as it stands (Backstage preview). */
+  /** The prompt the next reply would get, as it stands (Backstage preview; memory as last recalled). */
   previewPrompt(): BuiltPrompt {
-    return buildPromptReport({ card: this.card, persona: this.persona.value, chat: this.getChat(), extensions: this.prompts, budget: this.aiConfig.value.context, templates: this.templates.value });
+    const m = this.lastMemory.value;
+    return buildPromptReport({
+      card: this.card,
+      persona: this.persona.value,
+      chat: this.getChat(),
+      extensions: this.prompts,
+      budget: this.aiConfig.value.context,
+      templates: this.templates.value,
+      memory: m ? { story: m.story.text, recall: m.recall.text } : undefined,
+    });
   }
 
   /** True once a story model is picked. */
@@ -313,7 +443,7 @@ export class AppHost implements HostAdapter {
 
   async narrate(instruction: string): Promise<string> {
     await this.interceptor?.([], this.aiConfig.value.context, () => undefined, 'quiet');
-    const turns = this.prompt('narration', this.getChat(), instruction);
+    const turns = await this.prompt('narration', this.getChat(), instruction);
     return this.ai.generate(undefined, turns, { maxTokens: this.aiConfig.value.reply });
   }
 
@@ -346,7 +476,9 @@ export class AppHost implements HostAdapter {
   private open(chat: StoredChat | null): void {
     this.abort?.abort();
     this.chat.value = chat;
+    this.lastMemory.value = null;
     this.emit('chat-changed', chat?.id ?? null);
+    void this.memory.open(chat?.id ?? null).then(() => this.memorySync());
   }
 
   /** Open a saved story (or none: back to the title screen). */
@@ -364,6 +496,7 @@ export class AppHost implements HostAdapter {
   async deleteChat(id: string): Promise<void> {
     if (this.chat.value?.id === id) this.open(null);
     await this.store.remove(`chat:${id}`);
+    await this.memory.drop(id);
     this.chats.value = this.chats.value.filter((c) => c.id !== id);
     await this.store.set('chats', this.chats.value);
   }
@@ -415,7 +548,7 @@ export class AppHost implements HostAdapter {
       if (abort.signal.aborted) return;
       const history = this.getChat();
       if (target !== null) history.splice(target);
-      const turns = this.prompt(target === null ? 'reply' : 'regenerate', history);
+      const turns = await this.prompt(target === null ? 'reply' : 'regenerate', history);
       let sofar = '';
       const text = (
         await this.ai.generate(
@@ -433,16 +566,17 @@ export class AppHost implements HostAdapter {
       if (this.chat.value?.id !== c.id || abort.signal.aborted) return;
       if (!text) throw new Error('The model sent back an empty reply.');
       const now = Date.now();
+      const outcome = this.prompts.get('outcome')?.text;
       let id: number;
       if (target !== null) {
         // A new object, so the screen sees the change.
         const m = c.messages[target]!;
         const swipes = [...(m.swipes ?? [m.text]), text];
-        c.messages[target] = { ...m, swipes, swipe: swipes.length - 1, text, at: now };
+        c.messages[target] = { ...m, swipes, swipe: swipes.length - 1, text, at: now, ...(outcome ? { outcome } : {}) };
         id = target;
       } else {
         id = c.messages.length;
-        c.messages.push({ id, isUser: false, isSystem: false, name: this.card.name, text, at: now });
+        c.messages.push({ id, isUser: false, isSystem: false, name: this.card.name, text, at: now, ...(outcome ? { outcome } : {}) });
       }
       this.streaming.value = null;
       this.touch(c);
@@ -451,6 +585,7 @@ export class AppHost implements HostAdapter {
       this.emit('message-received', id, type);
       this.emit('message-rendered', id);
       await saved;
+      void this.memorySync();
     } catch (error) {
       if ((error as { name?: string }).name !== 'AbortError' && !abort.signal.aborted) {
         console.error(LOG, 'generation failed', error);
@@ -485,6 +620,7 @@ export class AppHost implements HostAdapter {
     const saved = this.saveChat(c);
     this.emit('message-swiped', id);
     await saved;
+    void this.memorySync();
   }
 
   async edit(id: number, text: string): Promise<void> {
@@ -497,6 +633,7 @@ export class AppHost implements HostAdapter {
     const saved = this.saveChat(c);
     this.emit('message-edited', id);
     await saved;
+    void this.memorySync();
   }
 
   /** Delete message `id` and everything after it. */
@@ -507,6 +644,7 @@ export class AppHost implements HostAdapter {
     const saved = this.saveChat(c);
     this.emit('message-deleted', c.messages.length);
     await saved;
+    void this.memorySync();
   }
 
   /** Run a typed slash command ("/iee-lore ..."); resolves with its answer, or null when it is not a command. */

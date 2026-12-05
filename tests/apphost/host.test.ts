@@ -5,11 +5,12 @@ import { MemoryKV } from '../../src/apphost/store';
 
 const reply = (text: string) => ({ status: 200, body: JSON.stringify({ choices: [{ message: { content: text } }] }) });
 
-async function makeHost(answer: (body: { messages: { role: string; content: string }[] }) => string) {
+async function makeHost(answer: (body: { messages: { role: string; content: string }[] }) => string, memory = false) {
   const bridge = memoryBridge((call) => reply(answer(JSON.parse(call.body ?? '{}'))));
   const app = new MemoryKV();
   const host = await AppHost.create(bridge, { app, bulk: new MemoryKV() });
-  host.setAiConfig({ providers: [{ id: 'p1', kind: 'openai', name: 'Test', baseUrl: 'http://x/v1', hasKey: true, models: ['m'] }], story: 'p1::m', side: '', context: 8000, reply: 300, stream: false });
+  host.setAiConfig({ providers: [{ id: 'p1', kind: 'openai', name: 'Test', baseUrl: 'http://x/v1', hasKey: true, models: ['m'] }], story: 'p1::m', side: '', decider: '', context: 8000, reply: 300, stream: false });
+  host.memoryConfig.value = { ...host.memoryConfig.value, enabled: memory };
   return { host, bridge, app };
 }
 
@@ -70,11 +71,44 @@ describe('AppHost', () => {
   it('reports a failed generation without adding a message', async () => {
     const bridge = memoryBridge(() => ({ status: 401, body: JSON.stringify({ error: { message: 'bad key' } }) }));
     const host = await AppHost.create(bridge, { app: new MemoryKV(), bulk: new MemoryKV() });
-    host.setAiConfig({ providers: [{ id: 'p1', kind: 'openai', name: 'T', baseUrl: '', hasKey: false, models: ['m'] }], story: 'p1::m', side: '', context: 8000, reply: 300, stream: false });
+    host.setAiConfig({ providers: [{ id: 'p1', kind: 'openai', name: 'T', baseUrl: '', hasKey: false, models: ['m'] }], story: 'p1::m', side: '', decider: '', context: 8000, reply: 300, stream: false });
     await host.newChat();
     await host.sendAsPlayer('hi');
     expect(host.getChat()).toHaveLength(2);
     expect(host.toasts.value[0]!.text).toContain('401: bad key (check the API key)');
     expect(host.generating.value).toBe(false);
+  });
+
+  it('remembers: each reply is written through the decider slot, recalled into later prompts, taken back on a swipe', async () => {
+    const MEM = '[Immersive Engine · memory]';
+    let n = 0;
+    const { host, bridge } = await makeHost((b) => {
+      const last = b.messages.at(-1)!.content;
+      if (last.startsWith(MEM)) {
+        const said = last.includes('the key') ? 'Mara hid the brass key under the third floorboard.' : '';
+        return JSON.stringify({ beat: said || `Beat ${++n}.`, importance: 6, emotion: 2, who: ['Mara'], facts: said ? [{ about: 'Mara', text: said, holder: 'story', replaces: null, importance: 9 }] : [] });
+      }
+      return last.includes('key') ? 'Mara whispers: the key is under the third floorboard.' : 'The fire crackles.';
+    }, true);
+    host.setAiConfig({ ...host.aiConfig.value, providers: [{ id: 'p1', kind: 'openai', name: 'Test', baseUrl: 'http://x/v1', hasKey: true, models: ['m', 'jev'] }], decider: 'p1::jev', context: 2000 });
+    await host.newChat();
+    await host.sendAsPlayer('Where is the key?');
+    await host.memory.idle();
+    const memCall = bridge.calls.find((c) => c.body?.includes(MEM))!;
+    expect(JSON.parse(memCall.body!).model).toBe('jev');
+    expect(host.memory.db.current().map((f) => f.text)).toEqual(['Mara hid the brass key under the third floorboard.']);
+    // A long chat later the key is far outside the prompt, but the memory brings it back.
+    for (let i = 0; i < 30; i++) await host.sendAsPlayer(`I wait by the fire, ${'and wait '.repeat(20)}${i}.`);
+    await host.memory.idle();
+    await host.sendAsPlayer('Mara, remind me about the key?');
+    const p = host.lastPrompt.value!;
+    expect(p.dropped).toBeGreaterThan(0);
+    const recall = p.sections.find((s) => s.id === 'memory:recall')!;
+    expect(recall.text).toContain('brass key under the third floorboard');
+    expect(p.sections.find((s) => s.id === 'memory:story')?.text).toContain('[The story so far');
+    // A swipe of the first reply's text away takes its fact back.
+    await host.deleteFrom(2);
+    await host.memory.idle();
+    expect(host.memory.db.current()).toEqual([]);
   });
 });

@@ -10,6 +10,8 @@ export interface AiConfig {
   story: string;
   /** Profile id of the side model (tracker, decider, director, barks...); '' = the story model. */
   side: string;
+  /** The decider slot (a small fast model such as Jev): memory writes and the engine's decider; '' = the side model. */
+  decider: string;
   /** Context window to fill, in tokens (the reply's room comes on top). */
   context: number;
   /** Longest story reply, in tokens. */
@@ -18,7 +20,7 @@ export interface AiConfig {
   stream: boolean;
 }
 
-export const DEFAULT_CONFIG: AiConfig = { providers: [], story: '', side: '', context: 16000, reply: 900, stream: true };
+export const DEFAULT_CONFIG: AiConfig = { providers: [], story: '', side: '', decider: '', context: 16000, reply: 900, stream: true };
 
 /** A profile is one model of one provider: "providerId::model". */
 export const profileId = (providerId: string, model: string) => `${providerId}::${model}`;

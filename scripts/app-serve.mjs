@@ -17,11 +17,8 @@ const inflight = new Map();
 
 if (process.argv.includes('--watch') || process.argv.includes('--build')) {
   const esbuild = await import('esbuild');
-  const { appOptions } = await import('./build-app.mjs');
-  const { copyFileSync, mkdirSync } = await import('node:fs');
-  mkdirSync(dist, { recursive: true });
-  copyFileSync(new URL('../app/web/index.html', import.meta.url), join(dist, 'index.html'));
-  copyFileSync(new URL('../app/src-tauri/icons/128x128.png', import.meta.url), join(dist, 'icon.png'));
+  const { appOptions, copyStatic } = await import('./build-app.mjs');
+  copyStatic();
   if (process.argv.includes('--watch')) await (await esbuild.context({ ...appOptions, minify: false, sourcemap: 'inline' })).watch();
   else await esbuild.build(appOptions);
 }
@@ -94,10 +91,15 @@ const server = createServer(async (req, res) => {
           return json(404, `no route ${url.pathname}`);
       }
     }
-    const path = normalize(join(dist, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));
-    if (!path.startsWith(dist) || !existsSync(path)) return json(404, 'not found');
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-    res.end(await readFile(path));
+    // Tests: a local stand-in for Hugging Face (IEE_MODELS_DIR/<org>/<model>/resolve/main/...).
+    const models = process.env.IEE_MODELS_DIR;
+    const root = models && url.pathname.startsWith('/models/') ? normalize(models) : dist;
+    const rel = root === dist ? url.pathname : url.pathname.slice('/models'.length);
+    const path = normalize(join(root, decodeURIComponent(rel === '/' ? '/index.html' : rel)));
+    if (!path.startsWith(root) || !existsSync(path)) return json(404, 'not found');
+    const data = await readFile(path);
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': data.length, 'cache-control': 'no-store' });
+    res.end(data);
   } catch (error) {
     if (!res.headersSent) json(502, String(error?.message ?? error));
     else res.end();

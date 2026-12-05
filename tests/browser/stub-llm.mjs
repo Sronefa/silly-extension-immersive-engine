@@ -366,6 +366,21 @@ function reply(body) {
       secrets: [{ kind: 'stash', room: 'the taproom', note: 'The keeper hides the night takings.', holds: 'a purse of 30 silver', difficulty: 'easy' }],
     });
   }
+  // The standalone app's memory writer and its summaries.
+  if (all.includes('[Immersive Engine · memory]')) {
+    log.memory = (log.memory ?? 0) + 1;
+    const said = all.split('Narrator:\n').at(-1) ?? '';
+    const line = said.split('\n')[0].replace(/⟦[^⟧]*⟧/g, '').trim();
+    const secret = /secret/i.test(all.split('Narrator:\n')[0].slice(-200));
+    return JSON.stringify({
+      beat: `Beat: ${line.slice(0, 80)}`,
+      importance: secret ? 8 : 3,
+      emotion: 2,
+      who: [],
+      facts: secret ? [{ about: 'Mara', text: 'Mara keeps the cellar key behind the bar.', holder: 'story', replaces: null, importance: 9 }] : [],
+    });
+  }
+  if (all.includes('You condense parts of a roleplay story')) return JSON.stringify({ title: 'A stretch of the story', text: 'Summary of several beats.' });
   if (all.includes('[Immersive Engine · decider]')) {
     log.decider++;
     const mn = /market (\d+)/.exec(all.split('writes:').at(-1) ?? '')?.[1];

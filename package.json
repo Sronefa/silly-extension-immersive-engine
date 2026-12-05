@@ -16,7 +16,8 @@
     "app:build": "node scripts/build-app.mjs",
     "app:serve": "node scripts/app-serve.mjs --watch",
     "app:test": "playwright test -c playwright.app.config.ts --trace off",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "memory:bench": "vitest run tests/memory/bench.test.ts --silent=false"
   },
   "engines": {
     "node": ">=20"
@@ -34,6 +35,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@preact/signals": "^2.11.4",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",

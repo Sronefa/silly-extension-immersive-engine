@@ -514,3 +514,18 @@ body.iee-app-setup #iee-root {
 body.iee-app-stories .iee-title {
   display: none;
 }
+
+/* Journal (memory) */
+.iee-app-journal__node { margin: 6px 0 6px 0; padding: 4px 8px; border-left: 2px solid rgba(255, 220, 160, 0.25); }
+.iee-app-journal__node.is-chapter { border-left-color: rgba(255, 200, 120, 0.45); }
+.iee-app-journal__node.is-arc { border-left-color: rgba(255, 180, 90, 0.7); }
+.iee-app-journal__node > summary { cursor: pointer; padding: 4px 0; }
+.iee-app-journal__node > summary small { opacity: 0.6; margin-left: 6px; }
+.iee-app-journal__row { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+.iee-app-journal__row.is-beat { padding-left: 12px; opacity: 0.9; font-size: 0.95em; }
+.iee-app-journal__row.is-old { opacity: 0.55; text-decoration: line-through; }
+.iee-app-journal__text { flex: 1; line-height: 1.4; }
+.iee-app-journal__tools { display: flex; gap: 4px; }
+.iee-app-journal__open { margin-top: 8px; }
+.iee-app-edit { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.iee-app-edit textarea { width: 100%; }

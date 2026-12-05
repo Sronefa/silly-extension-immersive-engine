@@ -44,6 +44,35 @@ async function start(): Promise<void> {
     const side = host.aiConfig.value.side;
     if (app && app.settings.peek().gateway.side !== side) app.updateSettings((s) => ({ ...s, gateway: { ...s.gateway, side } }));
   });
+  // The decider slot also takes the engine's own decider call.
+  effect(() => {
+    const app = engine.value;
+    const decider = host.aiConfig.value.decider;
+    if (!app) return;
+    const routes = app.settings.peek().gateway.routes;
+    if ((routes.decider ?? '') === decider) return;
+    const next = { ...routes };
+    if (decider) next.decider = decider;
+    else delete next.decider;
+    app.updateSettings((s) => ({ ...s, gateway: { ...s.gateway, routes: next } }));
+  });
+  // The memory reads the scene from the engine, once it has taken the newest reply in.
+  if (engine.value) {
+    const app = engine.value;
+    host.sceneView = async () => {
+      await app.idle();
+      const w = app.world.peek();
+      if (!w) return null;
+      const where = w.player.placeId ? (w.places[w.player.placeId]?.name ?? null) : null;
+      const present = w.scene.present.map((id) => w.npcs[id]?.name).filter((n): n is string => !!n);
+      return { at: w.clock.seconds, where, present, player: w.player.name || host.persona.value.name, asleep: w.body.status === 'asleep' };
+    };
+    void host.memorySync();
+  }
+  // Leaving the app (or a phone screen going off) closes the open scene in the memory.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void host.memory.rest();
+  });
 }
 
 function Root({ host }: { host: AppHost }) {

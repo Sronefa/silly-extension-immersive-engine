@@ -40,10 +40,13 @@ export const appOptions = {
   define: { __IEE_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0') },
 };
 
-function copyStatic() {
+export function copyStatic() {
   mkdirSync(out, { recursive: true });
   copyFileSync(new URL('app/web/index.html', root), new URL('app/dist/index.html', root));
   copyFileSync(new URL('app/src-tauri/icons/128x128.png', root), new URL('app/dist/icon.png', root));
+  // The on-device memory model's runtime (ONNX Runtime's WebAssembly; its JS glue is bundled).
+  mkdirSync(new URL('app/dist/ort/', root), { recursive: true });
+  copyFileSync(new URL('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm', root), new URL('app/dist/ort/ort-wasm-simd-threaded.asyncify.wasm', root));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

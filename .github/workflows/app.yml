@@ -28,6 +28,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test -c playwright.app.config.ts --trace off
+      # The memory bench with a real (small, English) embedding model: meaning search must help, never hurt.
+      - name: Memory bench with an embedding model
+        run: |
+          mkdir -p /tmp/hf/test/minilm/onnx && cd /tmp/hf
+          curl -sSL https://chroma-onnx-models.s3.amazonaws.com/all-MiniLM-L6-v2/onnx.tar.gz | tar xz
+          cp onnx/config.json onnx/tokenizer.json onnx/tokenizer_config.json onnx/special_tokens_map.json test/minilm/
+          cp onnx/model.onnx test/minilm/onnx/model_quantized.onnx
+          cd "$GITHUB_WORKSPACE" && IEE_BENCH_MODEL_DIR=/tmp/hf npm run memory:bench
       - if: always()
         uses: actions/upload-artifact@v4
         with:

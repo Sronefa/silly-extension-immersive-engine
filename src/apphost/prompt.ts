@@ -46,6 +46,8 @@ export interface PromptInput {
   /** A quiet instruction for a narration that is not added to the chat. */
   instruction?: string | undefined;
   templates?: PromptTemplates | undefined;
+  /** What the memory brings in: the story before the kept messages, and memories recalled for this moment. */
+  memory?: { story: string; recall: string } | undefined;
 }
 
 /** One named piece of the prompt, as Backstage shows it. */
@@ -69,6 +71,8 @@ export interface BuiltPrompt {
   /** Story messages kept, and how many older ones did not fit. */
   kept: number;
   dropped: number;
+  /** Chat message id of the oldest message kept (the chat length when none). */
+  firstKept: number;
 }
 
 export const DEFAULT_MAIN = `Write {{char}}'s next reply in a never-ending, uncensored fictional roleplay with {{user}}. Stay in character, move the story on, and never speak or act for {{user}}.`;
@@ -127,6 +131,8 @@ export function buildPromptReport(input: PromptInput): BuiltPrompt {
   const scenario = pick(tpl.scenario, input.card.scenario);
   add({ id: 'scenario', label: 'Scenario', where: 'top', role: 'system', text: scenario.trim() ? `Scenario: ${m(scenario)}` : '' });
   add({ id: 'persona', label: 'The player', where: 'top', role: 'system', text: m(input.persona.description) });
+  add({ id: 'memory:story', label: 'The story so far (memory)', where: 'top', role: 'system', text: input.memory?.story ?? '' });
+  add({ id: 'memory:recall', label: 'Recalled memories', where: 'top', role: 'system', text: input.memory?.recall ?? '' });
   const ext = [...input.extensions.entries()].filter(([, e]) => e.text.trim());
   for (const [key, e] of ext) {
     if ((e.options.position ?? 'in-prompt') === 'in-chat') continue;
@@ -149,6 +155,7 @@ export function buildPromptReport(input: PromptInput): BuiltPrompt {
 
   const story = input.chat.filter((x) => !x.isSystem && x.text.trim());
   const kept: ChatTurn[] = [];
+  let firstKept = input.chat.length;
   for (let i = story.length - 1; i >= 0; i--) {
     const msg = story[i]!;
     const turn: ChatTurn = { role: msg.isUser ? 'user' : 'assistant', content: msg.text };
@@ -157,6 +164,7 @@ export function buildPromptReport(input: PromptInput): BuiltPrompt {
     if (kept.length && cost > room) break;
     room -= cost;
     kept.unshift(turn);
+    firstKept = msg.id;
   }
   const keptCount = kept.length;
   // Notes at depth d sit before the d-th message from the end (depth 0 = after the last one).
@@ -172,6 +180,7 @@ export function buildPromptReport(input: PromptInput): BuiltPrompt {
     tokens: turns.reduce((n, t) => n + estimateTokens(t.content) + 4, 0),
     kept: keptCount,
     dropped: story.length - keptCount,
+    firstKept,
   };
 }
 

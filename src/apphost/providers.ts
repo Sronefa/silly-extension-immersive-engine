@@ -237,3 +237,26 @@ export function parseListModels(kind: ProviderKind, body: string): string[] {
   }
   return (j.data ?? []).map((m) => m.id).sort();
 }
+
+/** An embeddings call (OpenAI-compatible /embeddings or Gemini batchEmbedContents; Anthropic has none). */
+export function buildEmbed(p: Pick<ProviderConfig, 'kind' | 'baseUrl'>, model: string, texts: string[], kind: 'query' | 'passage'): HttpCall {
+  const base = baseOf(p);
+  if (p.kind === 'gemini') {
+    const name = model.startsWith('models/') ? model : `models/${model}`;
+    return {
+      url: `${base}/${name}:batchEmbedContents`,
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requests: texts.map((text) => ({ model: name, content: { parts: [{ text }] }, taskType: kind === 'query' ? 'RETRIEVAL_QUERY' : 'RETRIEVAL_DOCUMENT' })) }),
+      auth: 'x-goog-api-key',
+    };
+  }
+  if (p.kind === 'anthropic') throw new ProviderError('Anthropic has no embeddings API: pick another provider for memory search.');
+  return { url: `${base}/embeddings`, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, input: texts }), auth: 'bearer' };
+}
+
+export function parseEmbed(kind: ProviderKind, body: string): number[][] {
+  const j = JSON.parse(body) as { data?: { embedding: number[]; index?: number }[]; embeddings?: { values: number[] }[] };
+  if (kind === 'gemini') return (j.embeddings ?? []).map((e) => e.values);
+  return [...(j.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => d.embedding);
+}

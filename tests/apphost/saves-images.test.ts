@@ -11,7 +11,7 @@ describe('save files', () => {
   it('carry a story with its world, pictures and lorebooks to another device', async () => {
     const bridge = memoryBridge(() => reply('ok'));
     const a = await AppHost.create(bridge, { app: new MemoryKV(), bulk: new MemoryKV() });
-    a.setAiConfig({ providers: [{ id: 'p', kind: 'openai', name: 'T', baseUrl: '', hasKey: false, models: ['m'] }], story: 'p::m', side: '', context: 8000, reply: 300, stream: false });
+    a.setAiConfig({ providers: [{ id: 'p', kind: 'openai', name: 'T', baseUrl: '', hasKey: false, models: ['m'] }], story: 'p::m', side: '', decider: '', context: 8000, reply: 300, stream: false });
     const id = (await a.newChat())!;
     await a.sendAsPlayer('hello');
     await a.header.write({ chatId: id, worldId: 'w1' });
@@ -19,10 +19,12 @@ describe('save files', () => {
     await a.bulk.set('iee:img:w1:portrait', 'data:image/png;base64,AAAA');
     await a.bulk.set('iee:img:other:portrait', 'not mine');
     await a.lore.save({ name: `IE ${id} people`, entries: [] });
+    await a.memory.idle();
     const file = await exportSave(a, id);
     expect(file.name).toMatch(/\.iesave\.json$/);
     const parsed = JSON.parse(file.text);
-    expect(Object.keys(parsed.bulk).sort()).toEqual([`iee:world:${id}`, 'iee:img:w1:portrait'].sort());
+    // The story's memory travels with it.
+    expect(Object.keys(parsed.bulk).sort()).toEqual([`iee:world:${id}`, 'iee:img:w1:portrait', `iee:mem:${id}`].sort());
 
     const b = await AppHost.create(bridge, { app: new MemoryKV(), bulk: new MemoryKV() });
     const got = await importSave(b, file.text);
@@ -31,6 +33,8 @@ describe('save files', () => {
     await b.openChat(id);
     expect(b.getChat()).toHaveLength(3);
     expect(b.header.read()).toEqual({ chatId: id, worldId: 'w1' });
+    await b.memory.idle();
+    expect(b.memory.db.doc.events.length).toBeGreaterThan(0);
     expect(await b.bulk.get('iee:img:w1:portrait')).toBe('data:image/png;base64,AAAA');
     expect(await b.lore.load(`IE ${id} people`)).toEqual({ name: `IE ${id} people`, entries: [] });
     await expect(importSave(b, '{"hello":1}')).rejects.toThrow(/not an Immersive Engine save/);

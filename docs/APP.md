@@ -39,3 +39,16 @@ debug-signed Android APK on every push that touches the app, as workflow artifac
 - The Journal (chat) has swipes, regenerate, edit and "delete from here".
 - `src/apphost/images.ts`: picture makers (OpenAI-compatible, ComfyUI, A1111/Forge) behind the engine's ImagePort.
 - `src/apphost/saves.ts`: one file per story (`immersive-engine-save` v1: chat, world bulk data, lorebooks), exported and imported from the Stories page.
+
+## Memory (phase C)
+
+`src/memory/` is the story's own memory, host-free and tested on its own:
+
+- `db.ts`: raw events (never rewritten), dated facts (superseded, not overwritten; held by the story or by one person), entities and a link graph. Everything a reply made is taken back when it is swiped, edited or deleted.
+- `writer.ts`: one call per reply on the decider slot (AI setup → Decider, e.g. Jev; falls back to the side model, then the storyteller) writes a beat and only the facts people say; the engine adds moves, new faces and its outcome notes itself.
+- `recall.ts`: hybrid recall (BM25 + vectors when on + spreading activation over links), scored with importance, recency and emotion, important facts about who is present pinned, packed into a token budget.
+- `story.ts`: beats roll up into scenes (new place, long gap, 8 beats), chapters and arcs; "the story so far" covers what no longer fits the prompt. Consolidation runs after replies, on sleep, when the app is hidden and after 3 quiet minutes.
+- `service.ts`: per-story queue and storage (`iee:mem:<chatId>`, vectors at `iee:memvec:<chatId>`; both travel in save files).
+- Meaning search: off, on the device (`Xenova/multilingual-e5-small` through transformers.js on WebAssembly; runtime in `app/dist/ort/`, model downloaded once), or a provider's embeddings API (OpenAI-compatible or Gemini).
+- Settings → Journal shows the story tree and facts: edit, write a summary again, forget a fact, close the scene, rebuild.
+- Bench: `npm run memory:bench` (`IEE_BENCH_MODEL_DIR` adds a real embedding model).
