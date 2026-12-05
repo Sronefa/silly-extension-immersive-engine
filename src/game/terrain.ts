@@ -71,7 +71,7 @@ export function planGround(g: Grid, pack: Pack): GroundTile[] {
       const sideP0 = (side && SIDES[side.paint]) || SIDES.earthSide!;
       const sideParams = side?.params ?? {};
       const sideName0 = side?.paint ?? 'earthSide';
-      const face = (which: 'L' | 'R', a0: number, a1: number, b0: number, b1: number) => {
+      const face = (which: 'L' | 'R', a0: number, a1: number, b0: number, b1: number, below: string | null = null) => {
         const d0 = Math.max(0, a0 - b0);
         const d1 = Math.max(0, a1 - b1);
         if (d0 <= 0 && d1 <= 0) return;
@@ -79,7 +79,8 @@ export function planGround(g: Grid, pack: Pack): GroundTile[] {
         // high bank in grass shows rock under its turf.
         let sideP = sideP0;
         let sideName = sideName0;
-        if (sideName0 === 'earthSide') {
+        if (id.startsWith('water') && below?.startsWith('water')) [sideP, sideName] = [SIDES.fallsSide!, 'fallsSide'];
+        else if (sideName0 === 'earthSide') {
           const drop = Math.max(d0, d1);
           if (drop >= 2 && SETTLED.has(id)) [sideP, sideName] = [SIDES.terraceSide!, 'terraceSide'];
           else if (drop >= 4) [sideP, sideName] = [SIDES.cliffSide!, 'cliffSide'];
@@ -96,7 +97,7 @@ export function planGround(g: Grid, pack: Pack): GroundTile[] {
         const j = (r + 1) * cols + c;
         if (!hidden[j] && g.floor[j]) {
           const [fn, fe] = cornerH(r + 1, c);
-          face('L', w, s, fn, fe);
+          face('L', w, s, fn, fe, g.floor[j] ?? null);
         }
       } else face('L', w, s, w - 1, s - 1);
       // The face toward +x (lower right): south and east corners against the tile to the right.
@@ -104,7 +105,7 @@ export function planGround(g: Grid, pack: Pack): GroundTile[] {
         const j = r * cols + c + 1;
         if (!hidden[j] && g.floor[j]) {
           const [rn, , , rw] = cornerH(r, c + 1);
-          face('R', s, e, rw, rn);
+          face('R', s, e, rw, rn, g.floor[j] ?? null);
         }
       } else face('R', s, e, s - 1, e - 1);
       // The top.

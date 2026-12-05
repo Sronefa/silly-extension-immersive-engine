@@ -1038,9 +1038,14 @@ function nearestRiver(L: Lands, x: number, y: number): { river: River | null; d:
   return { river, d: near };
 }
 
-/** A river's surface (meters): well below the slow altitude, so its valley shows. */
+/** A river's surface (meters): well below the slow altitude, so its valley shows. It is taken on the river's
+ *  axis, so the water lies level from bank to bank and steps down only along its flow. */
 function waterM(L: Lands, x: number, y: number): number {
-  return altAt(L, x, y) - 1.6;
+  const { river } = nearestRiver(L, x, y);
+  if (!river) return altAt(L, x, y) - 1.6;
+  const l = river.line;
+  const along = Math.max(0, Math.min(l.len, (x - l.ax) * l.ux + (y - l.ay) * l.uy));
+  return altAt(L, l.ax + l.ux * along, l.ay + l.uy * along) - 1.6;
 }
 
 /** The ground's height in meters with roads and rivers: roads ride the land smoothly, rivers cut their valleys. */

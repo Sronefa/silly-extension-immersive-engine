@@ -371,7 +371,29 @@ function cliffSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   ctx.fillRect(0, 0, 64, Math.min(4, h));
 }
 
-export const SIDES: Record<string, SidePainter> = { planksSide, bridgeSide, stoneSide, earthSide, rockSide, plasterSide, terraceSide, cliffSide };
+/** Water pouring over a step in a river: streaks of white over blue, foam where it lands. */
+function fallsSide(ctx: Ctx, _p: Params, r: () => number, h: number): void {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#5a8aa6');
+  g.addColorStop(1, '#a8cadc');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, h);
+  for (let k = 0; k < 22; k++) {
+    const x = r() * 64;
+    ctx.fillStyle = rgba('#ffffff', 0.25 + r() * 0.4);
+    ctx.fillRect(x, r() * 3, 0.8 + r() * 1.4, h * (0.5 + r() * 0.5));
+  }
+  ctx.fillStyle = rgba('#ffffff', 0.55);
+  ctx.fillRect(0, 0, 64, 1.6);
+  for (let k = 0; k < 14; k++) {
+    ctx.fillStyle = rgba('#ffffff', 0.5 + r() * 0.4);
+    ctx.beginPath();
+    ctx.ellipse(r() * 64, h - 1 - r() * 3, 2 + r() * 3, 1.2 + r(), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+export const SIDES: Record<string, SidePainter> = { planksSide, bridgeSide, stoneSide, earthSide, rockSide, plasterSide, terraceSide, cliffSide, fallsSide };
 
 function timberWall(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const plaster = str(p, 'plaster', '#d8c7a3');

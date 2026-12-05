@@ -241,6 +241,38 @@ test('the land has height and houses are real buildings, in nine kinds of countr
       await page.getByTestId('iee-game-leave').click();
       await expect(page.getByTestId('iee-game')).toHaveCount(0);
     }
+    if (s.river) {
+      // Down to the river where the road crosses it, a little upstream of the bridge: the water lies level from
+      // bank to bank and only steps down along its flow.
+      const [dx, dy] = s.around[0]!;
+      expect(await act(page, [{ type: 'geo.pos', payload: { x: 3000 + k * 50 + dx * 0.08 + 0.012, y: 3000 + dy * 0.08 } }])).toBeNull();
+      await toHour(page, 11);
+      await openGame(page);
+      await page.waitForTimeout(2500);
+      const river = (await page.evaluate(`(() => {
+        const s = ${G}.session; const g = s.grid; let best = null; let bd = Infinity; let water = 0;
+        for (let r = 2; r < g.rows - 2; r++) for (let c = 2; c < g.cols - 2; c++) {
+          if (!String(g.floor[r * g.cols + c] ?? '').startsWith('water')) continue;
+          water++;
+          const d = Math.hypot(r - s.player.y, c - s.player.x);
+          if (d < bd) { bd = d; best = [r, c]; }
+        }
+        if (!best) return { water };
+        for (let k = 1; k < 12; k++) for (const [a, b] of [[k, 0], [0, k], [-k, 0], [0, -k]]) {
+          const r = best[0] + a; const c = best[1] + b; const i = r * g.cols + c;
+          if (r < 0 || c < 0 || r >= g.rows || c >= g.cols) continue;
+          if (g.walk[i] && !String(g.floor[i] ?? '').startsWith('water')) { s.player.x = c + 0.5; s.player.y = r + 0.5; s.player.z = g.level[i]; return { water, at: [r, c] }; }
+        }
+        return { water };
+      })()`)) as { water: number };
+      console.log(s.name, 'river', JSON.stringify(river));
+      expect(river.water).toBeGreaterThan(50);
+      await page.evaluate(`${G}.renderer.setZoom(0.75)`);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-river.png` });
+      await page.getByTestId('iee-game-leave').click();
+      await expect(page.getByTestId('iee-game')).toHaveCount(0);
+    }
   }
   expect(errors).toEqual([]);
 });
