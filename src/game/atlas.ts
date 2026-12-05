@@ -7,6 +7,9 @@ export interface Frame {
   ox: number;
   oy: number;
   anchors?: Painted['anchors'];
+  /** Canvas pixels per world pixel (S unless the painting says otherwise). */
+  scale?: number;
+  columns?: Painted['columns'];
 }
 
 const PAGE = 2048;
@@ -18,7 +21,7 @@ const PAD = 2;
  * plank tile, a chair facing one way).
  */
 export class Atlas {
-  private pages: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; x: number; y: number; row: number; texture: Texture | null }[] = [];
+  private pages: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; x: number; y: number; row: number; texture: Texture | null; dirty?: boolean }[] = [];
   private pending: { key: string; painted: Painted; page: number; x: number; y: number }[] = [];
   private frames = new Map<string, Frame>();
   private sources = new Map<string, Painted>();
@@ -51,6 +54,7 @@ export class Atlas {
       this.pages.push(page);
     }
     page.ctx.drawImage(painted.canvas, page.x + PAD, page.y + PAD);
+    page.dirty = true;
     this.pending.push({ key, painted, page: this.pages.length - 1, x: page.x + PAD, y: page.y + PAD });
     page.x += w;
     page.row = Math.max(page.row, h);
@@ -58,11 +62,16 @@ export class Atlas {
 
   /** Upload the pages and make the frames. Call once after adding everything. */
   build(): void {
-    for (const p of this.pages) p.texture ??= Texture.from(p.canvas);
+    for (const p of this.pages) {
+      // A page already on the GPU that got new paintings (an atlas kept between views) is uploaded again.
+      if (p.texture && p.dirty) p.texture.source.update();
+      p.texture ??= Texture.from(p.canvas);
+      p.dirty = false;
+    }
     for (const e of this.pending) {
       const page = this.pages[e.page]!;
       const texture = new Texture({ source: page.texture!.source, frame: new Rectangle(e.x, e.y, e.painted.canvas.width, e.painted.canvas.height) });
-      this.frames.set(e.key, { texture, ox: e.painted.ox, oy: e.painted.oy, anchors: e.painted.anchors });
+      this.frames.set(e.key, { texture, ox: e.painted.ox, oy: e.painted.oy, anchors: e.painted.anchors, scale: e.painted.scale, columns: e.painted.columns });
     }
     this.pending = [];
     // The painted canvases are in the pages now; drop them to free memory.

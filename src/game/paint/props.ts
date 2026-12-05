@@ -1,4 +1,6 @@
 import { paintBlock } from '../vehicles';
+import { YARD_PROPS } from './yard';
+import { NATURE_PROPS } from './nature';
 import { PX_PER_M } from '../iso';
 import type { Params, WallPainter } from './tiles';
 import type { Ctx, Painted } from './util';
@@ -570,6 +572,32 @@ const treeOak: PropPainter = (p, seed) => {
   return out;
 };
 
+/** A fruit tree in an orchard: a short crooked trunk, a low round crown with apples (or blossom) in it. */
+const treeApple: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const h = 2.6 + r() * 0.6;
+  const { ctx, out } = standing(110, h * PX_PER_M + 16, 26);
+  const { ox, oy } = out;
+  const bark = str(p, 'bark', '#5e4434');
+  const leaf = jitter(str(p, 'leaf', '#5a8a3c'), r, 0.08);
+  shadow(ctx, ox, oy, 0.75, 0.28);
+  cylinder(ctx, ox, oy, 0, 0, 0.1, 0, h * 0.45, bark);
+  const [cx, cy] = P(ox, oy, 0, 0, h * 0.66);
+  foliage(ctx, cx, cy, 40 + r() * 6, 32 + r() * 5, leaf, r, 14);
+  const fruit = r() < 0.75 ? ['#c8322a', '#d8502a', '#b02a2a'] : ['#d8c040', '#c8b030'];
+  for (let k = 0; k < 14; k++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r());
+    ctx.fillStyle = fruit[Math.floor(r() * fruit.length)]!;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * d * 32, cy + Math.sin(a) * d * 22, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba('#ffffff', 0.4);
+    ctx.fillRect(cx + Math.cos(a) * d * 32 - 1, cy + Math.sin(a) * d * 22 - 1.2, 0.9, 0.9);
+  }
+  return out;
+};
+
 const treePine: PropPainter = (p, seed) => {
   const r = rng(seed);
   const h = 5 + r() * 1.5;
@@ -675,6 +703,57 @@ const well: PropPainter = (p) => {
   return out;
 };
 
+/** A town fountain: a wide stone basin of water, a column with a small bowl spilling into it. */
+const fountain: PropPainter = (p) => {
+  const { ctx, out } = standing(150, 120, 50);
+  const { ox, oy } = out;
+  const stone = str(p, 'stone', '#a8a090');
+  shadow(ctx, ox, oy, 1.05, 0.3);
+  cylinder(ctx, ox, oy, 0, 0, 0.98, 0, 0.5, stone);
+  const water = (r: number, z: number) => {
+    const [cx, cy] = P(ox, oy, 0, 0, z);
+    const rx = (r * 64) / Math.SQRT2;
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
+    g.addColorStop(0, '#5f94b0');
+    g.addColorStop(1, '#2f5a74');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, rx / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Rings where the water falls.
+    ctx.strokeStyle = rgba('#e8f4fa', 0.45);
+    ctx.lineWidth = 0.8;
+    for (const k of [0.35, 0.6]) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx * k, (rx * k) / 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  };
+  water(0.86, 0.48);
+  cylinder(ctx, ox, oy, 0, 0, 0.16, 0.48, 0.85, shade(stone, -0.05));
+  cylinder(ctx, ox, oy, 0, 0, 0.42, 1.3, 0.14, stone);
+  water(0.34, 1.43);
+  cylinder(ctx, ox, oy, 0, 0, 0.07, 1.43, 0.35, shade(stone, 0.05));
+  // The spout and the water spilling over the bowl's rim on every side.
+  const [sx, sy] = P(ox, oy, 0, 0, 1.8);
+  ctx.fillStyle = rgba('#e8f4fa', 0.9);
+  ctx.beginPath();
+  ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgba('#dceef6', 0.7);
+  ctx.lineWidth = 1.2;
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2;
+    const [x0, y0] = P(ox, oy, Math.cos(a) * 0.4, Math.sin(a) * 0.4, 1.42);
+    const [x1, y1] = P(ox, oy, Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.6, y0, x1, y1);
+    ctx.stroke();
+  }
+  return out;
+};
+
 const signpost: PropPainter = (p) => {
   const { ctx, out } = standing(80, 96, 24);
   const { ox, oy } = out;
@@ -748,12 +827,16 @@ export const PROPS: Record<string, PropPainter> = {
   trapdoor,
   looseBoard,
   treeOak,
+  treeApple,
   treePine,
   bush,
   rock,
   well,
+  fountain,
   signpost,
   houseDoor,
+  ...YARD_PROPS,
+  ...NATURE_PROPS,
 };
 
 /* ---------- wall props (flat on the wall, 64 wide, v down from the wall top) ---------- */

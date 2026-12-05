@@ -201,6 +201,53 @@ function planksSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   ctx.fillRect(61.5, 0, 2.5, h);
 }
 
+/** A bridge's side: the deck beam, then posts down into the water with open space between. */
+function bridgeSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  const base = str(p, 'base', '#5e3e24');
+  const dark = str(p, 'dark', '#36200f');
+  // The river seen under the deck: darker in the shade near the beam, glints lower down.
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#16303f');
+  g.addColorStop(1, '#3a6a86');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 9, 64, h - 9);
+  for (let k = 0; k < h / 6; k++) {
+    ctx.fillStyle = rgba('#cfe6f2', 0.12 + r() * 0.12);
+    ctx.fillRect(r() * 60, 14 + r() * Math.max(1, h - 16), 3 + r() * 6, 0.8);
+  }
+  // Posts on the river bed, lit on one side, with a tide line of green near the water.
+  for (const u of [6 + r() * 4, 38 + r() * 4]) {
+    ctx.fillStyle = jitter(base, r, 0.08);
+    ctx.fillRect(u, 9, 7, h - 9);
+    ctx.fillStyle = rgba('#ffffff', 0.14);
+    ctx.fillRect(u, 9, 1.6, h - 9);
+    ctx.fillStyle = rgba('#000000', 0.35);
+    ctx.fillRect(u + 5, 9, 2, h - 9);
+    ctx.fillStyle = rgba('#4e6a2e', 0.5);
+    ctx.fillRect(u, h - Math.min(h - 9, 8), 7, Math.min(h - 9, 8));
+  }
+  // Cross braces between the posts.
+  ctx.strokeStyle = shade(base, -0.15);
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(13, 11);
+  ctx.lineTo(40, Math.min(h - 2, 30));
+  ctx.moveTo(40, 11);
+  ctx.lineTo(13, Math.min(h - 2, 30));
+  ctx.stroke();
+  // The deck beam with plank ends.
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 64, 9);
+  ctx.fillStyle = rgba('#ffffff', 0.12);
+  ctx.fillRect(0, 0, 64, 1.2);
+  for (let u = 2; u < 64; u += 6) {
+    ctx.fillStyle = rgba(dark, 0.6);
+    ctx.fillRect(u, 1.5, 0.8, 5.5);
+  }
+  ctx.fillStyle = rgba(dark, 0.9);
+  ctx.fillRect(0, 8, 64, 1.5);
+}
+
 function stoneSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const base = str(p, 'base', '#6a6660');
   const dark = str(p, 'dark', '#3e3a36');
@@ -243,7 +290,139 @@ function stairHole(ctx: Ctx, p: Params): void {
 }
 
 
-export const SIDES: Record<string, SidePainter> = { planksSide, stoneSide, earthSide, rockSide, plasterSide };
+/** A dry-stone retaining wall under a terrace: unmortared stones of all sizes, a turf cap. */
+function terraceSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  const base = str(p, 'base', '#8a8378');
+  const top = str(p, 'top', '#5f8a3a');
+  ctx.fillStyle = shade(base, -0.55);
+  ctx.fillRect(0, 0, 64, h);
+  for (let v = 3; v < h; ) {
+    const rh = 5 + r() * 4;
+    let u = -r() * 8;
+    while (u < 64) {
+      const w = 6 + r() * 12;
+      ctx.fillStyle = jitter(base, r, 0.16);
+      ctx.beginPath();
+      ctx.roundRect(u + 0.7, v + 0.6, w - 1.4, rh - 1.2, 2.2);
+      ctx.fill();
+      ctx.fillStyle = rgba('#ffffff', 0.12);
+      ctx.fillRect(u + 1.5, v + 0.8, w - 3, 1.1);
+      u += w;
+    }
+    v += rh;
+  }
+  // Moss in the joints near the bottom, the turf cap hanging over the top.
+  for (let k = 0; k < h / 6; k++) {
+    ctx.fillStyle = rgba('#4e6a2e', 0.35);
+    ctx.fillRect(r() * 62, h - r() * Math.min(h, 14), 2 + r() * 3, 1.4);
+  }
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, 64, Math.min(4, h));
+  for (let x = 0; x < 64; x += 3 + r() * 4) {
+    ctx.fillRect(x, 3, 1.4, 1.5 + r() * 3);
+  }
+}
+
+/** A tall earth bank: a turf lip with roots, then layered rock with cracks and clinging tufts. */
+function cliffSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  const soil = str(p, 'base', '#6e5034');
+  const rock = str(p, 'rock', '#7d776e');
+  const top = str(p, 'top', '#5f8a3a');
+  const lip = Math.min(h, 9 + r() * 5);
+  speckle(ctx, r, soil, shade(soil, 0.15), shade(soil, -0.25), Math.ceil(lip * 3), 2);
+  for (let v = lip; v < h; ) {
+    const band = 6 + r() * 9;
+    ctx.fillStyle = jitter(rock, r, 0.1);
+    ctx.fillRect(0, v, 64, band);
+    ctx.fillStyle = rgba('#ffffff', 0.1);
+    ctx.fillRect(0, v, 64, 1.2);
+    ctx.fillStyle = rgba(INK, 0.3);
+    ctx.fillRect(0, v + band - 1.2, 64, 1.2);
+    v += band;
+  }
+  ctx.strokeStyle = rgba(INK, 0.35);
+  ctx.lineWidth = 1;
+  for (let k = 0; k < 2 + h / 30; k++) {
+    let x = r() * 64;
+    let y = lip + r() * Math.max(1, h - lip - 8);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 3; s++) ctx.lineTo((x += (r() - 0.5) * 6), (y += 3 + r() * 4));
+    ctx.stroke();
+  }
+  // Roots under the turf and tufts in the ledges.
+  ctx.strokeStyle = rgba(shade(soil, -0.4), 0.8);
+  for (let k = 0; k < 4; k++) {
+    const x = r() * 64;
+    ctx.beginPath();
+    ctx.moveTo(x, lip - 2);
+    ctx.quadraticCurveTo(x + 3, lip + 3, x + (r() - 0.5) * 6, lip + 5 + r() * 6);
+    ctx.stroke();
+  }
+  for (let k = 0; k < h / 18; k++) {
+    ctx.fillStyle = jitter('#5a7a34', r, 0.15);
+    const x = r() * 60;
+    const y = lip + r() * Math.max(1, h - lip);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2.5 + r() * 2, 1.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, 64, Math.min(4, h));
+}
+
+/** Water pouring over a step in a river: streaks of white over blue, foam where it lands. */
+function fallsSide(ctx: Ctx, _p: Params, r: () => number, h: number): void {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#5a8aa6');
+  g.addColorStop(1, '#a8cadc');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, h);
+  for (let k = 0; k < 22; k++) {
+    const x = r() * 64;
+    ctx.fillStyle = rgba('#ffffff', 0.25 + r() * 0.4);
+    ctx.fillRect(x, r() * 3, 0.8 + r() * 1.4, h * (0.5 + r() * 0.5));
+  }
+  ctx.fillStyle = rgba('#ffffff', 0.55);
+  ctx.fillRect(0, 0, 64, 1.6);
+  for (let k = 0; k < 14; k++) {
+    ctx.fillStyle = rgba('#ffffff', 0.5 + r() * 0.4);
+    ctx.beginPath();
+    ctx.ellipse(r() * 64, h - 1 - r() * 3, 2 + r() * 3, 1.2 + r(), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** The side of a stone bridge over water: coursed stone with an arch, the river seen under it. */
+function archSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  stoneSide(ctx, p, r, h);
+  const ry = Math.max(4, Math.min(h - 8, 30));
+  const g = ctx.createLinearGradient(0, h - ry, 0, h);
+  g.addColorStop(0, '#0e1a22');
+  g.addColorStop(1, '#2e5a74');
+  // The voussoir ring, then the dark under the arch.
+  ctx.fillStyle = shade(str(p, 'base', '#6a6660'), 0.12);
+  ctx.beginPath();
+  ctx.ellipse(32, h, 27, ry + 3, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(32, h, 23, ry, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.strokeStyle = rgba(INK, 0.5);
+  ctx.lineWidth = 0.8;
+  for (let k = 1; k < 9; k++) {
+    const a = Math.PI + (k / 9) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(32 + Math.cos(a) * 23, h + Math.sin(a) * ry);
+    ctx.lineTo(32 + Math.cos(a) * 27, h + Math.sin(a) * (ry + 3));
+    ctx.stroke();
+  }
+  ctx.fillStyle = rgba('#cfe6f2', 0.25);
+  for (let k = 0; k < 4; k++) ctx.fillRect(14 + r() * 30, h - 2 - r() * 6, 4 + r() * 5, 0.8);
+}
+
+export const SIDES: Record<string, SidePainter> = { planksSide, bridgeSide, stoneSide, earthSide, rockSide, plasterSide, terraceSide, cliffSide, fallsSide, archSide };
 
 function timberWall(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const plaster = str(p, 'plaster', '#d8c7a3');
@@ -401,14 +580,12 @@ function pick2(r: () => number, xs: string[]): string {
 function dirt(ctx: Ctx, p: Params, r: () => number): void {
   const base = str(p, 'base', '#8a6a44');
   speckle(ctx, r, base, shade(base, 0.18), shade(base, -0.25), 140, 1.4);
-  // Wheel ruts and pebbles.
-  ctx.strokeStyle = rgba(shade(base, -0.3), 0.45);
-  ctx.lineWidth = 2;
-  for (const y of [20, 44]) {
+  // Trodden patches, darker and lighter, that run on across tiles without lines.
+  for (let k = 0; k < 5; k++) {
+    ctx.fillStyle = rgba(r() < 0.5 ? shade(base, -0.22) : shade(base, 0.14), 0.18 + r() * 0.12);
     ctx.beginPath();
-    ctx.moveTo(0, y + (r() - 0.5) * 3);
-    ctx.lineTo(64, y + (r() - 0.5) * 3);
-    ctx.stroke();
+    ctx.ellipse(r() * 64, r() * 64, 8 + r() * 14, 5 + r() * 8, r() * 3, 0, Math.PI * 2);
+    ctx.fill();
   }
   for (let k = 0; k < 6; k++) {
     ctx.fillStyle = rgba('#b8b0a0', 0.8);
@@ -466,6 +643,36 @@ function mud(ctx: Ctx, p: Params, r: () => number): void {
 function field(ctx: Ctx, p: Params, r: () => number): void {
   const soil = str(p, 'soil', '#6e5034');
   const crop = str(p, 'crop', '#b8a040');
+  if (str(p, 'kind', 'rows') === 'fallow') {
+    // Ploughed and resting: furrows of turned earth, a few weeds.
+    ctx.fillStyle = soil;
+    ctx.fillRect(0, 0, 64, 64);
+    for (let x = 0; x < 64; x += 6) {
+      ctx.fillStyle = shade(soil, -0.18);
+      ctx.fillRect(x, 0, 2, 64);
+      ctx.fillStyle = shade(soil, 0.1);
+      ctx.fillRect(x + 3, 0, 1.5, 64);
+    }
+    ctx.fillStyle = rgba('#5a7a34', 0.8);
+    for (let k = 0; k < 6; k++) ctx.fillRect(r() * 62, r() * 62, 2, 2);
+    return;
+  }
+  if (str(p, 'kind', 'rows') === 'heads') {
+    // Cabbages and greens: rows of round heads on dark soil.
+    ctx.fillStyle = soil;
+    ctx.fillRect(0, 0, 64, 64);
+    for (let x = 5; x < 64; x += 10) {
+      for (let y = 4; y < 64; y += 9) {
+        ctx.fillStyle = jitter(crop, r, 0.12);
+        ctx.beginPath();
+        ctx.arc(x + (r() - 0.5) * 2, y, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rgba(shade(crop, 0.3), 0.8);
+        ctx.fillRect(x - 1, y - 2, 2, 2);
+      }
+    }
+    return;
+  }
   ctx.fillStyle = soil;
   ctx.fillRect(0, 0, 64, 64);
   for (let x = 4; x < 64; x += 8) {
@@ -529,8 +736,21 @@ function earthSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const base = str(p, 'base', '#6e5034');
   const top = str(p, 'top', '#5f8a3a');
   speckle(ctx, r, base, shade(base, 0.15), shade(base, -0.25), Math.ceil(h * 2), 2);
+  // The turf hangs over the bank in a ragged fringe, with a shadow under it.
+  const fringe = Math.min(h, 4);
+  ctx.fillStyle = rgba(INK, 0.22);
+  ctx.fillRect(0, fringe, 64, Math.min(3, h - fringe));
   ctx.fillStyle = top;
-  ctx.fillRect(0, 0, 64, Math.min(4, h));
+  ctx.fillRect(0, 0, 64, fringe);
+  for (let x = 0; x < 64; x += 1.5 + r() * 2.5) {
+    const len = Math.min(h, fringe + 1 + r() * (h > 12 ? 7 : 3));
+    ctx.fillStyle = jitter(top, r, 0.12);
+    ctx.beginPath();
+    ctx.moveTo(x - 1.2, 0);
+    ctx.lineTo(x + 1.2, 0);
+    ctx.lineTo(x + (r() - 0.5) * 1.5, len);
+    ctx.fill();
+  }
 }
 
 function rockSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
@@ -565,7 +785,30 @@ function plasterSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   }
 }
 
-export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat, stairHole, grass, dirt, cobble, sand, snow, mud, field, water, roof };
+/** A kitchen garden: dark soil in rows of cabbages, leeks and beans. */
+function garden(ctx: Ctx, p: Params, r: () => number): void {
+  const soil = str(p, 'soil', '#5a4028');
+  speckle(ctx, r, soil, shade(soil, 0.18), shade(soil, -0.25), 90, 1.6);
+  const greens = ['#4e7a32', '#6a9a3e', '#3e6a3a', '#7aa04a'];
+  for (let y = 6; y < 64; y += 13) {
+    const g = greens[Math.floor(r() * greens.length)]!;
+    for (let x = 5; x < 64; x += 9) {
+      ctx.fillStyle = jitter(g, r, 0.1);
+      ctx.beginPath();
+      ctx.arc(x + (r() - 0.5) * 2, y + (r() - 0.5) * 2, 3.2 + r() * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rgba('#ffffff', 0.15);
+      ctx.beginPath();
+      ctx.arc(x - 1, y - 1, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** Nothing: a building's footprint (the building is painted over it). */
+function none(): void {}
+
+export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat, stairHole, grass, dirt, cobble, sand, snow, mud, field, water, roof, garden, none };
 /** Floors that draw their own borders from the edge mask (others get one painting per variant). */
 export const EDGE_FLOORS = new Set(['rug', 'doormat']);
 

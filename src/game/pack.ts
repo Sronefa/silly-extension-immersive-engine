@@ -108,6 +108,30 @@ export const actorSchema = z.object({
 });
 export type ActorDef = z.infer<typeof actorSchema>;
 
+/** A building's outside (G5+ outdoors): where it stands and how it is built. Painted by game/paint/building.ts. */
+export const buildingSchema = z.object({
+  /** Top-left footprint tile [row, col] and size [rows, cols] (rows run along y, cols along x). */
+  at: cell,
+  size: cell,
+  /** Ground level of its floor (levels). */
+  base: z.number().int(),
+  /** Lowest ground around its visible (south and east) sides, for the foundation (levels). */
+  low: z.number().int().default(0),
+  storeys: z.number().int().min(1).max(4).default(1),
+  /** gable-x: ridge along x; gable-y: ridge along y; hip; flat (with a parapet); dome. */
+  roof: z.enum(['gable-x', 'gable-y', 'hip', 'flat']).default('gable-x'),
+  /** thatch, slate, tile (clay), shingle (wood), stone, turf, flat. */
+  roofMat: z.string().default('thatch'),
+  /** timber (half-timbered plaster), stone, brick, log, adobe, plaster. */
+  walls: z.string().default('timber'),
+  /** What it is used for (home, tavern, smithy, bakery, shop, temple, stable, farm, workshop, warehouse). */
+  use: z.string().default('home'),
+  /** The street door: which face it is in and where along it (meters from the face's west / north end). */
+  door: z.object({ side: z.enum(['+y', '+x']), u: z.number() }).nullable().default(null),
+  seed: z.number().int().default(0),
+});
+export type BuildingDef = z.infer<typeof buildingSchema>;
+
 export const placeSchema = z
   .object({
     id: z.string().min(1),
@@ -116,8 +140,15 @@ export const placeSchema = z
     /** One character per tile; the legend maps it to a floor tile id. `#` or space = nothing (void). */
     legend: z.record(z.string().length(1), z.string()),
     floor: z.array(z.string()).min(1),
-    /** Height level per tile: 0-9 then a-z for 10-35. */
+    /** Height level per tile: 0-9, then a-z for 10-35, then A-Z for 36-61. */
     heights: z.array(z.string()).min(1),
+    /**
+     * Sloped ground (outdoors): per tile one hex digit of corners raised one level above the tile's own level:
+     * 1 = north corner (x, y), 2 = east (x + 1, y), 4 = south (x + 1, y + 1), 8 = west (x, y + 1). 0 is flat.
+     */
+    slopes: z.array(z.string()).optional(),
+    /** Whole buildings seen from outside (outdoors), drawn as one painting over their footprint tiles. */
+    buildings: z.array(buildingSchema).default([]),
     /** Stair tiles: [row, col] and which neighbor is the lower end. */
     stairs: z.array(z.object({ at: cell, down: z.enum(['+x', '-x', '+y', '-y']) })).default([]),
     /** Back walls (the front is cut away): along row 0 (one per column) and along column 0 (one per row). */
@@ -214,7 +245,7 @@ export const placeSchema = z
     });
     p.heights.forEach((row, r) => {
       if (row.length !== cols) ctx.addIssue({ code: 'custom', message: `heights row ${r} has ${row.length} levels, expected ${cols}` });
-      if (!/^[0-9a-z]*$/.test(row)) ctx.addIssue({ code: 'custom', message: `heights row ${r} has characters other than 0-9 and a-z` });
+      if (!/^[0-9a-zA-Z]*$/.test(row)) ctx.addIssue({ code: 'custom', message: `heights row ${r} has characters other than 0-9, a-z and A-Z` });
     });
     if (p.walls.top.length !== cols) ctx.addIssue({ code: 'custom', message: `walls.top needs ${cols} entries` });
     if (p.walls.left.length !== rows) ctx.addIssue({ code: 'custom', message: `walls.left needs ${rows} entries` });
