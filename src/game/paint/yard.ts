@@ -1166,7 +1166,68 @@ const horse: PropPainter = (_p, seed) => {
   return out;
 };
 
+/** A maypole on the village green: a tall striped pole, a garland crown and ribbons pegged out round it. */
+const maypole: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(140, 250, 50);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.2, 0.3);
+  const H = 5.6;
+  const [bx, by] = P(ox, oy, 0, 0, 0);
+  const [tx, ty] = P(ox, oy, 0, 0, H);
+  const ribbons = ['#c83a3a', '#e8c040', '#3a6ac8', '#f0ece0', '#4a9a4a', '#d870a8'];
+  // Ribbons from the crown down to pegs in a ring on the grass (the back half first).
+  const pegs = Array.from({ length: 8 }, (_, k) => {
+    const a = (k / 8) * Math.PI * 2 + r() * 0.2;
+    return { a, p: P(ox, oy, Math.cos(a) * 0.9, Math.sin(a) * 0.9, 0), c: ribbons[k % ribbons.length]! };
+  });
+  const drawRibbon = (q: (typeof pegs)[number]) => {
+    ctx.strokeStyle = q.c;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty + 6);
+    ctx.quadraticCurveTo((tx + q.p[0]) / 2 + 4, (ty + q.p[1]) / 2 + 10, q.p[0], q.p[1]);
+    ctx.stroke();
+    ctx.fillStyle = '#5a4030';
+    ctx.fillRect(q.p[0] - 1, q.p[1] - 3, 2, 4);
+  };
+  for (const q of pegs) if (Math.sin(q.a) + Math.cos(q.a) < 0) drawRibbon(q);
+  // The pole: white with a spiral of red.
+  ctx.fillStyle = '#f0ebe0';
+  ctx.fillRect(bx - 2.5, ty, 5, by - ty);
+  ctx.strokeStyle = '#c83a3a';
+  ctx.lineWidth = 1.6;
+  for (let y = ty + 4; y < by - 2; y += 9) {
+    ctx.beginPath();
+    ctx.moveTo(bx - 2.5, y);
+    ctx.lineTo(bx + 2.5, y + 5);
+    ctx.stroke();
+  }
+  ctx.fillStyle = rgba('#000000', 0.2);
+  ctx.fillRect(bx + 1, ty, 1.5, by - ty);
+  // The crown: a hoop of green garland with flowers.
+  ctx.strokeStyle = '#3e7a34';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(tx, ty + 6, 9, 4, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    ctx.fillStyle = ribbons[k % ribbons.length]!;
+    ctx.beginPath();
+    ctx.arc(tx + Math.cos(a) * 9, ty + 6 + Math.sin(a) * 4, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#e8c040';
+  ctx.beginPath();
+  ctx.arc(tx, ty - 2, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  for (const q of pegs) if (Math.sin(q.a) + Math.cos(q.a) >= 0) drawRibbon(q);
+  return out;
+};
+
 export const YARD_PROPS: Record<string, PropPainter> = {
+  maypole,
   horse,
   ducks,
   reeds,

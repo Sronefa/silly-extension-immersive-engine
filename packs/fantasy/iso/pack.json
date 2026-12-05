@@ -93,6 +93,7 @@
     "chickens": { "name": "hens", "material": "feathers", "heightM": 0.4, "block": false, "verbs": ["shoo them", "look for eggs"], "art": { "paint": "chickens" } },
     "laundry-x": { "name": "washing line", "material": "linen on a line", "heightM": 1.8, "block": true, "verbs": ["feel if it's dry"], "art": { "paint": "laundryX" } },
     "laundry-y": { "name": "washing line", "material": "linen on a line", "heightM": 1.8, "block": true, "verbs": ["feel if it's dry"], "art": { "paint": "laundryY" } },
+    "maypole": { "name": "maypole", "material": "painted ash", "heightM": 5.6, "weightKg": 200, "fade": true, "verbs": ["dance round it", "look up"], "art": { "paint": "maypole" } },
     "horse": { "name": "horse", "material": "horse", "heightM": 1.6, "weightKg": 500, "verbs": ["pat", "look over", "feed"], "art": { "paint": "horse" } },
     "ducks": { "name": "ducks", "material": "feathers", "heightM": 0.3, "block": false, "verbs": ["feed the ducks", "chase them"], "art": { "paint": "ducks" } },
     "lilies": { "name": "lily pads", "material": "water lilies", "heightM": 0.05, "block": false, "verbs": ["pick a flower"], "art": { "paint": "lilies" } },
