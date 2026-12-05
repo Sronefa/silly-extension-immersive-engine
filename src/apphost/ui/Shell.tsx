@@ -7,12 +7,13 @@ import type { AppHost, StoredMessage } from '../host';
 import { PromptPage } from './Backstage';
 import { MemoryPage } from './MemoryPage';
 import { Pictures } from './Pictures';
+import { Worlds } from './Worlds';
 import { AiSetup } from './Setup';
 import { exportSave, importSave, openFileText, saveFileAs } from '../saves';
 import { storyHtml } from './format';
 
 /** Which app page is over the game: none, the settings, or the list of saved stories. */
-export const page = signal<null | 'settings' | 'stories'>(null);
+export const page = signal<null | 'settings' | 'stories' | 'worlds'>(null);
 export const settingsTab = signal<'ai' | 'memory' | 'engine' | 'prompt' | 'about'>('ai');
 
 /** One message, drawn the way SillyTavern draws it (.mes / .mes_text) so the engine's chat view dresses it. */
@@ -206,13 +207,10 @@ function Stories({ host }: { host: AppHost }) {
       <button
         type="button"
         class="iee-app-main iee-app-wide"
-        onClick={() => {
-          page.value = null;
-          void host.newChat();
-        }}
+        onClick={() => (page.value = 'worlds')}
         data-testid="app-new-story"
       >
-        New game
+        New game…
       </button>
       <button
         type="button"
@@ -370,7 +368,7 @@ export function Shell({ host, engine }: { host: AppHost; engine: EngineApp | nul
     document.body.classList.toggle('iee-app-setup', !setUp);
   }, [setUp]);
   // The stories list, once asked for, stays over the engine's title screen.
-  const storiesOpen = page.value === 'stories';
+  const storiesOpen = page.value === 'stories' || page.value === 'worlds';
   useLayoutEffect(() => {
     document.body.classList.toggle('iee-app-stories', storiesOpen);
   }, [storiesOpen]);
@@ -394,7 +392,13 @@ export function Shell({ host, engine }: { host: AppHost; engine: EngineApp | nul
         <button type="button" class="iee-app-icon" aria-label="Settings" onClick={() => (page.value = page.value === 'settings' ? null : 'settings')} data-testid="app-open-settings">
           ⚙
         </button>
-        <div class="iee-app-title">{chat ? 'Journal' : 'Immersive Engine'}</div>
+        {chat ? (
+          <div class="iee-app-title">Journal</div>
+        ) : (
+          <button type="button" class="iee-app-title iee-app-title--button" onClick={() => (page.value = page.value === 'worlds' ? null : 'worlds')} data-testid="app-open-worlds">
+            World: {host.worlds.value.find((w) => w.id === host.selectedWorld.value)?.name ?? 'Aerth'} ▾
+          </button>
+        )}
         <span class="iee-app-topbar__right">
         {chat && engine && (
           <button
@@ -425,6 +429,16 @@ export function Shell({ host, engine }: { host: AppHost; engine: EngineApp | nul
       </main>
       {page.value === 'settings' && <Settings host={host} engine={engine} />}
       {page.value === 'stories' && chat && <Stories host={host} />}
+      {page.value === 'worlds' && (
+        <Worlds
+          host={host}
+          onClose={() => (page.value = chat ? null : 'stories')}
+          onStart={() => {
+            page.value = null;
+            void host.newChat();
+          }}
+        />
+      )}
       <Toasts host={host} />
     </div>
   );

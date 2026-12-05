@@ -52,3 +52,9 @@ debug-signed Android APK on every push that touches the app, as workflow artifac
 - Meaning search: off, on the device (`Xenova/multilingual-e5-small` through transformers.js on WebAssembly; runtime in `app/dist/ort/`, model downloaded once), or a provider's embeddings API (OpenAI-compatible or Gemini).
 - Settings → Journal shows the story tree and facts: edit, write a summary again, forget a fact, close the scene, rebuild.
 - Bench: `npm run memory:bench` (`IEE_BENCH_MODEL_DIR` adds a real embedding model).
+
+## Worlds (phase D)
+
+`src/apphost/worlds.ts`: the world pack format (zod schema), Aerth as the built-in pack, the narrator card a story's
+world gives (`worldCard`), and character card import ("bring a character in"). Format and folder layout:
+[WORLD_PACKS.md](WORLD_PACKS.md); `scripts/pack-world.mjs` bundles a folder. UI: `ui/Worlds.tsx`.

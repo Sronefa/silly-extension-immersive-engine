@@ -13,6 +13,8 @@ import type { SceneView } from '../memory/types';
 import { DEFAULT_MEMORY, DeviceEmbedder, ProviderEmbedder } from './embedders';
 import type { DeviceProgress, MemoryConfig } from './embedders';
 import { AppImages, DEFAULT_IMAGES } from './images';
+import { aerthPack, cardFromPng, guestLore, parseWorldPack, readCharacter, worldCard } from './worlds';
+import type { ImportedCharacter, WorldLoreEntry, WorldPack, WorldSummary } from './worlds';
 import type { ImageConfig } from './images';
 import { buildPromptReport, macros } from './prompt';
 import type { BuiltPrompt, NarratorCard, Persona, PromptTemplates } from './prompt';
@@ -114,7 +116,15 @@ export class AppHost implements HostAdapter {
   /** The last prompt sent, for Backstage. */
   readonly lastPrompt = signal<(BuiltPrompt & { kind: 'reply' | 'regenerate' | 'narration'; at: number }) | null>(null);
 
-  readonly card: NarratorCard = builtinNarrator();
+  /** The engine's own narrator (the Chronicler); a world pack's voice goes over it. */
+  readonly baseCard: NarratorCard = builtinNarrator();
+  /** Installed worlds, and the one a new story starts in. */
+  readonly worlds = signal<WorldSummary[]>([]);
+  readonly selectedWorld = signal('aerth');
+  /** Characters brought into each world (by world id). */
+  readonly guests = signal<Record<string, { name: string; entries: WorldLoreEntry[] }[]>>({});
+  private readonly packs = new Map<string, WorldPack>();
+  private cardCache: { key: string; card: NarratorCard } | null = null;
   readonly prompts = new Map<string, { text: string; options: ExtensionPromptOptions }>();
   readonly commands = new Map<string, { help: string; run: (args: string) => Promise<string> | string }>();
 
@@ -183,6 +193,100 @@ export class AppHost implements HostAdapter {
     this.memory.onChange(() => (this.memoryVersion.value += 1));
   }
 
+  /** The world of the open story (or of the next new one). */
+  worldOf(chat: StoredChat | null = this.chat.value): WorldPack {
+    const id = (chat?.meta.world as string | undefined) ?? (chat ? 'aerth' : this.selectedWorld.value);
+    return this.packs.get(id) ?? this.packs.get('aerth')!;
+  }
+
+  /** The narrator card of the open story: its world's voice and lore, plus the characters brought in. */
+  get card(): NarratorCard {
+    return this.cardFor(this.chat.value);
+  }
+
+  cardFor(chat: StoredChat | null): NarratorCard {
+    const pack = this.worldOf(chat);
+    const guests = this.guests.value[pack.id] ?? [];
+    const key = `${pack.id}|${pack.packVersion}|${guests.map((g) => g.name).join(',')}`;
+    if (this.cardCache?.key !== key)
+      this.cardCache = {
+        key,
+        card: worldCard(
+          this.baseCard,
+          pack,
+          guests.flatMap((g) => g.entries),
+        ),
+      };
+    return this.cardCache.card;
+  }
+
+  private listWorlds(): void {
+    this.worlds.value = [...this.packs.values()].map((p) => ({ id: p.id, name: p.name, tagline: p.tagline, genre: p.genre, builtin: p.id === 'aerth', cover: p.art.cover }));
+  }
+
+  /** Install a world pack (a .ieworld.json file's text); replaces an installed one with the same id. */
+  async importWorld(text: string): Promise<WorldPack> {
+    const pack = parseWorldPack(text);
+    if (pack.id === 'aerth') throw new Error('Aerth is built in and cannot be replaced.');
+    this.packs.set(pack.id, pack);
+    await this.store.set(`world:${pack.id}`, pack);
+    await this.store.set(
+      'worlds',
+      [...this.packs.keys()].filter((id) => id !== 'aerth'),
+    );
+    this.cardCache = null;
+    this.listWorlds();
+    return pack;
+  }
+
+  async removeWorld(id: string): Promise<void> {
+    if (id === 'aerth' || !this.packs.has(id)) return;
+    this.packs.delete(id);
+    await this.store.remove(`world:${id}`);
+    await this.store.set(
+      'worlds',
+      [...this.packs.keys()].filter((x) => x !== 'aerth'),
+    );
+    if (this.selectedWorld.value === id) this.selectWorld('aerth');
+    this.listWorlds();
+  }
+
+  selectWorld(id: string): void {
+    if (!this.packs.has(id)) return;
+    this.selectedWorld.value = id;
+    void this.store.set('selected-world', id);
+  }
+
+  /** Read a character card from a file (PNG with the card inside, or the card JSON). */
+  static readCard(bytes: Uint8Array): ImportedCharacter {
+    const fromPng = cardFromPng(bytes);
+    if (fromPng) return readCharacter(fromPng);
+    let json: unknown;
+    try {
+      json = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw new Error('This file is not a character card.');
+    }
+    return readCharacter(json);
+  }
+
+  /** "Bring a character in": play as them (they become the player), or meet them in a world. */
+  async bringCharacter(ch: ImportedCharacter, mode: 'play' | 'meet', worldId = this.selectedWorld.value): Promise<void> {
+    if (mode === 'play') {
+      this.persona.value = { name: ch.name, description: [ch.description, ch.personality && `Personality: ${ch.personality}`].filter(Boolean).join('\n') };
+      await this.store.set('persona', this.persona.value);
+      return;
+    }
+    const list = (this.guests.value[worldId] ?? []).filter((g) => g.name !== ch.name);
+    this.guests.value = { ...this.guests.value, [worldId]: [...list, { name: ch.name, entries: guestLore(ch) }] };
+    await this.store.set('guests', this.guests.value);
+  }
+
+  async removeGuest(worldId: string, name: string): Promise<void> {
+    this.guests.value = { ...this.guests.value, [worldId]: (this.guests.value[worldId] ?? []).filter((g) => g.name !== name) };
+    await this.store.set('guests', this.guests.value);
+  }
+
   /** The decider slot (Jev): memory writes and the engine's decider; falls back to the side model, then the story model. */
   deciderProfile(): string | undefined {
     const c = this.aiConfig.value;
@@ -212,6 +316,15 @@ export class AppHost implements HostAdapter {
     host.chats.value = ((await stores.app.get('chats')) as ChatSummary[] | undefined) ?? [];
     host.imageConfig.value = { ...DEFAULT_IMAGES, ...((await stores.app.get('image-config')) as Partial<ImageConfig> | undefined) };
     host.templates.value = ((await stores.app.get('prompt-templates')) as PromptTemplates | undefined) ?? {};
+    host.packs.set('aerth', aerthPack(host.baseCard));
+    for (const id of ((await stores.app.get('worlds')) as string[] | undefined) ?? []) {
+      const p = (await stores.app.get(`world:${id}`)) as WorldPack | undefined;
+      if (p) host.packs.set(p.id, p);
+    }
+    host.listWorlds();
+    const sel = (await stores.app.get('selected-world')) as string | undefined;
+    if (sel && host.packs.has(sel)) host.selectedWorld.value = sel;
+    host.guests.value = ((await stores.app.get('guests')) as AppHost['guests']['value'] | undefined) ?? {};
     host.memoryConfig.value = { ...DEFAULT_MEMORY, ...((await stores.app.get('memory-config')) as Partial<MemoryConfig> | undefined) };
     return host;
   }
@@ -416,15 +529,11 @@ export class AppHost implements HostAdapter {
     this.freshChat = null;
     if (fresh && this.chat.value?.id === fresh && this.chat.value.messages.length <= 1) return fresh;
     const now = Date.now();
-    const names = { user: this.persona.value.name, char: this.card.name };
-    const chat: StoredChat = {
-      id: newId(),
-      title: `Story of ${new Date(now).toLocaleDateString()}`,
-      created: now,
-      updated: now,
-      messages: this.card.firstMessage ? [{ id: 0, isUser: false, isSystem: false, name: this.card.name, text: macros(this.card.firstMessage, names), at: now }] : [],
-      meta: {},
-    };
+    const world = this.worldOf(null);
+    const chat: StoredChat = { id: newId(), title: `${world.name}: story of ${new Date(now).toLocaleDateString()}`, created: now, updated: now, messages: [], meta: { world: world.id } };
+    const card = this.cardFor(chat);
+    const names = { user: this.persona.value.name, char: card.name };
+    if (card.firstMessage) chat.messages.push({ id: 0, isUser: false, isSystem: false, name: card.name, text: macros(card.firstMessage, names), at: now });
     await this.saveChat(chat);
     this.open(chat);
     return chat.id;

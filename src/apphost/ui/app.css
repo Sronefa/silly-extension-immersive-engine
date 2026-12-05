@@ -529,3 +529,15 @@ body.iee-app-stories .iee-title {
 .iee-app-journal__open { margin-top: 8px; }
 .iee-app-edit { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .iee-app-edit textarea { width: 100%; }
+
+/* World picker */
+.iee-app-title--button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.iee-app-worlds { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.iee-app-worlds li { display: flex; gap: 6px; align-items: stretch; }
+.iee-app-world { flex: 1; display: flex; gap: 12px; align-items: center; text-align: left; padding: 10px; border-radius: 12px; border: 1px solid rgba(255, 220, 160, 0.25); background: rgba(0, 0, 0, 0.25); color: inherit; cursor: pointer; }
+.iee-app-worlds li.is-on .iee-app-world { border-color: #e8c27a; box-shadow: 0 0 0 2px rgba(232, 194, 122, 0.35) inset; }
+.iee-app-world img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+.iee-app-world__glyph { width: 64px; height: 64px; display: grid; place-items: center; font-size: 34px; border-radius: 8px; background: rgba(232, 194, 122, 0.12); }
+.iee-app-world strong { display: block; font-size: 1.15em; }
+.iee-app-world small { opacity: 0.75; }
+.iee-app-guest { display: flex; flex-direction: column; gap: 6px; }

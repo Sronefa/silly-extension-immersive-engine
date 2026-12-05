@@ -11,6 +11,8 @@ export interface SaveFile {
   bulk: Record<string, unknown>;
   /** The app's lorebooks written for this story. */
   books: Record<string, unknown>;
+  /** The story's world pack, when it is not built in (so the story opens on a device without it). */
+  world?: unknown;
 }
 
 const belongs = (key: string, ids: string[]) => ids.some((id) => id && key.includes(id));
@@ -24,6 +26,8 @@ export async function exportSave(host: AppHost, chatId: string): Promise<{ name:
   const out: SaveFile = { format: 'immersive-engine-save', version: 1, savedAt: new Date().toISOString(), chat, bulk: {}, books: {} };
   for (const k of await bulk.keys()) if (belongs(k, ids)) out.bulk[k] = await bulk.get(k);
   for (const k of await host.store.keys('lore:')) if (belongs(k, ids)) out.books[k] = await host.store.get(k);
+  const pack = chat.meta.world as string | undefined;
+  if (pack && pack !== 'aerth') out.world = await host.store.get(`world:${pack}`);
   const safe = chat.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'story';
   return { name: `${safe}.iesave.json`, text: JSON.stringify(out) };
 }
@@ -40,6 +44,8 @@ export async function importSave(host: AppHost, text: string): Promise<string> {
   if (save?.format !== 'immersive-engine-save' || !save.chat?.id || !Array.isArray(save.chat.messages)) throw new Error('This is not an Immersive Engine save file');
   if (save.version > 1) throw new Error('This save comes from a newer version of the app; update the app first');
   if (host.chat.value?.id === save.chat.id) await host.openChat(null);
+  const pack = save.chat.meta?.world as string | undefined;
+  if (save.world && pack && !host.worlds.value.some((w) => w.id === pack)) await host.importWorld(JSON.stringify(save.world));
   for (const [k, v] of Object.entries(save.bulk ?? {})) await bulk.set(k, v);
   for (const [k, v] of Object.entries(save.books ?? {})) if (k.startsWith('lore:')) await host.store.set(k, v);
   await host.saveChat(save.chat);
@@ -64,23 +70,29 @@ export async function saveFileAs(name: string, text: string): Promise<boolean> {
   return true;
 }
 
-/** Let the player pick a save file; resolves with its text, or null when cancelled. */
-export async function openFileText(): Promise<string | null> {
+/** Let the player pick a file; resolves with its bytes, or null when cancelled. */
+export async function openFileBytes(filter: { name: string; extensions: string[] } = { name: 'Immersive Engine save', extensions: ['json'] }): Promise<Uint8Array | null> {
   if (inTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog');
-    const { readTextFile } = await import('@tauri-apps/plugin-fs');
-    const path = await open({ multiple: false, directory: false, filters: [{ name: 'Immersive Engine save', extensions: ['json'] }] });
-    return typeof path === 'string' ? readTextFile(path) : null;
+    const { readFile } = await import('@tauri-apps/plugin-fs');
+    const path = await open({ multiple: false, directory: false, filters: [filter] });
+    return typeof path === 'string' ? readFile(path) : null;
   }
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.json,application/json';
+    input.accept = filter.extensions.map((e) => `.${e}`).join(',');
     input.onchange = () => {
       const f = input.files?.[0];
       if (!f) return resolve(null);
-      void f.text().then(resolve);
+      void f.arrayBuffer().then((b) => resolve(new Uint8Array(b)));
     };
     input.click();
   });
+}
+
+/** Let the player pick a save file (or another JSON file); resolves with its text, or null when cancelled. */
+export async function openFileText(filter?: { name: string; extensions: string[] }): Promise<string | null> {
+  const bytes = await openFileBytes(filter);
+  return bytes ? new TextDecoder().decode(bytes) : null;
 }
