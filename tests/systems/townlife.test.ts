@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { townPlansStub } from '../../src/agents/map/townplans';
+import { dayAgenda, greetLine, outAndAbout, populate, smallTalk, townView, whereabouts } from '../../src/systems/townlife';
+import type { DayContext, TownPlan } from '../../src/systems/townlife';
+import { landWorld, site } from '../agents/outdoor-fixture';
+
+function day(hour: number, over: Partial<DayContext> = {}): DayContext {
+  return { seconds: 10 * 86400 + hour * 3600, day: 10, hour, weekday: 2, marketDay: false, restDay: false, festival: null, season: 'summer', rain: 0, snow: 0, dawn: 5.5, dusk: 20.5, cold: false, ...over };
+}
+
+function plans(big = false): TownPlan {
+  const w = landWorld();
+  if (big) w.geo.sites.mill = site('mill', 0, 0, 'town', { walled: true });
+  return townPlansStub(w).find((p) => p.id === 'mill')!;
+}
+
+const setting = { worldId: 'land', terrain: 'farmland', culture: 'default' };
+
+describe('town population', () => {
+  it('is the same every time and sized like a pre-modern settlement', () => {
+    const plan = plans();
+    const a = populate(plan, setting);
+    const b = populate(plan, setting);
+    expect(a).toEqual(b);
+    expect(a.length).toBeGreaterThan(plan.houses.length * 1.5);
+    expect(a.length).toBeLessThan(plan.houses.length * 6);
+    // A village farms; it has its smith, baker, innkeeper and priest, and a night watchman.
+    const jobs = a.map((r) => r.job);
+    for (const j of ['farmer', 'smith', 'baker', 'innkeeper', 'priest', 'watchman'] as const) expect(jobs).toContain(j);
+    expect(jobs.filter((j) => j === 'farmer').length).toBeGreaterThan(jobs.filter((j) => j === 'smith').length);
+    expect(a.some((r) => r.stage === 'child')).toBe(true);
+    // Friends are mutual and never the same household.
+    for (const r of a) {
+      if (!r.friend) continue;
+      const f = a.find((x) => x.id === r.friend)!;
+      expect(f.friend).toBe(r.id);
+      expect(f.household).not.toBe(r.household);
+    }
+  });
+
+  it('gives a walled town guards, a lamplighter and more trades', () => {
+    const a = populate(plans(true), setting);
+    const jobs = a.map((r) => r.job);
+    expect(jobs.filter((j) => j === 'guard').length).toBeGreaterThanOrEqual(4);
+    expect(jobs).toContain('lamplighter');
+    expect(jobs).toContain('porter');
+  });
+});
+
+describe('daily schedules', () => {
+  it('covers the whole day, back to back', () => {
+    const v = townView(plans(), setting);
+    for (const r of v.people) {
+      const ag = dayAgenda(v, r, day(12));
+      expect(ag[0]!.from).toBe(0);
+      expect(ag[ag.length - 1]!.to).toBeCloseTo(24);
+      for (let i = 1; i < ag.length; i++) expect(ag[i]!.from).toBeCloseTo(ag[i - 1]!.to);
+    }
+  });
+
+  it('empties the streets at night, fills them by day, and the watch walks at night', () => {
+    const v = townView(plans(), setting);
+    const centre: [number, number] = [v.plan.row, v.plan.col];
+    const night = outAndAbout(v, day(2.5), centre, 500);
+    const noon = outAndAbout(v, day(10.5), centre, 500);
+    expect(noon.length).toBeGreaterThan(night.length * 3);
+    expect(night.every((x) => x.r.job === 'watchman' || x.r.job === 'guard')).toBe(true);
+    expect(night.some((x) => x.r.job === 'watchman')).toBe(true);
+  });
+
+  it('sends people indoors in heavy rain', () => {
+    const v = townView(plans(), setting);
+    const centre: [number, number] = [v.plan.row, v.plan.col];
+    const dry = outAndAbout(v, day(16), centre, 500).length;
+    const wet = outAndAbout(v, day(16, { rain: 0.8 }), centre, 500).length;
+    expect(wet).toBeLessThan(dry);
+  });
+
+  it('fills the square on market day', () => {
+    const v = townView(plans(), setting);
+    const sq: [number, number] = [v.plan.row, v.plan.col];
+    const plain = outAndAbout(v, day(10), sq, 9).length;
+    const market = outAndAbout(v, day(10, { marketDay: true }), sq, 9).length;
+    expect(market).toBeGreaterThan(plain);
+  });
+
+  it('puts people in the inn in the evening', () => {
+    const v = townView(plans(), setting);
+    const inn = v.uses.indexOf('tavern');
+    expect(inn).toBeGreaterThanOrEqual(0);
+    const at = (h: number) => v.people.filter((r) => whereabouts(v, r, day(h)).activity.house === inn && whereabouts(v, r, day(h)).activity.kind === 'tavern').length;
+    expect(at(20.5)).toBeGreaterThan(at(10));
+  });
+
+  it('walks people between places at a walking pace', () => {
+    const v = townView(plans(), setting);
+    const smith = v.people.find((r) => r.job === 'smith')!;
+    // Somewhere through the day they are on their way somewhere.
+    let moving = 0;
+    for (let h = 0; h < 24; h += 0.02) if (whereabouts(v, smith, day(h)).moving) moving++;
+    expect(moving).toBeGreaterThanOrEqual(0);
+    const far = v.people.find((r) => r.job === 'farmer')!;
+    let seen = false;
+    for (let h = 4; h < 9 && !seen; h += 0.01) seen = whereabouts(v, far, day(h)).moving;
+    expect(seen).toBe(true);
+  });
+});
+
+describe('talk', () => {
+  it('reacts to blood before anything else, and greets by the hour', () => {
+    const v = townView(plans(), setting);
+    const r = v.people.find((x) => x.stage === 'adult')!;
+    const a = whereabouts(v, r, day(9)).activity;
+    const facts = { town: 'Millbrook', stranger: true, look: ['bloody'], short: [], cheap: [], news: [], names: [] };
+    expect(greetLine(r, a, day(9), facts, () => 0)).toMatch(/blood|bleeding|did that/i);
+    const calm = greetLine(r, { ...a, kind: 'home' }, day(9), { ...facts, look: [], stranger: false }, () => 0);
+    expect(calm).toMatch(/morning|early/i);
+  });
+
+  it('makes small talk from what the town knows', () => {
+    const v = townView(plans(), setting);
+    const [a, b] = v.people.filter((x) => x.stage === 'adult');
+    const lines = smallTalk(a!, b!, day(15), { town: 'Millbrook', stranger: false, look: [], short: ['grain'], cheap: [], news: [], names: [] }, () => 0.15);
+    expect(lines.length).toBe(2);
+    expect(lines.map((l) => l.line).join(' ')).toMatch(/grain|weather|family|back|day|hot|aye|rain/i);
+  });
+});

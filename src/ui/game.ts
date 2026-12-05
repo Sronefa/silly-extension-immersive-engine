@@ -21,6 +21,7 @@ import type { BarkKind } from '../ai/barks';
 import { chipsJob, cleanChips } from '../ai/chips';
 import { BeatLog, beatPrompt, engineLine } from '../game/beats';
 import { lookWords } from '../game/tavern';
+import { TownLife } from './townlife';
 import { bakePrompt, bakedKey } from '../game/artbake';
 import type { BakedArt } from '../game/artbake';
 import { removeBackground, shrinkImage } from '../media/image';
@@ -111,6 +112,28 @@ function checkBeat(app: EngineApp): void {
 }
 
 /* ---------- bark banks ---------- */
+
+const townLives = new WeakMap<EngineApp, TownLife>();
+function townOf(app: EngineApp): TownLife {
+  let t = townLives.get(app);
+  if (!t) townLives.set(app, (t = new TownLife()));
+  return t;
+}
+
+/** How the player looks to people in the street (for their reactions). */
+function playerLooks(w: NonNullable<EngineApp['world']['value']>): string[] {
+  const worn = Object.values(w.items).filter((i) => i.loc.at === 'worn');
+  const held = Object.values(w.items).filter((i) => i.loc.at === 'hand');
+  const weapon = held.find((i) => i.kind === 'weapon');
+  const p = profile(w.body, w.clock.seconds);
+  return lookWords({
+    wet: w.body.needs.wet,
+    bloody: w.body.wounds.some((x) => x.bleeding > 5) || worn.some((i) => i.state.bloody),
+    armed: weapon ? weapon.name : null,
+    undressed: !worn.some((i) => i.garment?.slots.includes('torso')),
+    heightM: p.heightCm / 100,
+  });
+}
 
 const barkServices = new WeakMap<EngineApp, BarkService>();
 function barksOf(app: EngineApp): BarkService {
@@ -254,18 +277,43 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     },
     looks() {
       const w = world();
-      if (!w) return [];
-      const worn = Object.values(w.items).filter((i) => i.loc.at === 'worn');
-      const held = Object.values(w.items).filter((i) => i.loc.at === 'hand');
-      const weapon = held.find((i) => i.kind === 'weapon');
-      const p = profile(w.body, w.clock.seconds);
-      return lookWords({
-        wet: w.body.needs.wet,
-        bloody: w.body.wounds.some((x) => x.bleeding > 5) || worn.some((i) => i.state.bloody),
-        armed: weapon ? weapon.name : null,
-        undressed: !worn.some((i) => i.garment?.slots.includes('torso')),
-        heightM: p.heightCm / 100,
-      });
+      return w ? playerLooks(w) : [];
+    },
+    town: {
+      folk(origin, size, near, cap) {
+        const w = world();
+        return w ? townOf(app).folk(w, origin, size, near, cap) : [];
+      },
+      greet(id) {
+        const w = world();
+        if (!w) return null;
+        const t = townOf(app);
+        t.look = playerLooks(w);
+        return t.greet(w, id, OutdoorService.here(w));
+      },
+      chat(a, b) {
+        const w = world();
+        return w ? townOf(app).chat(w, a, b, OutdoorService.here(w)) : [];
+      },
+      heard(text) {
+        beatsOf(app).hear(text, Date.now());
+      },
+      meet(id, near) {
+        const w = world();
+        if (!w) return null;
+        const r = townOf(app).meet(w, id, near);
+        if (!r) return null;
+        if (r.patches.length) {
+          const why = app.act(r.patches as never);
+          if (why) {
+            console.warn(LOG, 'meeting not tracked:', why);
+            return null;
+          }
+        }
+        const n = world()?.npcs[r.npcId];
+        if (n) beatsOf(app).push(`stopped ${n.nameKnown ? n.name : n.knownAs} in the street to talk`, false, Date.now());
+        return r.npcId;
+      },
     },
     noticed(id, look) {
       const w = world();

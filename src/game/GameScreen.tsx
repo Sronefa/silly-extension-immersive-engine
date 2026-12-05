@@ -35,6 +35,8 @@ import { loadShown, nextHint, saveShown } from './hints';
 import type { SkyState } from './sky';
 import { CARRIED_LIGHT, ambientFor, sunShare, timeWords } from './sky';
 import { postFor } from './post';
+import { CROWD_CAP, Crowd } from './crowd';
+import type { CrowdPort } from './crowd';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -162,6 +164,8 @@ export interface GameBridge {
   fight?: FightPort & { cards(): Card[]; told(summary: string): void };
   /** A giant stepped on someone who did not get clear (G8): the story tells what it did to them. */
   trampled?(name: string): void;
+  /** The living town outdoors: who is out near the land on screen, their words, and meeting one (returns the story id). */
+  town?: CrowdPort & { meet(id: string, near: [number, number]): string | null };
 }
 
 /** A person the story has here: their look in the creator's words, for a chibi on the map. */
@@ -253,6 +257,8 @@ export interface GameHandle {
   audio: GameAudio;
   /** The sky last applied to the map (living light), for tests. */
   sky?: () => SkyState | null;
+  /** Townsfolk out on the land (outdoors in a settlement), for tests. */
+  crowd?: Crowd | null;
 }
 
 const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
@@ -638,6 +644,11 @@ function PlaceView({
     }
     // Outdoors the land on screen moves on before the player reaches its edge.
     const outside = scene.origin !== null;
+    // Townsfolk out on the land: the living town walks them through their day.
+    const crowd =
+      outside && opts.bridge?.town && scene.origin
+        ? new Crowd(session, { ...opts.bridge.town, alarm: () => !!fight?.active || !!opts.bridge?.town?.alarm?.() }, scene.origin, place.floor.length, (look, h) => specFromActorLook(actorLookSchema.parse(look), h, ITEM_TEMPLATES))
+        : null;
     let lastSky: SkyState | null = null;
     if (outside) session.edgeMargin = 12;
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
@@ -680,7 +691,7 @@ function PlaceView({
       if (!bridge?.people) return;
       const list = bridge.people();
       const want = new Set(list.map((p) => `npc:${p.id}`));
-      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id)) session.removeActor(a.id);
+      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id) && !crowd?.owns(a.id)) session.removeActor(a.id);
       list.forEach((p, i) => {
         const id = `npc:${p.id}`;
         if (session.actors.some((a) => a.id === id)) return;
@@ -795,7 +806,23 @@ function PlaceView({
       }
       if (e.type === 'did' && /^(opened|closed) /.test(e.text)) audio.play('door');
       if (e.type === 'extra') return onExtra(e.verb, e.target);
+      if (e.type === 'talk' && crowd?.owns(e.id)) meetInStreet(e.id, e.name);
       onGameEvent(e, session, bridge, saveLayout);
+    };
+    /** Talking to someone in the street: they stop, turn to you, and become someone the story knows. */
+    const meetInStreet = (actorId: string, name: string) => {
+      const who = crowd?.personOf(actorId);
+      const a = session.actors.find((x) => x.id === actorId);
+      if (!crowd || !who || !a || !bridge?.town) return;
+      const p = session.player;
+      const npcId = bridge.town.meet(who.id, [p.y + scene.origin![0], p.x + scene.origin![1]]);
+      crowd.release(actorId);
+      if (npcId && actorId !== `npc:${npcId}`) {
+        // The same person, now under their story id (the person card and their bark bank follow it).
+        session.removeActor(actorId);
+        const b = session.addActor({ id: `npc:${npcId}`, name, spec: a.spec, at: [a.x, a.y], heightM: a.heightM, pose: 'stand', behavior: 'stand', route: [], wait: 4 });
+        session.lookAt(b, p);
+      } else session.lookAt(a, p);
     };
     /** The tavern's keeper on the map (an `npc:` actor), when there is one. */
     const keeperActor = () => {
@@ -1254,7 +1281,7 @@ function PlaceView({
           showCaption(opts.opening);
         }
         skyTick(true);
-        handle.current = { session, renderer, fight, close, audio, sky: () => lastSky };
+        handle.current = { session, renderer, fight, close, audio, sky: () => lastSky, crowd };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
       })
@@ -1310,6 +1337,7 @@ function PlaceView({
     const prefetched = new Set<string>();
     let nextChatter = performance.now() + 9000 + Math.random() * 8000;
     let lifeScan = 0;
+    let crowdAt = 0;
     let raf2 = 0;
     const say = (actor: string, text: string, now: number) => {
       lastLine.set(actor, text);
@@ -1320,6 +1348,7 @@ function PlaceView({
       const until = now + Math.max(2600, Math.min(6000, text.length * 70));
       bubbles.value = [...bubbles.value.filter((b) => b.actor !== actor).slice(-2), { key: ++bubbleKey, actor, text, until, x: -999, y: -999 }];
     };
+    if (crowd) crowd.onSay = (id, text) => say(id, text, performance.now());
     const noticed = new Set<string>();
     const greetedAt = new Map<string, number>();
     let nextOverheard = performance.now() + 25000;
@@ -1463,6 +1492,11 @@ function PlaceView({
       else if (Math.hypot(pl.x - stepFrom.x, pl.y - stepFrom.y) > 0.7) {
         stepFrom = { x: pl.x, y: pl.y };
         audio.play('step', outside ? 0.8 : 1);
+      }
+      if (crowd && !session.paused) {
+        crowd.cap = CROWD_CAP[actualQuality.value];
+        crowd.update(Math.min(0.1, (now - (crowdAt || now)) / 1000), now);
+        crowdAt = now;
       }
       if (now - lifeScan < 300 || session.paused || fight?.active || !bridge) return;
       lifeScan = now;

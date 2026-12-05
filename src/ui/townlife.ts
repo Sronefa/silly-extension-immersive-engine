@@ -1,0 +1,292 @@
+import { townPlansStub } from '../agents/map/townplans';
+import type { World } from '../core/world';
+import { customsFor, marksHere, townRhythm } from '../systems/living/engine';
+import { realmOf } from '../systems/economy/money';
+import { PLAYER } from '../systems/people/schema';
+import { npcLabel } from '../systems/tracker/views';
+import { siteOf } from '../systems/travel/geo';
+import { dayContext, describe, greetLine, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
+import type { ChatLine, DayContext, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
+import type { CrowdPerson } from '../game/crowd';
+
+/**
+ * The living town for the game view: which settlement the player is in, its people (townsfolk the engine makes
+ * up and the story's own people who live there), who is out near the land on screen, what they say, and meeting
+ * one of them (they become a story person the AI can talk as).
+ */
+
+const DAY = 86400;
+
+/** A story person met in the street gets a stable id from their place in the town. */
+export function npcIdOf(residentId: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < residentId.length; i++) h = Math.imul(h ^ residentId.charCodeAt(i), 16777619);
+  return `tl-${(h >>> 0).toString(36)}`;
+}
+
+const JOB_WORDS: [RegExp, JobId][] = [
+  [/\bsmith|forge|farrier/i, 'smith'],
+  [/\bbaker|bakery/i, 'baker'],
+  [/\b(inn|tavern)\s?keeper|landlord|landlady|publican|barkeep/i, 'innkeeper'],
+  [/\bbarmaid|serving|waitress|server/i, 'server'],
+  [/\bguard|soldier|sergeant|watch captain/i, 'guard'],
+  [/\bwatchman/i, 'watchman'],
+  [/\bpriest|priestess|cleric|monk|nun|acolyte/i, 'priest'],
+  [/\bfarmer|farmhand|peasant/i, 'farmer'],
+  [/\bmerchant|shopkeeper|trader|chandler|grocer/i, 'shopkeeper'],
+  [/\bcarpenter|joiner/i, 'carpenter'],
+  [/\bweaver|tailor|seamstress/i, 'weaver'],
+  [/\bfisher/i, 'fisher'],
+  [/\bwoodcutter|forester/i, 'woodcutter'],
+  [/\bshepherd|herder|goatherd/i, 'herder'],
+  [/\bbeggar/i, 'beggar'],
+  [/\bstable/i, 'stablehand'],
+];
+
+interface Cached {
+  key: string;
+  view: TownView;
+}
+
+export class TownLife {
+  private plans: { key: string; list: TownPlan[] } | null = null;
+  private views = new Map<string, Cached>();
+  private sayRoll = 0;
+
+  /** The settlements' street plans (TEMPORARY stub until the map generator exports them). */
+  plansOf(world: Readonly<World>): TownPlan[] {
+    const key = `${world.id}|${Object.keys(world.geo.sites).length}|${Object.keys(world.places).length}`;
+    if (this.plans?.key !== key) this.plans = { key, list: townPlansStub(world) };
+    return this.plans.list;
+  }
+
+  /** The settlement whose streets are around a spot (global tiles), if any. */
+  townAt(world: Readonly<World>, at: [number, number]): TownPlan | null {
+    let best: TownPlan | null = null;
+    let bd = Infinity;
+    for (const p of this.plansOf(world)) {
+      const d = Math.hypot(at[0] - p.row, at[1] - p.col) - p.R;
+      if (d < 90 && d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /** A town's people: the made-up townsfolk and the story's people who live there. */
+  view(world: Readonly<World>, plan: TownPlan): TownView {
+    const own = Object.values(world.npcs).filter((n) => !n.id.startsWith('tl-') && n.status !== 'dead' && siteOf(world, n.placeId)?.placeId === plan.id);
+    const key = `${world.id}|${own.map((n) => `${n.id}:${n.description.length}`).join(',')}`;
+    const hit = this.views.get(plan.id);
+    if (hit && hit.key === key) return hit.view;
+    const site = world.geo.sites[plan.id];
+    const culture = customsFor(world, realmOf(world) ?? plan.id).culture;
+    const base = townView(plan, { worldId: world.id, terrain: site?.coast ? 'coast' : (site?.terrain ?? 'farmland'), culture });
+    // The story's people live here too: each gets a home, a trade from how they are described, and a day.
+    const homes = plan.houses.filter((h) => base.uses[h.n] === 'home');
+    const extra: Resident[] = own.map((n, i) => {
+      const text = `${n.name} ${n.knownAs} ${n.description}`;
+      const job = JOB_WORDS.find(([re]) => re.test(text))?.[1] ?? 'none';
+      const workUse = job === 'smith' ? 'smithy' : job === 'baker' ? 'bakery' : job === 'innkeeper' || job === 'server' ? 'tavern' : job === 'priest' ? 'temple' : job === 'shopkeeper' ? 'shop' : null;
+      const work = workUse ? plan.houses.find((h) => base.uses[h.n] === workUse)?.n ?? null : null;
+      const h = homes.length ? homes[(hashOf(n.id) + i) % homes.length]!.n : 0;
+      const female = /\b(she|her|woman|girl|lady|wife|mother|daughter|sister|maid)\b/i.test(text);
+      const old = /\b(old|elder|aged|grey-haired|white-haired)\b/i.test(text);
+      const young = /\b(boy|girl|child|kid)\b/i.test(text);
+      const age = young ? 10 : old ? 64 : 34;
+      return {
+        id: `npc#${n.id}`,
+        town: plan.id,
+        household: 10000 + i,
+        name: n.name,
+        surname: '',
+        sex: female ? 'female' : 'male',
+        age,
+        stage: young ? 'child' : old ? 'elder' : 'adult',
+        job,
+        home: work ?? h,
+        workHouse: work,
+        traits: /drunk|drink/i.test(text) ? ['drinker'] : [],
+        friend: null,
+        look: { sex: female ? 'female' : 'male', tone: 30, hair: 'brown', hairLength: female ? 50 : 12, hairStyle: 'loose', eyes: 'brown', muscle: 50, fat: 40, wears: female ? ['chemise', 'dress:blue', 'shoes'] : ['linen-shirt', 'wool-tunic:brown', 'breeches', 'leather-boots'], holds: [], mood: 'calm' },
+        heightM: young ? 1.3 : female ? 1.62 : 1.74,
+        npcId: n.id,
+      } satisfies Resident;
+    });
+    const view = townView(plan, base.setting, extra);
+    this.views.set(plan.id, { key, view });
+    return view;
+  }
+
+  /** The town around the player's spot, with the day it is living. */
+  here(world: Readonly<World>, at: [number, number]): { view: TownView; day: DayContext } | null {
+    const plan = this.townAt(world, at);
+    if (!plan) return null;
+    const day = dayContext(world, plan);
+    // Tests and demos can ask for clear skies (the same switch the game's weather effects read).
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('iee:game:weather') === 'clear') {
+      day.rain = 0;
+      day.snow = 0;
+    }
+    return { view: this.view(world, plan), day };
+  }
+
+  /** Whether a resident is a story person the player is with right now (the story places them, not the town). */
+  private present(world: Readonly<World>, r: Resident): boolean {
+    const id = r.npcId ?? npcIdOf(r.id);
+    return world.scene.present.includes(id);
+  }
+
+  private labelOf(world: Readonly<World>, r: Resident): { actorId: string; name: string } | null {
+    const id = r.npcId ?? (world.npcs[npcIdOf(r.id)] ? npcIdOf(r.id) : null);
+    const n = id ? world.npcs[id] : undefined;
+    if (n?.status === 'dead') return null;
+    if (n) return { actorId: `npc:${n.id}`, name: npcLabel(n) };
+    return { actorId: `town:${r.id}`, name: knownAsOf(r) };
+  }
+
+  /** Everyone out on the land on screen (origin and size in tiles), nearest the player first. */
+  folk(world: Readonly<World>, origin: [number, number], size: number, near: [number, number], cap: number): CrowdPerson[] {
+    const h = this.here(world, near);
+    if (!h) return [];
+    const { view, day } = h;
+    const out: (CrowdPerson & { d: number })[] = [];
+    const m = 6;
+    const inWin = (t: [number, number]) => t[0] >= origin[0] - m && t[1] >= origin[1] - m && t[0] < origin[0] + size + m && t[1] < origin[1] + size + m;
+    for (const r of view.people) {
+      const w = whereabouts(view, r, day);
+      if (!w.out) {
+        // Not out, but still walking to a door that is on screen: keep them until they are in.
+        continue;
+      }
+      if (!inWin(w.at)) continue;
+      if (this.present(world, r)) continue;
+      const label = this.labelOf(world, r);
+      if (!label) continue;
+      const dark = day.hour < day.dawn - 0.3 || day.hour > day.dusk + 0.3;
+      const holds = [...new Set([...r.look.holds, ...(w.activity.holds ?? []), ...(dark && r.stage !== 'child' && !w.activity.holds?.length ? ['lantern'] : [])])].slice(0, 2);
+      const wet = day.rain >= 0.3 || day.snow >= 0.3;
+      const wears = wet && !r.look.wears.some((x) => x.startsWith('hood')) ? [...r.look.wears, 'hood:dark brown'] : r.look.wears;
+      const left = w.leftHouse !== null && w.moving ? w.leftHouse : null;
+      const door = left !== null ? view.plan.houses[left]?.door : undefined;
+      const fresh = left !== null && (day.hour - w.activity.from) * 3600 < 120;
+      out.push({
+        id: r.id,
+        actorId: label.actorId,
+        name: label.name,
+        heightM: r.heightM,
+        look: { ...r.look, wears, holds, mood: wet ? 'tired' : r.look.mood },
+        at: w.at,
+        to: w.to,
+        moving: w.moving,
+        kind: w.activity.kind,
+        loop: w.activity.loop,
+        enter: w.activity.house !== null,
+        leftDoor: fresh && door ? [door[0] + 0.5, door[1] + 0.5] : null,
+        partner: w.activity.kind === 'chat' ? r.friend : null,
+        hurry: wet || day.cold,
+        d: Math.hypot(w.at[0] - near[0], w.at[1] - near[1]),
+      });
+    }
+    return out
+      .sort((a, b) => a.d - b.d)
+      .slice(0, cap)
+      .map(({ d: _d, ...p }) => p);
+  }
+
+  private facts(world: Readonly<World>, view: TownView): TalkFacts {
+    const now = world.clock.seconds;
+    const place = world.places[view.plan.id];
+    const stranger = !!place && (place.firstVisited === null || now - place.firstVisited < 2 * DAY) && (world.people.reputation[`${view.plan.id}|${PLAYER}`]?.fame ?? 0) < 20;
+    const shocks = world.economy.shocks.filter((s) => s.from <= now && s.until >= now);
+    const news = [...townRhythm(world).filter((l) => !/bell|dark|asleep/i.test(l)), ...marksHere(world).map((m) => m.text)].slice(0, 4);
+    const names = view.people.filter((r) => r.stage !== 'child').slice(0, 40).map((r) => r.name);
+    return {
+      town: view.plan.name,
+      stranger,
+      look: this.look,
+      short: shocks.filter((s) => s.factor >= 1.4).map((s) => (s.category === 'all' ? 'goods' : s.category)),
+      cheap: shocks.filter((s) => s.factor <= 0.8).map((s) => s.category),
+      news,
+      names,
+    };
+  }
+
+  /** How the player looks now (set by the bridge from the tracker). */
+  look: string[] = [];
+
+  private roll = () => {
+    this.sayRoll = (this.sayRoll * 1103515245 + 12345 + Math.floor(Math.random() * 1000)) >>> 0;
+    return (this.sayRoll % 10000) / 10000;
+  };
+
+  greet(world: Readonly<World>, id: string, at: [number, number]): string | null {
+    const h = this.here(world, at);
+    const r = h?.view.byId.get(id);
+    if (!h || !r) return null;
+    const w = whereabouts(h.view, r, h.day);
+    return greetLine(r, w.activity, h.day, this.facts(world, h.view), this.roll);
+  }
+
+  chat(world: Readonly<World>, a: string, b: string, at: [number, number]): ChatLine[] {
+    const h = this.here(world, at);
+    const ra = h?.view.byId.get(a);
+    const rb = h?.view.byId.get(b);
+    if (!h || !ra || !rb) return [];
+    return smallTalk(ra, rb, h.day, this.facts(world, h.view), this.roll);
+  }
+
+  /**
+   * Meeting someone in the street: they become a story person (background, name not yet known) standing with the
+   * player, so the AI can speak as them and remember them. Returns the patches and their NPC id.
+   */
+  meet(world: Readonly<World>, id: string, at: [number, number]): { npcId: string; patches: unknown[] } | null {
+    const h = this.here(world, at);
+    const r = h?.view.byId.get(id);
+    if (!h || !r) return null;
+    const npcId = r.npcId ?? npcIdOf(r.id);
+    const patches: unknown[] = [];
+    const now = world.clock.seconds;
+    const doing = whereabouts(h.view, r, h.day).activity.doing;
+    if (!world.npcs[npcId]) {
+      const name = r.surname ? `${r.name} ${r.surname}` : r.name;
+      patches.push({
+        type: 'npc.upsert',
+        payload: {
+          id: npcId,
+          name,
+          knownAs: knownAsOf(r),
+          nameKnown: false,
+          description: `${describe(r, h.view.plan, h.view.uses)} Met in the street, ${doing}. Looks: ${r.look.hair} hair, wearing ${r.look.wears.map((x) => x.replace(/-/g, ' ').replace(':', ', ')).join('; ')}.`.slice(0, 1990),
+          placeId: world.places[h.view.plan.id] ? h.view.plan.id : world.player.placeId,
+          status: 'alive',
+          importance: 'background',
+          firstSeen: now,
+          lastSeen: now,
+          secret: '',
+        },
+      });
+    }
+    if (!world.scene.present.includes(npcId)) patches.push({ type: 'scene.present', payload: { ids: [...world.scene.present, npcId] } });
+    return { npcId, patches };
+  }
+
+  /** A line for the narrator about the street (who is about, what they do). */
+  streetBeat(world: Readonly<World>, at: [number, number]): string | null {
+    const h = this.here(world, at);
+    if (!h) return null;
+    const near = h.view.people
+      .map((r) => ({ r, w: whereabouts(h.view, r, h.day) }))
+      .filter((x) => x.w.out && Math.hypot(x.w.at[0] - at[0], x.w.at[1] - at[1]) < 25)
+      .slice(0, 5);
+    if (!near.length) return null;
+    return `Nearby: ${near.map((x) => `${knownAsOf(x.r)} (${x.r.job === 'none' ? x.w.activity.doing : `${jobTitle(x.r.job)}, ${x.w.activity.doing}`})`).join('; ')}.`;
+  }
+}
+
+function hashOf(s: string): number {
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}

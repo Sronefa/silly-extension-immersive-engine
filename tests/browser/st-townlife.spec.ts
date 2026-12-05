@@ -1,0 +1,131 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { openSt } from './helpers';
+
+/**
+ * The living town in a real SillyTavern: a village on the world map is opened in the game at mid-morning and its
+ * townsfolk are out on the street, walking about their day; talking to one makes them a story person standing with
+ * the player; in the small hours the street is nearly empty.
+ */
+
+const S20FE = {
+  viewport: { width: 412, height: 915 },
+  deviceScaleFactor: 2.625,
+  isMobile: true,
+  hasTouch: true,
+  userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G781B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+};
+test.use(S20FE);
+
+const APP_JS = 'globalThis.ImmersiveEngine.app';
+const G = 'globalThis.ImmersiveEngine.game';
+const SHOTS = process.env.IEE_SHOTS ?? 'test-results';
+
+type AppWin = Window & { ImmersiveEngine: { app: { act(patches: unknown[]): string | null } } };
+type StWin = Window & { SillyTavern: { getContext(): { selectCharacterById(id: number): Promise<void> } } };
+
+const act = async (page: Page, patches: unknown[]) => {
+  const why = await page.evaluate((ps) => (window as unknown as AppWin).ImmersiveEngine.app.act(ps), patches);
+  expect(why).toBeNull();
+};
+
+/** Move the clock on to the next given hour of the day. */
+async function toHour(page: Page, hour: number) {
+  const now = (await page.evaluate(`${APP_JS}.world.value.clock.seconds`)) as number;
+  const day = 86400;
+  let at = Math.floor(now / day) * day + hour * 3600;
+  if (at <= now) at += day;
+  await act(page, [{ type: 'clock.set', payload: { seconds: at } }]);
+}
+
+const townsfolk = (page: Page) => page.evaluate(`${G}?.session.actors.filter((a) => a.id.startsWith('town:')).length ?? 0`) as Promise<number>;
+
+async function play(page: Page) {
+  await page.getByTestId('iee-menu').click();
+  await page.getByTestId('iee-tile-play').click();
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+}
+
+test('a living village: townsfolk out by day, met in the street, gone home at night', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Immersive Engine|pixi/i.test(m.text())) errors.push(m.text());
+  });
+  await openSt(page);
+  await page.evaluate(() => (window as unknown as StWin).SillyTavern.getContext().selectCharacterById(0));
+  await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  await expect.poll(() => page.evaluate(`${APP_JS}.activity.value`), { timeout: 60_000 }).toBeNull();
+  await page.evaluate(() => localStorage.removeItem('iee:game:tavern'));
+
+  const tag = Date.now().toString(36);
+  const place = (id: string, name: string, kind: string, parentId: string | null) => ({ id, name, knownAs: '', nameKnown: true, kind, parentId, description: '', firstVisited: null });
+  const VIL = place(`tl-test-village-${tag}`, 'Hollowmere', 'settlement', null);
+  const known = { level: 'seen', bx: 950, by: 950, r: 0, source: 'seen', at: 0 };
+  const was = (await page.evaluate(`({ place: ${APP_JS}.world.value.player.placeId, pos: ${APP_JS}.world.value.geo.pos, clock: ${APP_JS}.world.value.clock.seconds })`)) as {
+    place: string | null;
+    pos: { x: number; y: number };
+    clock: number;
+  };
+  await act(page, [
+    { type: 'place.upsert', payload: VIL },
+    { type: 'player.move', payload: { placeId: VIL.id } },
+    { type: 'geo.site', payload: { placeId: VIL.id, x: 950, y: 950, altM: 60, terrain: 'farmland', climate: null, coast: false, walled: false, known } },
+    { type: 'geo.pos', payload: { x: 950, y: 950 } },
+  ]);
+  await toHour(page, 10.5);
+  // Clear skies for the test: weather that day could keep folk indoors.
+  await page.evaluate(() => localStorage.setItem('iee:game:weather', 'clear'));
+
+  await play(page);
+  await expect(page.getByTestId('iee-game-place')).toHaveText('Hollowmere');
+  // Townsfolk come out onto the street around the player.
+  await expect.poll(() => townsfolk(page), { timeout: 20_000 }).toBeGreaterThan(3);
+  const busy = await townsfolk(page);
+  // And they move: someone is walking somewhere.
+  await expect
+    .poll(() => page.evaluate(`${G}.session.actors.some((a) => a.id.startsWith('town:') && a.moving)`), { timeout: 20_000 })
+    .toBe(true);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${SHOTS}/townlife-morning-phone.png` });
+
+  // Talk to the nearest of them: they stop, and the story knows them now.
+  const who = (await page.evaluate(
+    `(() => { const s = ${G}.session; const p = s.player; const a = s.actors.filter((x) => x.id.startsWith('town:')).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return { id: a.id, name: a.name }; })()`,
+  )) as { id: string; name: string };
+  await page.evaluate(`${G}.session.act({ kind: 'actor', id: '${who.id}' }, 'talk')`);
+  await expect.poll(() => page.evaluate(`${APP_JS}.world.value.scene.present.some((id) => id.startsWith('tl-'))`), { timeout: 10_000 }).toBe(true);
+  const met = (await page.evaluate(`(() => { const w = ${APP_JS}.world.value; const id = w.scene.present.find((x) => x.startsWith('tl-')); return w.npcs[id]; })()`)) as {
+    id: string;
+    knownAs: string;
+    nameKnown: boolean;
+    description: string;
+  };
+  expect(met.nameKnown).toBe(false);
+  expect(met.knownAs).toBe(who.name);
+  expect(met.description).toMatch(/Hollowmere/);
+  // The same person stands there under their story id.
+  expect(await page.evaluate(`${G}.session.actors.some((a) => a.id === 'npc:${met.id}')`)).toBe(true);
+  expect(await page.evaluate(`${G}.session.actors.some((a) => a.id === '${who.id}')`)).toBe(false);
+  // The talk box opens with their name; cancel it.
+  await expect(page.getByTestId('iee-game-describe')).toBeVisible();
+  await page.getByTestId('iee-game-describe').getByText('Cancel').click();
+  await page.getByTestId('iee-game-leave').click();
+
+  // The small hours: almost nobody about.
+  await act(page, [{ type: 'scene.present', payload: { ids: [] } }]);
+  await toHour(page, 2.5);
+  await play(page);
+  await page.waitForTimeout(2500);
+  expect(await townsfolk(page)).toBeLessThan(busy);
+  await page.screenshot({ path: `${SHOTS}/townlife-night-phone.png` });
+  await page.getByTestId('iee-game-leave').click();
+
+  // Put the chat back as it was.
+  await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
+  await act(page, [{ type: 'geo.pos', payload: was.pos }, { type: 'clock.set', payload: { seconds: Math.max(was.clock, (await page.evaluate(`${APP_JS}.world.value.clock.seconds`)) as number) } }]);
+  if (was.place) await act(page, [{ type: 'player.move', payload: { placeId: was.place } }]);
+  await act(page, [{ type: 'npc.remove', payload: { id: met.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
+  expect(errors).toEqual([]);
+});

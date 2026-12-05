@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import packJson from '../../packs/fantasy/iso/pack.json';
+import { OutdoorService } from '../../src/agents/map/outdoor';
+import { townPlansStub } from '../../src/agents/map/townplans';
+import { actorLookSchema, specFromActorLook } from '../../src/game/chibi/spec';
+import { Crowd } from '../../src/game/crowd';
+import { parsePack, parsePlace } from '../../src/game/pack';
+import { PlaceSession } from '../../src/game/session';
+import { ITEM_TEMPLATES } from '../../src/systems/inventory/packs';
+import { TownLife } from '../../src/ui/townlife';
+import { landWorld } from '../agents/outdoor-fixture';
+
+const pack = parsePack(packJson);
+
+function service() {
+  const store = new Map<string, unknown>();
+  const bulk = { get: async (k: string) => store.get(k), set: async (k: string, v: unknown) => void store.set(k, structuredClone(v)), remove: async (k: string) => void store.delete(k) };
+  return new OutdoorService(bulk);
+}
+
+async function street(hour: number) {
+  const w = landWorld();
+  w.clock.seconds = 200 * 86400 + hour * 3600;
+  const o = await service().window(w);
+  const session = new PlaceSession(parsePlace(o.place, pack), pack, { name: 'You' });
+  const life = new TownLife();
+  const crowd = new Crowd(
+    session,
+    {
+      folk: (origin, size, near, cap) => life.folk(w, origin, size, near, cap),
+      greet: (id) => life.greet(w, id, OutdoorService.here(w)),
+      chat: (a, b) => life.chat(w, a, b, OutdoorService.here(w)),
+    },
+    o.origin,
+    o.place.floor.length,
+    (look, h) => specFromActorLook(actorLookSchema.parse(look), h, ITEM_TEMPLATES),
+  );
+  let seed = 7;
+  crowd.rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  return { w, o, session, crowd, life };
+}
+
+function run(s: { session: PlaceSession; crowd: Crowd }, seconds: number) {
+  let now = 1000;
+  for (let t = 0; t < seconds; t += 0.1) {
+    now += 100;
+    s.crowd.update(0.1, now);
+    s.session.update(0.1, { dx: 0, dy: 0 });
+  }
+}
+
+describe('townsfolk on the map', () => {
+  it('the town plans the walkers use match the doors on the drawn land', async () => {
+    const { o, w } = await street(10);
+    const plan = townPlansStub(w).find((p) => p.id === 'mill')!;
+    const drawn = o.place.props.filter((p) => p.id === 'house-door').map((p) => `${p.at[0] + o.origin[0]},${p.at[1] + o.origin[1]}`);
+    expect(drawn.length).toBeGreaterThan(3);
+    const planned = new Set(plan.houses.map((h) => `${h.door[0]},${h.door[1]}`));
+    for (const d of drawn) expect(planned.has(d)).toBe(true);
+  });
+
+  it('puts the people out by day on the street, walking and standing where they can', async () => {
+    const s = await street(10.5);
+    run(s, 20);
+    const folk = s.session.actors.filter((a) => a.id.startsWith('town:'));
+    expect(folk.length).toBeGreaterThan(3);
+    for (const a of folk) expect(s.session.standable(a, a.x, a.y) || a.path !== null).toBe(true);
+    // Some of them walk somewhere.
+    const before = folk.map((a) => [a.x, a.y]);
+    run(s, 10);
+    const moved = folk.filter((a, i) => Math.hypot(a.x - before[i]![0]!, a.y - before[i]![1]!) > 0.5);
+    expect(moved.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the street almost empty in the small hours', async () => {
+    const day = await street(10.5);
+    run(day, 5);
+    const night = await street(2.5);
+    run(night, 5);
+    const n = (s: typeof day) => s.session.actors.filter((a) => a.id.startsWith('town:')).length;
+    expect(n(night)).toBeLessThan(n(day));
+  });
+
+  it('respects the cap for lighter phones', async () => {
+    const s = await street(10.5);
+    s.crowd.cap = 3;
+    run(s, 3);
+    expect(s.session.actors.filter((a) => a.id.startsWith('town:')).length).toBeLessThanOrEqual(3);
+  });
+
+  it('meeting someone makes them a story person standing with you', async () => {
+    const s = await street(10.5);
+    run(s, 3);
+    const a = s.session.actors.find((x) => x.id.startsWith('town:'))!;
+    const person = s.crowd.personOf(a.id)!;
+    const r = s.life.meet(s.w, person.id, [s.o.origin[0] + 30, s.o.origin[1] + 30])!;
+    const up = r.patches[0] as { type: string; payload: { id: string; knownAs: string; nameKnown: boolean; description: string } };
+    expect(up.type).toBe('npc.upsert');
+    expect(up.payload.nameKnown).toBe(false);
+    expect(up.payload.description).toMatch(/Millbrook/);
+    expect(r.patches.some((p) => (p as { type: string }).type === 'scene.present')).toBe(true);
+  });
+});
