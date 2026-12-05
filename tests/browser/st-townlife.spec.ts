@@ -97,6 +97,29 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   expect(await page.evaluate(`${G}.session.critters.length`)).toBeGreaterThan(2);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${SHOTS}/townlife-morning-phone.png` });
+  // The street costs little per frame on a phone: time the crowd's own work for a few seconds.
+  const cost = (await page.evaluate(async (g) => {
+    const c = (globalThis as unknown as { ImmersiveEngine: { game: { crowd: { update: (dt: number, now: number) => void } } } }).ImmersiveEngine.game.crowd;
+    const was = c.update.bind(c);
+    let ms = 0;
+    let n = 0;
+    let worst = 0;
+    c.update = (dt, now) => {
+      const t = performance.now();
+      was(dt, now);
+      const d = performance.now() - t;
+      ms += d;
+      n++;
+      worst = Math.max(worst, d);
+    };
+    await new Promise((r) => setTimeout(r, 4000));
+    c.update = was;
+    void g;
+    return { avg: ms / Math.max(1, n), worst, n, walkers: (c as unknown as { walkers: Map<string, unknown> }).walkers.size };
+  }, G)) as { avg: number; worst: number; n: number; walkers: number };
+  console.log(`crowd cost: ${JSON.stringify(cost)}`);
+  console.log(`street frame: ${JSON.stringify(await page.evaluate(`({ ...${G}.renderer.stats })`))}`);
+  expect(cost.avg).toBeLessThan(2);
   // Among the animals: a look at a yard.
   const yard = (await page.evaluate(`(() => { const c = ${G}.session.critters.find((c) => c.kind === 'hen') ?? ${G}.session.critters[0]; return { x: c.home.x, y: c.home.y }; })()`)) as { x: number; y: number };
   const stand = (await page.evaluate(`${G}.session.nearestFree(${G}.session.player, ${yard.x + 2}, ${yard.y + 2}, 4)`)) as { x: number; y: number } | null;
