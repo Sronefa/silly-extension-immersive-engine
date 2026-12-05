@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromMapPlans, townPlansStub } from '../../src/agents/map/townplans';
-import { dayAgenda, greetLine, happenings, outAndAbout, populate, smallTalk, townView, visitorsToday, whereabouts } from '../../src/systems/townlife';
+import { dayAgenda, greetLine, happenings, outAndAbout, populate, quarrelTalk, smallTalk, townView, visitorsToday, whereabouts } from '../../src/systems/townlife';
 import type { DayContext, TownPlan } from '../../src/systems/townlife';
 import { landWorld, site } from '../agents/outdoor-fixture';
 
@@ -17,6 +17,27 @@ function plans(big = false): TownPlan {
 const setting = { worldId: 'land', terrain: 'farmland', culture: 'default' };
 
 describe('town population', () => {
+  it('grows older with the calendar: children grow up and take a trade, the old pass on', () => {
+    const plan = plans();
+    const now = populate(plan, setting);
+    const later = populate(plan, { ...setting, years: 12 });
+    const before = new Map(now.map((r) => [r.id, r]));
+    for (const r of later) {
+      const was = before.get(r.id);
+      if (!was) continue;
+      expect(r.name).toBe(was.name);
+      expect(r.age).toBe(was.age + 12);
+    }
+    // Small children are now old enough to learn the family trade.
+    const grown = later.filter((r) => (before.get(r.id)?.age ?? 99) < 8 && r.age >= 16);
+    expect(grown.length).toBeGreaterThan(0);
+    expect(grown.every((r) => r.stage === 'adult' && r.job !== 'none' && r.heightM > 1.4)).toBe(true);
+    // Some old folk are gone; nobody who keeps a trade vanishes.
+    expect(later.length).toBeLessThan(now.length + 1);
+    const gone = now.filter((r) => !later.some((x) => x.id === r.id));
+    expect(gone.every((r) => r.job === 'none' && r.age >= 50)).toBe(true);
+  });
+
   it('is the same every time and sized like a pre-modern settlement', () => {
     const plan = plans();
     const a = populate(plan, setting);
@@ -145,6 +166,8 @@ describe('known faces', () => {
     // Someone who remembers what passed between you greets you by how they feel.
     expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, met: true, feel: 'grateful' }, () => 0)).toMatch(/forgotten|owe|welcome/i);
     expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, met: true, feel: 'afraid' }, () => 0)).toMatch(/trouble|eyes|good day/i);
+    // A stranger gets the local greeting, the way people here give it.
+    expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, stranger: true, custom: 'a bow with the palms together' }, () => 0)).toBe('*a bow with the palms together*');
     const [x, y] = v.people.filter((p) => p.stage === 'adult');
     const lines = smallTalk(x!, y!, day(15), { ...base, fame: 40, standing: -30, said: ['the stranger burned the mill'] }, () => 0);
     expect(lines.length).toBe(2);
@@ -209,6 +232,22 @@ describe('town happenings', () => {
     const there = [...fun.who, ...fun.guests].filter((id) => whereabouts(v, v.byId.get(id)!, { ...d.c, hour: 14.5, seconds: d.c.day * 86400 + 14.5 * 3600 }).activity.kind === 'funeral');
     expect(there.length).toBeGreaterThan(0);
     expect(whereabouts(v, v.byId.get(there[0]!)!, { ...d.c, hour: 14.5 }).out).toBe(true);
+  });
+
+  it('the day\'s quarrel is shouted out in the street, and a drunk is put out of the inn at closing', () => {
+    const v = townView(plans(), setting);
+    const q = days(v, 200).find((x) => x.hs.some((h) => h.kind === 'quarrel'))!;
+    const row = q.hs.find((h) => h.kind === 'quarrel')!;
+    const shouting = Array.from({ length: 8 }, (_, i) => 16.5 + i * 0.25).some((hour) =>
+      row.who.every((id) => whereabouts(v, v.byId.get(id)!, { ...q.c, hour, seconds: q.c.day * 86400 + hour * 3600 }).activity.kind === 'quarrel'),
+    );
+    expect(shouting).toBe(true);
+    expect(quarrelTalk(() => 0)[0]!.lead).toBe(true);
+    const d = days(v, 200).find((x) => x.hs.some((h) => h.kind === 'thrown-out'))!;
+    const sot = v.byId.get(d.hs.find((h) => h.kind === 'thrown-out')!.who[0]!)!;
+    const at = whereabouts(v, sot, { ...d.c, hour: 23.2, seconds: d.c.day * 86400 + 23.2 * 3600 });
+    expect(at.activity.kind).toBe('drunk');
+    expect(at.out).toBe(true);
   });
 
   it('a peddler comes in from the road, sells on the square, and lodges at the inn', () => {

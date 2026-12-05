@@ -19,6 +19,8 @@ export interface TalkFacts {
   news: string[];
   /** Names of other townsfolk and story people here, for gossip. */
   names: string[];
+  /** The local way of greeting (the culture's customs), shown as a gesture to a stranger. */
+  custom?: string;
   /** How known the player is in this town (0..100) and how well liked (-100..100), and what is said of them. */
   fame?: number;
   standing?: number;
@@ -99,6 +101,8 @@ export function greetLine(r: Resident, a: Activity, c: DayContext, f: TalkFacts,
     if (/tiny/.test(look)) return one(['Oh! Didn’t see you down there.', 'Mind you don’t get stepped on, little one.'], p);
     if (/giant/.test(look)) return one(['Gods above...', 'Mind the roofs!'], p);
   }
+  // A sickness going round: a cough, and people keep their distance.
+  if (c.sick && c.sick.share >= 0.05 && p() < 0.3) return one(child ? ['*sniffles*', 'Mama says don’t come close.'] : ['*coughs into a sleeve*', `Keep your distance, ${c.sick.name} is going round.`, 'Not too close, friend. Half the street’s abed.', '*a hacking cough*'], p);
   // Known faces: a wanted poster, a bad name or a good one, someone met before.
   if (f.wanted && !child && p() < 0.6) return one(a.kind === 'patrol' || a.kind === 'guard' ? ['You there! Your face is on the board.', 'Halt. You match a description.'] : ['That’s the one from the notice...', 'Gods, it’s them. From the poster.', '*looks away quickly*'], p);
   const fame = f.fame ?? 0;
@@ -108,13 +112,18 @@ export function greetLine(r: Resident, a: Activity, c: DayContext, f: TalkFacts,
   if (f.met && f.feel && p() < 0.75) return one(FEEL[f.feel], p);
   if (f.met && !child && p() < 0.5) return one(['You again! Good day.', 'Back, are you?', 'Ah, it’s you.'], p);
   const bank: string[] = [];
+  if (a.kind === 'stall' && f.short.length && p() < 0.5) return one([`Not much today. ${cap(f.short[0]!)}’s scarce, and dear.`, `This is all I have. No ${f.short[0]} to be had.`], p);
   if (a.kind === 'stall' && f.cheap.length) bank.push(`${cap(f.cheap[0]!)} is cheap today, come and see!`);
   if (a.kind === 'cry' && f.news.length) return `Hear ye, hear ye! ${f.news[Math.floor(p() * f.news.length)]}`;
   // Mourners keep it short and quiet.
   if (a.kind === 'funeral') return one(WORK_LINES.funeral!, p);
   bank.push(...(WORK_LINES[a.kind] ?? []));
   if (!child) bank.push(...timeGreeting(c), ...weatherLine(c));
-  if (f.stranger && !child) bank.push('New in town?', `Welcome to ${f.town}.`, 'Haven’t seen you before.');
+  if (f.stranger && !child) {
+    // The local greeting, as people here give it to someone new.
+    if (f.custom && p() < 0.35) return `*${f.custom}*`;
+    bank.push('New in town?', `Welcome to ${f.town}.`, 'Haven’t seen you before.');
+  }
   if (!bank.length) return null;
   return one(bank, p);
 }
@@ -160,4 +169,15 @@ export function smallTalk(a: Resident, b: Resident, c: DayContext, f: TalkFacts,
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Two neighbours at it over the fence line: loud enough for the street to hear, and worth repeating. */
+export function quarrelTalk(p: Pick): ChatLine[] {
+  const opener = one(['That fence is a foot onto my land and you know it!', 'Your goats were in my cabbages again!', 'You moved the boundary stone, you thief!'], p);
+  return [
+    { who: 0, line: opener, lead: true },
+    { who: 1, line: one(['Liar! My father set that fence!', 'Keep your voice down, the whole street can hear!', 'Prove it, then!'], p), lead: false },
+    { who: 0, line: one(['I’ll have the reeve on you!', 'Say that again, I dare you!', 'We’ll see what the council says!'], p), lead: false },
+    { who: 1, line: one(['Go on, then! *slams the gate*', 'Bah! *storms off*', '*spits* Get off my step!'], p), lead: false },
+  ];
 }

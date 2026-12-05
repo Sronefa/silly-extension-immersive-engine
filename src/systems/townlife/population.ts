@@ -15,6 +15,8 @@ export interface TownSetting {
   culture: string;
   /** House uses already fixed by the story (a story building that is the inn). */
   fixed?: Record<number, HouseUse>;
+  /** Whole years since the town's people were first drawn: everyone is that much older, children grow up. */
+  years?: number;
 }
 
 /* ---------- names ---------- */
@@ -233,6 +235,7 @@ export function populate(plan: TownPlan, s: TownSetting): Resident[] {
   const set = NAMES[s.culture] ?? NAMES.default!;
   const out: Resident[] = [];
   const roll = (...k: (string | number)[]) => stableRoll(s.worldId, 'pop', plan.id, ...k);
+  const years = Math.max(0, Math.floor(s.years ?? 0));
   const coast = /coast/.test(s.terrain);
   const forest = /forest|jungle/.test(s.terrain);
   const hills = /hills|mountain/.test(s.terrain);
@@ -257,9 +260,12 @@ export function populate(plan: TownPlan, s: TownSetting): Resident[] {
     household++;
     const hr = (...x: (string | number)[]) => roll('h', h.n, ...x);
     const surname = pickOf(set.sur, hr('sur'));
-    const add = (sex: 'female' | 'male', age: number, job: JobId, workHouse: number | null): Resident => {
+    const add = (sex: 'female' | 'male', born: number, job: JobId, workHouse: number | null): Resident | null => {
       const id = `${plan.id}#${k++}`;
       const r = (key: string) => stableRoll(s.worldId, 'res', id, key);
+      // Ages run on with the calendar; an old parent who keeps no trade does not live for ever.
+      const age = born + years;
+      if (job === 'none' && age >= 16 && age > 76 + r('span') * 16) return null;
       const stage: Stage = age < 16 ? 'child' : age >= 58 ? 'elder' : 'adult';
       const traits = TRAITS.filter((t, i) => r(`t${i}`) < (t === 'drinker' ? 0.18 : t === 'devout' ? 0.25 : 0.12)).slice(0, 3);
       const res: Resident = {
@@ -296,7 +302,7 @@ export function populate(plan: TownPlan, s: TownSetting): Resident[] {
     // A town office goes to a household that runs no building (so none is lost to the smithy or a farm).
     const office = !owner && use !== 'farm' && k > 0 && offices.length && hr('office') < (plan.big ? 0.35 : 0.2) ? offices.shift()! : null;
     const headJob: JobId = owner ?? office ?? (use === 'farm' ? 'farmer' : fromPool(hr('job')));
-    const head = add(headSex, headAge, headJob, owner ? h.n : null);
+    add(headSex, headAge, headJob, owner ? h.n : null);
     if (couple) {
       const sex2: 'female' | 'male' = headSex === 'male' ? 'female' : 'male';
       const age2 = Math.max(18, headAge + Math.floor((hr('age2') - 0.5) * 10));
@@ -308,12 +314,11 @@ export function populate(plan: TownPlan, s: TownSetting): Resident[] {
     for (let i = 0; i < kids; i++) {
       const age = Math.max(1, Math.min(headAge - 17, Math.floor(hr('kage', i) * Math.min(19, headAge - 17))));
       const sex: 'female' | 'male' = hr('ksex', i) < 0.5 ? 'female' : 'male';
-      // From thirteen, children learn the family trade.
-      const job: JobId = age >= 13 ? (owner ? 'apprentice' : headJob === 'farmer' ? 'farmhand' : hr('kj', i) < 0.5 ? 'apprentice' : 'farmhand') : 'none';
+      // From thirteen, children learn the family trade (and grow into it as the years pass).
+      const job: JobId = age + years >= 13 ? (owner ? 'apprentice' : headJob === 'farmer' ? 'farmhand' : hr('kj', i) < 0.5 ? 'apprentice' : 'farmhand') : 'none';
       add(sex, age, job, job === 'apprentice' && owner ? h.n : null);
     }
     if (headAge > 38 && hr('elder') < 0.25) add(hr('esex') < 0.6 ? 'female' : 'male', 60 + Math.floor(hr('eage') * 18), 'none', null);
-    void head;
   }
   // Any office not filled by a household goes to a lodger in the last homes.
   const homes = plan.houses.filter((h) => uses[h.n] === 'home');
@@ -323,7 +328,7 @@ export function populate(plan: TownPlan, s: TownSetting): Resident[] {
     const id = `${plan.id}#${k++}`;
     const r = (key: string) => stableRoll(s.worldId, 'res', id, key);
     const sex: 'female' | 'male' = job === 'guard' || job === 'watchman' ? (r('sex') < 0.15 ? 'female' : 'male') : r('sex') < 0.4 ? 'female' : 'male';
-    const age = job === 'beggar' ? 30 + Math.floor(r('age') * 40) : 20 + Math.floor(r('age') * 30);
+    const age = (job === 'beggar' ? 30 + Math.floor(r('age') * 40) : 20 + Math.floor(r('age') * 30)) + years;
     const stage: Stage = age >= 58 ? 'elder' : 'adult';
     out.push({ id, town: plan.id, household: ++household, name: pickOf(sex === 'female' ? set.f : set.m, r('name')), surname: pickOf(set.sur, r('sur')), sex, age, stage, job, home: h.n, workHouse: null, traits: [], friend: null, look: lookFor(set, sex, age, stage, job, r), heightM: heightFor(sex, age, r('height')), npcId: null });
   }

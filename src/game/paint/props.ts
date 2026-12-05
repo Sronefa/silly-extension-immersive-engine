@@ -280,7 +280,9 @@ const stall: PropPainter = (p, seed) => {
     cloth: ['#3a5a9a', '#9a3a3a', '#d8c8a0', '#4a7a4a'],
   };
   const pal = colors[goods] ?? colors.wares!;
-  for (let i = 0; i < 9; i++) {
+  // A bare stall in a shortage: a couple of things left on the board.
+  const heaped = p.bare === true ? 2 : 9;
+  for (let i = 0; i < heaped; i++) {
     const x = -W + 0.2 + r() * (W - 0.2) * 2;
     const y = -D + 0.15 + r() * (D - 0.15) * 2;
     const c = pal[Math.floor(r() * pal.length)]!;

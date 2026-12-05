@@ -205,7 +205,7 @@ export function workSpan(r: Resident, c: DayContext, parent?: Resident): [number
 
 function key(c: DayContext): string {
   const wet = c.rain >= 0.65 ? 2 : c.rain >= 0.35 || c.snow >= 0.35 ? 1 : 0;
-  return `${c.day}|${wet}|${c.festival ?? ''}|${c.cold ? 1 : 0}|${c.marketDay ? 1 : 0}|${c.restDay ? 1 : 0}`;
+  return `${c.day}|${wet}|${c.festival ?? ''}|${c.cold ? 1 : 0}|${c.marketDay ? 1 : 0}|${c.restDay ? 1 : 0}|${c.sick ? Math.round(c.sick.share * 100) : 0}`;
 }
 
 /** A person's whole day, as back-to-back blocks from midnight to midnight. */
@@ -221,6 +221,8 @@ export function dayAgenda(v: TownView, r: Resident, c: DayContext): Activity[] {
 
 function buildAgenda(v: TownView, r: Resident, c: DayContext): Activity[] {
   if (r.job === 'peddler' || r.job === 'minstrel') return visitorDay(v, r, c);
+  // Down with the sickness going round: abed at home all day (by order of the council, and by their own body).
+  if (isSick(v, r, c)) return [{ kind: 'sleep', house: r.home, spot: null, doing: `sick in bed with ${c.sick!.name}`, from: 0, to: 24 }];
   return withHappenings(v, r, c, errands(v, r, c, dayPlan(v, r, c)));
 }
 
@@ -675,4 +677,11 @@ export function streetWords(v: TownView, c: DayContext): string {
   if (share < 0.12) return c.rain >= 0.35 ? 'A few people hurry through the rain.' : 'A few people are about.';
   if (share < 0.25) return 'The streets are busy with people going about their day.';
   return c.marketDay ? 'The market crowds the square; the streets are full.' : 'The town is bustling.';
+}
+
+/** Whether this person is among those down with the sickness going round today (the share grows and wanes). */
+export function isSick(v: TownView, r: Resident, c: DayContext): boolean {
+  if (!c.sick || r.job === 'guard' || r.job === 'watchman') return false;
+  // Who falls ill stays ill a few days: the roll is per person per three-day spell.
+  return stableRoll(v.setting.worldId, 'sick', r.id, Math.floor(c.day / 3)) < c.sick.share;
 }

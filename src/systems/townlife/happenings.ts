@@ -10,7 +10,7 @@ import type { TownView } from './schedule';
  * and the day (nothing stored), so everyone in town agrees on them and the story can be told of them.
  */
 
-export type HappeningKind = 'wedding' | 'peddler' | 'minstrel' | 'newborn' | 'quarrel' | 'lost-animal' | 'funeral';
+export type HappeningKind = 'wedding' | 'peddler' | 'minstrel' | 'newborn' | 'quarrel' | 'lost-animal' | 'funeral' | 'thrown-out';
 
 export interface Happening {
   kind: HappeningKind;
@@ -95,6 +95,11 @@ function make(v: TownView, c: DayContext): Happening[] {
     const b = a ? pick(adults.filter((r) => r.household !== a.household), 'qb') : undefined;
     if (a && b) out.push({ kind: 'quarrel', news: `${full(a)} and ${full(b)} came to shouting over a fence line`, who: [a.id, b.id], guests: [] });
   }
+  // Closing time at the inn: now and then a drinker who would not go home is put out in the street.
+  if (inn >= 0 && roll('drunk') < 0.3) {
+    const sot = pick(adults.filter((r) => r.traits.includes('drinker') && r.npcId === null && r.job !== 'guard' && r.job !== 'watchman'), 'dk');
+    if (sot) out.push({ kind: 'thrown-out', news: `${full(sot)} got thrown out of the inn at closing, drunk as a lord`, who: [sot.id], guests: [] });
+  }
   if (roll('goat') < 0.08) {
     const farmer = pick(adults.filter((r) => r.job === 'farmer' || r.job === 'herder'), 'gf');
     const beast = pick(['goat', 'pig', 'ewe', 'heifer'], 'gb')!;
@@ -150,6 +155,26 @@ export function putBlock(A: Activity[], a: Activity): Activity[] {
 export function withHappenings(v: TownView, r: Resident, c: DayContext, A: Activity[]): Activity[] {
   const hs = happenings(v, c);
   if (!hs.length || r.household < 0) return A;
+  // The day's quarrel, played out: the two meet at the fence line between their houses in the late afternoon.
+  const row = hs.find((h) => h.kind === 'quarrel' && h.who.includes(r.id));
+  if (row) {
+    const [a, b] = row.who.map((id) => v.byId.get(id));
+    if (a && b) {
+      const da = doorstep(v, a.home);
+      const db = doorstep(v, b.home);
+      const mid: Tile = [(da[0] + db[0]) / 2, (da[1] + db[1]) / 2];
+      const side = r.id === a.id ? -0.7 : 0.7;
+      const from = 16.5 + stableRoll(v.setting.worldId, 'row-at', row.who.join('+'), c.day) * 1.5;
+      A = putBlock(A, { kind: 'quarrel', house: null, spot: [mid[0], mid[1] + side], doing: `shouting at ${(r.id === a.id ? b : a).name}`, from, to: from + 0.5 });
+    }
+  }
+  const sot = hs.find((h) => h.kind === 'thrown-out' && h.who.includes(r.id));
+  const tavern = v.uses.indexOf('tavern');
+  if (sot && tavern >= 0) {
+    const d = doorstep(v, tavern);
+    A = putBlock(A, { kind: 'tavern', house: tavern, spot: null, doing: 'drinking at the inn', from: 20, to: 23 });
+    A = putBlock(A, { kind: 'drunk', house: null, spot: [d[0] + 1.2, d[1] + 0.4], doing: 'thrown out of the inn, too drunk to stand straight', from: 23, to: 23.6 });
+  }
   const fun = hs.find((h) => h.kind === 'funeral');
   if (fun && (fun.who.includes(r.id) || fun.guests.includes(r.id))) A = mourn(v, r, c, A, fun.who.includes(r.id));
   const wed = hs.find((h) => h.kind === 'wedding');
