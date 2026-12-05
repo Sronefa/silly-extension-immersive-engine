@@ -321,6 +321,13 @@ test('a walled town: guards on their rounds, the crier on the square, beggars an
     await page.evaluate(`${G}.session.act({ kind: 'actor', id: '${beggar}' }, 'x:alms')`);
     await expect.poll(() => page.evaluate(`${APP_JS}.world.value.actions.some((a) => /coin to .* beggar/.test(a.text))`), { timeout: 10_000 }).toBe(true);
   }
+  // Market day: a seller calls their wares to whoever comes by.
+  const seller = (await page.evaluate(`(() => { const w = [...${G}.crowd.walkers.values()].find((w) => w.person.kind === 'stall' && !w.actor.path); return w ? { x: w.actor.x, y: w.actor.y } : null; })()`)) as { x: number; y: number } | null;
+  if (seller) {
+    const near = (await page.evaluate(`${G}.session.nearestFree(${G}.session.player, ${seller.x + 2}, ${seller.y + 1}, 3)`)) as { x: number; y: number };
+    await page.evaluate(`${G}.session.placePlayer(${near.x}, ${near.y})`);
+    await expect(page.getByTestId('iee-game-bubble').filter({ hasText: /bread|Apples|Turnips|field|look|prices|market/ }).first()).toBeVisible({ timeout: 30_000 });
+  }
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${SHOTS}/townlife-walled-town-phone.png` });
   // A theft under the watch's nose: the nearest guard runs the thief down and takes hold of them.

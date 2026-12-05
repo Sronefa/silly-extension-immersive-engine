@@ -42,6 +42,13 @@ export interface CrowdPerson {
   feel?: 'warm' | 'cold' | 'afraid' | 'grateful' | 'angry' | null;
 }
 
+/** Sellers calling their wares, by what they hold (bread, apples) or anything else. */
+const WARES: Record<string, string[]> = {
+  bread: ['Fresh bread! Still warm!', 'Loaves, rolls, a honey cake!', 'Bread here, baked at dawn!'],
+  apple: ['Apples, sweet and crisp!', 'Turnips, onions, good greens!', 'Fresh from the field, come see!'],
+  any: ['Come and look, no harm in looking!', 'Fair prices, friend!', 'Best in the market, ask anyone!', 'You there, have a look!'],
+};
+
 const SONGS = ['♪ ♫ ♪', '♪ Oh the river runs down to the sea… ♪', '♫ Fill the cup and fill it high… ♫', '♪ ♪ ♫', '♪ My love wears a ribbon of green… ♪'];
 const CHEERS = ['To the happy couple!', 'Long life to them both!', 'A kiss! A kiss!', 'Ha! Look at them blush!'];
 
@@ -108,6 +115,7 @@ export class Crowd {
   private nextSync = 0;
   private nextChat = 0;
   private globalGreet = 0;
+  private nextWares = 0;
   private talking: { a: Walker; b: Walker; lines: { who: 0 | 1; line: string; lead: boolean }[]; at: number } | null = null;
   /** People who just came on: counts for the stats overlay and tests. */
   spawned = 0;
@@ -315,6 +323,15 @@ export class Crowd {
         const home = this.local(w.person.to);
         this.walkTo(w, { x: home.x + (this.rand() - 0.5) * 3, y: home.y + (this.rand() - 0.5) * 3 }, false);
       } else this.faceNearest(w);
+      // A seller calls out to a passer-by now and then (one voice at a time across the market).
+      const p = this.session.player;
+      const now = performance.now();
+      if (k === 'stall' && now >= this.nextWares && Math.hypot(a.x - p.x, a.y - p.y) < 8 && this.rand() < 0.35) {
+        this.nextWares = now + 7000 + this.rand() * 6000;
+        const holds = ((w.person.look as { holds?: string[] }).holds ?? []) as string[];
+        const bank = WARES[holds.find((h) => WARES[h]) ?? 'any']!;
+        this.onSay(a.id, bank[Math.floor(this.rand() * bank.length)]!);
+      }
       w.idle = 3 + this.rand() * 5;
       return;
     }
