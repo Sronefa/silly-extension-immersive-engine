@@ -192,6 +192,8 @@ cast on `fantasy 2`): Wenna teaches Glow, a cast from chat leaves an echo, the M
 research project is started, the player swears to Aurel and prays, a crypt costs sanity and the Mind tab shows it, the
 Crafts screen lists the stew everyone knows, and a reload keeps it all.
 
+`tests/browser/st-townlife.spec.ts` checks the living town: a village opened at mid-morning has townsfolk out and walking, talking to one makes them a story person, in the small hours the street is nearly empty, and on market day stalls stand around the square. `tests/systems/townlife.test.ts` and `tests/game/crowd.test.ts` cover the population, the schedules and the walkers in Node.
+
 `tests/browser/st-game-look.spec.ts` checks the game mode on a phone-sized screen: the narrator card, its lorebook
 and the persona are installed and connected; switching the engine off and on removes and restores the game look
 (the player's inline theme is never written) and opens the narrator with the Traveler persona; SillyTavern's icons

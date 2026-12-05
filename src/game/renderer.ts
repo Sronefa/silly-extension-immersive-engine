@@ -28,6 +28,8 @@ import { EDGE_FLOORS, FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall }
 import { S, hashString } from './paint/util';
 import type { Actor, MoveInput, PlaceSession, Target, VehicleBody } from './session';
 import { paintVehicle } from './vehicles';
+import { paintCritter } from './critters';
+import type { Critter } from './critters';
 import { sizeZoom } from './session';
 
 /** Full: everything; balanced: no tilt-shift, lower resolution; light: no finishing pass, fewer particles, 30 fps. */
@@ -157,6 +159,8 @@ export class IsoRenderer {
   /** A light the player carries (torch, lantern), following them. */
   private carried: Light | null = null;
   private carriedKey = '';
+  /** Lanterns other people carry (the night watch, folk out after dark), by actor id. */
+  private readonly held = new Map<string, Light>();
   private field: LightField | null = null;
   private fieldBuf: Uint8Array | null = null;
   private fieldTex: Texture | null = null;
@@ -179,6 +183,9 @@ export class IsoRenderer {
   private vehicleViews: { v: VehicleBody; sprite: Sprite; key: string }[] = [];
   private vehiclesVersion = -1;
   private readonly vehicleTextures = new Map<string, Frame>();
+  private critterViews = new Map<string, { c: Critter; sprite: Sprite; key: string }>();
+  private crittersVersion = -1;
+  private readonly critterTextures = new Map<string, Frame>();
   private hadStreaks = false;
   private readonly decalLayer = new Graphics();
   private decalsVersion = -1;
@@ -741,6 +748,60 @@ export class IsoRenderer {
     }
   }
 
+  /** A town's animals: one small placeholder painting per kind, color, facing and pose. */
+  private critterFrame(c: Critter): { frame: Frame; key: string } {
+    const alongX = Math.abs(c.dir.x) >= Math.abs(c.dir.y);
+    const sign = (alongX ? c.dir.x : c.dir.y) >= 0 ? 1 : -1;
+    const k = `${c.kind}:${c.color}:${alongX ? 'x' : 'y'}:${sign}:${c.rest && !c.moving ? 1 : 0}`;
+    let f = this.critterTextures.get(k);
+    if (!f) {
+      const painted = paintCritter(c.kind, c.color, alongX, sign, c.rest && !c.moving);
+      f = { texture: Texture.from(painted.canvas), ox: painted.ox, oy: painted.oy };
+      this.critterTextures.set(k, f);
+    }
+    return { frame: f, key: k };
+  }
+
+  private syncCritters(): void {
+    if (this.crittersVersion !== this.session.crittersVersion) {
+      this.crittersVersion = this.session.crittersVersion;
+      const want = new Set(this.session.critters.map((c) => c.id));
+      for (const [id, v] of this.critterViews) {
+        if (want.has(id)) continue;
+        v.sprite.destroy();
+        this.critterViews.delete(id);
+      }
+      for (const c of this.session.critters) {
+        const have = this.critterViews.get(c.id);
+        if (have) {
+          have.c = c;
+          continue;
+        }
+        const { frame, key: k } = this.critterFrame(c);
+        const sprite = frameSprite(frame);
+        this.sorted.addChild(sprite);
+        this.critterViews.set(c.id, { c, sprite, key: k });
+      }
+    }
+    for (const v of this.critterViews.values()) {
+      const c = v.c;
+      const visible = this.shows(c.x, c.y);
+      v.sprite.visible = visible;
+      if (!visible) continue;
+      const { frame, key: k } = this.critterFrame(c);
+      if (k !== v.key) {
+        v.sprite.texture = frame.texture;
+        v.sprite.anchor.set((frame.ox * S) / frame.texture.width, (frame.oy * S) / frame.texture.height);
+        v.key = k;
+      }
+      const hop = c.moving ? Math.abs(Math.sin(c.stride * (c.kind === 'hen' ? 14 : 8))) * 1.2 : 0;
+      const pos = toScreen(c.x, c.y, c.z);
+      v.sprite.position.set(pos.x, pos.y - hop);
+      const [r, cc] = tileOf(c.x, c.y);
+      v.sprite.zIndex = key(r, cc, 300, c.x + c.y);
+    }
+  }
+
   /** Blood on the floor: placeholder ellipses until the pack has decal art. */
   private syncDecals(): void {
     if (this.decalsVersion === this.session.decalsVersion) return;
@@ -921,6 +982,7 @@ export class IsoRenderer {
     this.syncFog();
     this.syncActorList();
     this.syncVehicles();
+    this.syncCritters();
     this.syncDecals();
     for (const v of this.actors) this.syncActor(v, dt);
     if (this.session.streaks.length || this.streakLayer.children.length || this.hadStreaks) {
@@ -961,7 +1023,40 @@ export class IsoRenderer {
       // Worked out again every quarter meter walked (the light field is in half meters).
       if (Math.hypot(p.x - this.carried.pos.x, p.y - this.carried.pos.y) > 0.25) this.moveLight(this.carried, at, z);
     }
+    for (const [id, l] of this.held) {
+      const a = this.session.actors.find((x) => x.id === id);
+      if (!a) continue;
+      const z = a.z + (l.def.heightM * (a.heightM / 1.7)) / LEVEL_M;
+      if (Math.hypot(a.x - l.pos.x, a.y - l.pos.y) > 0.3) this.moveLight(l, toScreen(a.x, a.y, z), z);
+    }
     this.renderLights();
+  }
+
+  /**
+   * Lights carried by others (a lantern at night): one per actor id, following them. Ids not listed go out.
+   * The screen keeps the list short (the nearest few), since every step they take relights the field.
+   */
+  setHeldLights(list: { id: string; def: LightDef }[]): void {
+    const want = new Set(list.map((x) => x.id));
+    for (const [id, l] of this.held) {
+      if (want.has(id)) continue;
+      l.glow?.destroy();
+      const i = this.lights.indexOf(l);
+      if (i >= 0) this.lights.splice(i, 1);
+      this.held.delete(id);
+      this.lightsDirty = true;
+    }
+    for (const { id, def } of list) {
+      if (this.held.has(id)) continue;
+      const a = this.session.actors.find((x) => x.id === id);
+      if (!a) continue;
+      const z = a.z + (def.heightM * (a.heightM / 1.7)) / LEVEL_M;
+      this.held.set(id, this.addLight(def, toScreen(a.x, a.y, z), -1, 'held', z));
+    }
+  }
+
+  get heldLights(): number {
+    return this.held.size;
   }
 
   /** Outdoors thousands of tiles and trees: only those on screen are drawn. Interiors are small and skip it. */
@@ -1114,6 +1209,9 @@ export class IsoRenderer {
       return this.atlas.opaque(t, l.x + sp.anchor.x * t.frame.width, l.y + sp.anchor.y * t.frame.height);
     };
     const people = [...this.actors].sort((a, b) => b.root.zIndex - a.root.zIndex);
+    // Someone passing in front (a townsman, a dog at your heels) does not steal a tap square on yourself.
+    const me = people.find((v) => v.actor === this.session.player);
+    if (me?.root.visible && inBox(me.body, 0.4)) return { kind: 'self' };
     for (const v of people) {
       if (!v.root.visible || !inBox(v.body, 0.3)) continue;
       return v.actor === this.session.player ? { kind: 'self' } : { kind: 'actor', id: v.actor.id };
@@ -1475,6 +1573,7 @@ export class IsoRenderer {
     for (const v of this.actors) v.sheet.destroy();
     for (const t of this.itemTextures.values()) t.texture.destroy(true);
     for (const t of this.vehicleTextures.values()) t.texture.destroy(true);
+    for (const t of this.critterTextures.values()) t.texture.destroy(true);
     this.atlas.destroy();
   }
 }

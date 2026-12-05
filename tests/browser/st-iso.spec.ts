@@ -419,6 +419,8 @@ test('the map agent plans an inn, and the game builds it: rooms, doors, stairs a
   await page.evaluate(`${G}.session.walkTo(${up.at[1] + 0.5}, ${up.at[0] + 0.5})`);
   await expect(page.getByTestId('iee-game-place')).toHaveText('The Gilded Gull, upper floor', { timeout: 30_000 });
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  // The new storey's view takes a moment to hand itself over after the title changes.
+  await expect.poll(() => page.evaluate(`!!${G} && ${G}.session.place.rooms.some((r) => r.name === 'guest room')`), { timeout: 15_000 }).toBe(true);
   expect(await page.evaluate(`${G}.session.place.rooms.map((r) => r.name)`)).toEqual(expect.arrayContaining(['guest room', "the keeper's room"]));
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/iso-upstairs-phone.png' });
@@ -654,11 +656,16 @@ test('G7: rides a horse through the village, then sails a ship and goes ashore',
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'test-results/iso-horse-phone.png' });
   // Ride with the keyboard for a moment: the horse covers ground.
+  // (The village has townsfolk and market stalls about now: if one stands in the way, ride the other way.)
   const kb = page.keyboard;
-  await kb.down('KeyD');
-  await page.waitForTimeout(1500);
-  await kb.up('KeyD');
-  const rode = (await page.evaluate(`(() => { const v = ${G}.session.riding; return Math.hypot(v.x - ${horseAt.x}, v.y - ${horseAt.y}); })()`)) as number;
+  let rode = 0;
+  for (const key of ['KeyD', 'KeyA', 'KeyS', 'KeyW']) {
+    await kb.down(key);
+    await page.waitForTimeout(1500);
+    await kb.up(key);
+    rode = (await page.evaluate(`(() => { const v = ${G}.session.riding; return Math.hypot(v.x - ${horseAt.x}, v.y - ${horseAt.y}); })()`)) as number;
+    if (rode > 2) break;
+  }
   expect(rode).toBeGreaterThan(2);
   // Dismount from the self ring: the horse stays where it was left, on the map.
   const me = (await page.evaluate(`${G}.renderer.screenOfTarget({ kind: 'self' })`)) as { x: number; y: number };

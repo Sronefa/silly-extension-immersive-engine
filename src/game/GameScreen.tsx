@@ -35,6 +35,10 @@ import { loadShown, nextHint, saveShown } from './hints';
 import type { SkyState } from './sky';
 import { CARRIED_LIGHT, ambientFor, sunShare, timeWords } from './sky';
 import { postFor } from './post';
+import { CROWD_CAP, Crowd } from './crowd';
+import { Herd, crittersFor } from './critters';
+import type { CritterHome } from './critters';
+import type { CrowdPort } from './crowd';
 import { FightPanel, FightPopover, Floaters, fightPop, fightSig, fightVer, floatText, floatWord } from './FightUi';
 
 export interface GameOptions {
@@ -52,6 +56,16 @@ export interface GameOptions {
   /** The first time this world is played: the camera eases in on this line of narration. */
   opening?: CaptionLine[] | null;
   onClose?: () => void;
+}
+
+/** Someone inside a building by their day (the inn's guests and staff). */
+export interface InsidePerson {
+  id: string;
+  actorId: string;
+  name: string;
+  heightM: number;
+  look: Record<string, unknown>;
+  kind: string;
 }
 
 /** What the game needs from the tracker and the chat. */
@@ -162,6 +176,22 @@ export interface GameBridge {
   fight?: FightPort & { cards(): Card[]; told(summary: string): void };
   /** A giant stepped on someone who did not get clear (G8): the story tells what it did to them. */
   trampled?(name: string): void;
+  /** The living town outdoors: who is out near the land on screen, their words, and meeting one (returns the story id). */
+  town?: CrowdPort & {
+    meet(id: string, near: [number, number]): string | null;
+    /** Townsfolk inside the building the player is in (by their schedules), or null outside a town's houses. */
+    inside?(): InsidePerson[] | null;
+    /** The households' doors on the land on screen (window coordinates), for their animals. */
+    homes?(origin: [number, number], size: number): CritterHome[];
+    /** The newest crime the player did in this town that the street has not reacted to yet. */
+    crime?(handled: ReadonlySet<string>): { id: string; offense: string; cry: string; severe: boolean } | null;
+    /** Night in the town and whether the player is a stranger there. */
+    mood?(): { night: boolean; stranger: boolean; hour: number } | null;
+    /** The story's buildings on the land whose doors are shut now (out of hours). */
+    shut?(): string[];
+    /** Knocking at a shut door: the answer from inside (a word through the door), or null if nobody is in. */
+    knock?(buildingId: string): string | null;
+  };
 }
 
 /** A person the story has here: their look in the creator's words, for a chibi on the map. */
@@ -253,10 +283,13 @@ export interface GameHandle {
   audio: GameAudio;
   /** The sky last applied to the map (living light), for tests. */
   sky?: () => SkyState | null;
+  /** Townsfolk out on the land (outdoors in a settlement), for tests. */
+  crowd?: Crowd | null;
 }
 
 const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
 
+const ALMS = ['Bless you, bless you!', 'The gods see your kindness.', 'Thank you, thank you kindly.', 'May your road be dry and your purse full.'];
 const paused = signal(false);
 const menuOpen = signal(false);
 const keysOpen = signal(false);
@@ -270,6 +303,8 @@ const rebinding = signal<GameAction | null>(null);
 const prefs = signal<GamePrefs>(loadPrefs());
 const stats = signal<FrameStats | null>(null);
 const actualQuality = signal<Quality>('full');
+/** Animals on the land at each quality tier. */
+const CRITTER_CAP = { full: 36, balanced: 22, light: 10 } as const;
 const toast = signal<string | null>(null);
 const status = signal<'loading' | 'ready' | 'error'>('loading');
 const error = signal<string | null>(null);
@@ -638,6 +673,16 @@ function PlaceView({
     }
     // Outdoors the land on screen moves on before the player reaches its edge.
     const outside = scene.origin !== null;
+    /** Townsfolk the building's crowd put on the map (indoors). */
+    const insideOwned = new Set<string>();
+    // Townsfolk out on the land: the living town walks them through their day.
+    const crowd =
+      outside && opts.bridge?.town && scene.origin
+        ? new Crowd(session, { ...opts.bridge.town, alarm: () => !!fight?.active || !!opts.bridge?.town?.alarm?.() }, scene.origin, place.floor.length, (look, h) => specFromActorLook(actorLookSchema.parse(look), h, ITEM_TEMPLATES))
+        : null;
+    // Their animals: dogs, cats, hens, a pig at a farm.
+    const herd = crowd && opts.bridge?.town?.homes ? new Herd(session, { sound: (kind, d) => d < 30 && audio.play(kind, Math.max(0.12, 1 - d / 28)) }) : null;
+    if (herd && scene.origin) herd.set(crittersFor(opts.bridge!.town!.homes!(scene.origin, place.floor.length), CRITTER_CAP[actualQuality.value]));
     let lastSky: SkyState | null = null;
     if (outside) session.edgeMargin = 12;
     const unwatch = opts.watchPlayer?.((spec) => session.setPlayer(spec));
@@ -680,7 +725,7 @@ function PlaceView({
       if (!bridge?.people) return;
       const list = bridge.people();
       const want = new Set(list.map((p) => `npc:${p.id}`));
-      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id)) session.removeActor(a.id);
+      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id) && !crowd?.owns(a.id) && !insideOwned.has(a.id)) session.removeActor(a.id);
       list.forEach((p, i) => {
         const id = `npc:${p.id}`;
         if (session.actors.some((a) => a.id === id)) return;
@@ -795,7 +840,25 @@ function PlaceView({
       }
       if (e.type === 'did' && /^(opened|closed) /.test(e.text)) audio.play('door');
       if (e.type === 'extra') return onExtra(e.verb, e.target);
+      if (e.type === 'talk' && (crowd?.owns(e.id) || e.id.startsWith('town:'))) meetInStreet(e.id, e.name);
       onGameEvent(e, session, bridge, saveLayout);
+    };
+    /** Talking to someone in the street: they stop, turn to you, and become someone the story knows. */
+    const meetInStreet = (actorId: string, name: string) => {
+      const rid = crowd?.personOf(actorId)?.id ?? (actorId.startsWith('town:') ? actorId.slice(5) : null);
+      const a = session.actors.find((x) => x.id === actorId);
+      if (!rid || !a || !bridge?.town) return;
+      const p = session.player;
+      const near: [number, number] = scene.origin ? [p.y + scene.origin[0], p.x + scene.origin[1]] : [NaN, NaN];
+      const npcId = bridge.town.meet(rid, near);
+      crowd?.release(actorId);
+      insideOwned.delete(actorId);
+      if (npcId && actorId !== `npc:${npcId}`) {
+        // The same person, now under their story id (the person card and their bark bank follow it).
+        session.removeActor(actorId);
+        const b = session.addActor({ id: `npc:${npcId}`, name, spec: a.spec, at: [a.x, a.y], heightM: a.heightM, pose: 'stand', behavior: 'stand', route: [], wait: 4 });
+        session.lookAt(b, p);
+      } else session.lookAt(a, p);
     };
     /** The tavern's keeper on the map (an `npc:` actor), when there is one. */
     const keeperActor = () => {
@@ -803,7 +866,17 @@ function PlaceView({
       return t?.keeperId ? (session.actors.find((a) => a.id === `npc:${t.keeperId}`) ?? null) : null;
     };
     const isHearth = (pr: { def: { art: unknown } }) => !!pr.def.art && typeof pr.def.art === 'object' && (pr.def.art as { paint?: string }).paint === 'hearth';
-    session.extraVerbs = (t) => [...tavernVerbs(t), ...menuVerbs(t)];
+    session.extraVerbs = (t) => [...tavernVerbs(t), ...menuVerbs(t), ...streetVerbs(t)];
+    /** In the street: a coin for a beggar. */
+    const streetVerbs = (t: Target): Verb[] => {
+      if (t.kind === 'actor' && crowd?.personOf(t.id)?.kind === 'beg') return [{ id: 'x:alms', label: 'Give a coin' }];
+      // A shut door of the town: knock, and someone inside may answer.
+      if (t.kind === 'prop' && bridge?.town?.knock) {
+        const pr = session.grid.props[t.index];
+        if (pr?.id === 'house-door' && pr.locked && typeof pr.params.building === 'string') return [{ id: 'x:knock', label: 'Knock' }];
+      }
+      return [];
+    };
     /** Menus inside Play: a person's card from tapping them, crafts and cooking at the place itself. */
     const menuVerbs = (t: Target): Verb[] => {
       if (!bridge?.openSheet) return [];
@@ -825,8 +898,8 @@ function PlaceView({
           if (!job) out.push({ id: 'x:work', label: 'Ask for work' });
           else if (job.done) out.push({ id: 'x:paid', label: 'Job done' });
         }
-        if (t.id.startsWith('patron:') || (t.id.startsWith('npc:') && (!k || t.id !== k.id))) out.push({ id: 'x:dice', label: 'Dice' });
-        if (plates.value?.carrying && t.id.startsWith('patron:')) out.push({ id: 'x:serve', label: 'Serve a plate' });
+        if (t.id.startsWith('patron:') || t.id.startsWith('town:') || (t.id.startsWith('npc:') && (!k || t.id !== k.id))) out.push({ id: 'x:dice', label: 'Dice' });
+        if (plates.value?.carrying && (t.id.startsWith('patron:') || t.id.startsWith('town:'))) out.push({ id: 'x:serve', label: 'Serve a plate' });
       } else if (t.kind === 'prop') {
         const pr = session.grid.props[t.index];
         if (!pr) return out;
@@ -846,6 +919,22 @@ function PlaceView({
         return;
       }
       switch (verb) {
+        case 'x:alms': {
+          bridge?.did?.(`gave a coin to ${name}, a beggar in the street`);
+          audio.play('coin');
+          say(t.kind === 'actor' ? t.id : 'player', ALMS[Math.floor(Math.random() * ALMS.length)]!, performance.now());
+          return;
+        }
+        case 'x:knock': {
+          const pr = t.kind === 'prop' ? session.grid.props[t.index] : undefined;
+          const b = pr && typeof pr.params.building === 'string' ? pr.params.building : null;
+          if (!b) return;
+          audio.play('knock');
+          const answer = bridge?.town?.knock?.(b) ?? null;
+          bridge?.did?.(`knocked at a shut door${answer ? ', and someone answered from inside' : ''}`);
+          setTimeout(() => !disposed && showToast(answer ? `From inside: "${answer}"` : 'You knock. Nobody answers.'), 900);
+          return;
+        }
         case 'x:log':
           bridge?.addLog?.();
           audio.play('log');
@@ -1254,7 +1343,7 @@ function PlaceView({
           showCaption(opts.opening);
         }
         skyTick(true);
-        handle.current = { session, renderer, fight, close, audio, sky: () => lastSky };
+        handle.current = { session, renderer, fight, close, audio, sky: () => lastSky, crowd };
         const ie = (g.ImmersiveEngine ??= {} as never);
         ie.game = handle.current;
       })
@@ -1310,6 +1399,13 @@ function PlaceView({
     const prefetched = new Set<string>();
     let nextChatter = performance.now() + 9000 + Math.random() * 8000;
     let lifeScan = 0;
+    let crowdAt = 0;
+    /** How many lanterns carried by others light the street, by quality. */
+    const HELD_LIGHTS = { full: 6, balanced: 4, light: 2 } as const;
+    let moodAt = 0;
+    const crimesSeen = new Set<string>();
+    let lastBell = -1;
+    let townMood: { night: boolean; stranger: boolean; hour: number } | null = null;
     let raf2 = 0;
     const say = (actor: string, text: string, now: number) => {
       lastLine.set(actor, text);
@@ -1320,6 +1416,7 @@ function PlaceView({
       const until = now + Math.max(2600, Math.min(6000, text.length * 70));
       bubbles.value = [...bubbles.value.filter((b) => b.actor !== actor).slice(-2), { key: ++bubbleKey, actor, text, until, x: -999, y: -999 }];
     };
+    if (crowd) crowd.onSay = (id, text) => say(id, text, performance.now());
     const noticed = new Set<string>();
     const greetedAt = new Map<string, number>();
     let nextOverheard = performance.now() + 25000;
@@ -1365,22 +1462,51 @@ function PlaceView({
     let nextHeart = 0;
     let stepFrom: { x: number; y: number } | null = null;
     let lastPatrons = -1;
+    /** Actors inside who are playing music (a minstrel at the inn). */
+    const performers = new Set<string>();
     let turned = false;
     /** The tavern's hours: patrons come and go, candles burn down, the fire dies without logs, closing time. */
     const tavernTick = (now: number) => {
+      // A minstrel playing near: their tune, louder the closer you stand.
+      {
+        const p = session.player;
+        let near = Infinity;
+        if (crowd) for (const w of crowd.walkers.values()) if (w.person.kind === 'perform') near = Math.min(near, Math.hypot(w.actor.x - p.x, w.actor.y - p.y));
+        for (const a of session.actors) if (performers.has(a.id)) near = Math.min(near, Math.hypot(a.x - p.x, a.y - p.y));
+        audio.setLute(near === Infinity ? 0 : Math.max(0, 1 - near / 18));
+      }
       const t = bridge?.tavern?.();
       const clock = bridge?.clock?.();
       const weather = bridge?.weather?.() ?? { rain: 0, wind: 0 };
+      // Shops shut at night and open in the morning: their street doors follow the hours.
+      if (outside && bridge?.town?.shut) {
+        const shut = new Set(bridge.town.shut());
+        for (const pr of session.grid.props) {
+          const b = pr.id === 'house-door' ? pr.params.building : undefined;
+          if (typeof b === 'string') pr.locked = shut.has(b);
+        }
+      }
       if (!t || !clock) {
+        // Any other building of the town: whoever's day has them in it (the smith at the forge, a customer, the
+        // family at home, the faithful at prayers).
+        if (!outside && bridge?.town?.inside) {
+          const folk = bridge.town.inside() ?? [];
+          if (folk.length || insideOwned.size) syncInside(folk);
+        }
         renderer.setLightLevels(1, 1);
-        audio.setAmbience(ambienceFor({ outside, tavern: false, patrons: 0, fire: 0, ...weather }));
+        audio.setAmbience(ambienceFor({ outside, tavern: false, patrons: 0, fire: 0, ...weather, street: crowd?.walkers.size ?? 0 }));
         return;
       }
       const fire = fireLevel(clock.seconds - (t.lastLog ?? clock.seconds - 3600));
       renderer.setLightLevels(candleLevel(clock.hour), fire);
-      const want = Math.min(PATRONS.length, patronsAt(clock.hour));
+      // In a town, the room holds the townsfolk whose evening brought them here; elsewhere the stock patrons.
+      // Decided on the first look and kept for the visit, so the room never swaps one crowd for the other.
+      if (crowdSource === null) crowdSource = !outside && bridge?.town?.inside?.() ? 'town' : 'stock';
+      const folk = crowdSource === 'town' ? (bridge?.town?.inside?.() ?? []) : null;
+      const want = folk ? folk.length : Math.min(PATRONS.length, patronsAt(clock.hour));
       audio.setAmbience(ambienceFor({ outside, tavern: true, patrons: want, fire, ...weather }));
-      if (want !== lastPatrons) {
+      if (folk) syncInside(folk);
+      else if (want !== lastPatrons) {
         lastPatrons = want;
         for (const a of [...session.actors]) if (a.id.startsWith('patron:') && Number(a.id.slice(7)) >= want) session.removeActor(a.id);
         const seats = session.grid.props.filter((pr) => pr.def.seatM);
@@ -1412,6 +1538,48 @@ function PlaceView({
         }
         closingAsk.value = { keeper: name };
       }
+    };
+    /** Townsfolk inside a building (the inn's crowd): guests take the seats, staff stand about; they come and go by their day. */
+    let crowdSource: 'town' | 'stock' | null = null;
+    const syncInside = (folk: InsidePerson[]) => {
+      performers.clear();
+      for (const f of folk) if (f.kind === 'perform') performers.add(f.actorId);
+      const want = new Set(folk.map((f) => f.actorId));
+      for (const a of [...session.actors]) if (insideOwned.has(a.id) && !want.has(a.id)) {
+        session.removeActor(a.id);
+        insideOwned.delete(a.id);
+      }
+      const taken = new Set(session.actors.filter((a) => a.pose === 'sit').map((a) => `${Math.floor(a.x)},${Math.floor(a.y)}`));
+      const seats = session.grid.props.filter((pr) => pr.def.seatM && !taken.has(`${pr.c},${pr.r}`));
+      // Spots to stand about the room, spread out (not crowding the player): open floor in the player's room.
+      const g = session.grid;
+      const open: { x: number; y: number }[] = [];
+      for (let r = 0; r < g.rows; r++)
+        for (let c = 0; c < g.cols; c++) {
+          const i = r * g.cols + c;
+          if (!g.walk[i] || g.level[i] !== 0 || (g.room.length && g.room[i] !== g.room[Math.floor(session.player.y) * g.cols + Math.floor(session.player.x)])) continue;
+          if (Math.hypot(c + 0.5 - session.player.x, r + 0.5 - session.player.y) < 1.6) continue;
+          open.push({ x: c + 0.5, y: r + 0.5 });
+        }
+      let standing = session.actors.filter((a) => insideOwned.has(a.id) && a.pose !== 'sit').length;
+      folk.forEach((f, i) => {
+        if (session.actors.some((a) => a.id === f.actorId)) return;
+        // Drinkers and the faithful take a seat (a bench, a pew); a customer stands at the counter.
+        const guest = f.kind === 'tavern' || f.kind === 'worship';
+        const seat = guest ? seats.shift() : undefined;
+        // A full room: a few stand at the bar, the rest are told there is no room (they are not drawn).
+        if (!seat && (guest || f.kind === 'errand') && standing >= 4) return;
+        const pick = open.length ? open.splice((i * 7919 + f.id.length * 31) % open.length, 1)[0]! : null;
+        const spot = seat ? { x: seat.c + 0.5, y: seat.r + 0.5 } : pick && session.nearestFree(session.player, pick.x, pick.y, 2);
+        if (!spot) return;
+        if (!seat) standing++;
+        // Hats and hoods come off indoors.
+        const look = { ...f.look, wears: ((f.look.wears as string[] | undefined) ?? []).filter((w) => !/^(hat|hood)\b/.test(w)) };
+        const spec = specFromActorLook(actorLookSchema.parse(look), f.heightM, ITEM_TEMPLATES);
+        session.addActor({ id: f.actorId, name: f.name, spec, at: [spot.x, spot.y], heightM: f.heightM, pose: seat ? 'sit' : 'stand', behavior: 'stand', route: [], wait: 6 });
+        insideOwned.add(f.actorId);
+      });
+      lastPatrons = folk.length;
     };
     /** Body cues before words: breath fog in the cold, a shiver, a limp, a growling stomach; words only when serious. */
     const bodyTick = (now: number) => {
@@ -1463,6 +1631,43 @@ function PlaceView({
       else if (Math.hypot(pl.x - stepFrom.x, pl.y - stepFrom.y) > 0.7) {
         stepFrom = { x: pl.x, y: pl.y };
         audio.play('step', outside ? 0.8 : 1);
+      }
+      if (crowd && !session.paused) {
+        const dt = Math.min(0.1, (now - (crowdAt || now)) / 1000);
+        crowd.cap = CROWD_CAP[actualQuality.value];
+        crowd.update(dt, now);
+        crowdAt = now;
+        if (herd) {
+          if (now >= moodAt) {
+            moodAt = now + 1500;
+            townMood = bridge?.town?.mood?.() ?? null;
+            // A crime done here just now: the street cries out, witnesses are made, guards come.
+            const cr = bridge?.town?.crime?.(crimesSeen) ?? null;
+            if (cr) {
+              crimesSeen.add(cr.id);
+              crowd.outcry(cr.id, cr.cry, cr.severe, !!townMood?.night);
+            }
+            // The bells for the hours of prayer: morning, noon and evening.
+            const hr = townMood ? Math.floor(townMood.hour) : -1;
+            if (townMood && hr !== lastBell && [6, 12, 18].includes(hr) && townMood.hour - hr < 0.1) {
+              lastBell = hr;
+              [0, 1600, 3200].forEach((ms) => setTimeout(() => !disposed && audio.play('bell', 0.8), ms));
+            }
+            // After dark the nearest few lanterns light the street around those who carry them.
+            const pl = session.player;
+            const lanterns = townMood?.night
+              ? [...crowd.walkers.values()]
+                  .filter((w) => ((w.person.look as { holds?: string[] }).holds ?? []).includes('lantern'))
+                  .map((w) => ({ id: w.actor.id, d: Math.hypot(w.actor.x - pl.x, w.actor.y - pl.y) }))
+                  .filter((x) => x.d < 24)
+                  .sort((a, b) => a.d - b.d)
+                  .slice(0, HELD_LIGHTS[actualQuality.value])
+              : [];
+            renderer.setHeldLights(lanterns.map((x) => ({ id: x.id, def: { ...CARRIED_LIGHT.lantern!, radius: 4.5, heightM: 1 } })));
+          }
+          const pl = session.player;
+          herd.update(dt, { night: !!townMood?.night, alarm: !!fight?.active, stranger: townMood?.stranger ?? true, playerRunning: pl.moving && Math.hypot(pl.vel.x, pl.vel.y) > 2.2 });
+        }
       }
       if (now - lifeScan < 300 || session.paused || fight?.active || !bridge) return;
       lifeScan = now;

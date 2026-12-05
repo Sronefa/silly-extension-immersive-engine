@@ -88,7 +88,20 @@ test('the Tallow Candle: patrons, a soaked stranger noticed, plates for a bed, d
   expect(verbs).not.toContain('story:add wood');
   // The player was put beside Odo, wherever his round had taken him (behind the counter at times, where the
   // hearth cannot be reached from); walk over from the middle of the room, as a player would.
-  await page.evaluate(`(() => { const s = ${G}.session; const pr = s.grid.props.find((p) => /hearth/.test(p.id)); const f = s.nearestFree(s.player, pr.c + 0.5, pr.r + 2.5, 4); s.placePlayer(f.x, f.y); })()`);
+  // (A spot in front of the hearth that has a way to it: the nearest free tile can be a pocket behind the bar.)
+  await page.evaluate(`(() => {
+    const s = ${G}.session;
+    const pr = s.grid.props.find((p) => /hearth/.test(p.id));
+    for (let d = 2; d <= 6; d++)
+      for (const dc of [0, -1, 1, -2, 2]) {
+        const f = s.nearestFree(s.player, pr.c + 0.5 + dc, pr.r + 0.5 + d, 1);
+        if (!f) continue;
+        s.placePlayer(f.x, f.y);
+        // The same test the verb makes: a spot beside the hearth with a way to it.
+        const spot = s.approach({ kind: 'prop', index: pr.index });
+        if (spot && s.goTo(spot.x, spot.y)) { s.stop(); return; }
+      }
+  })()`);
   await onProp(page, 'hearth', 'x:log');
   await expect(toast(page)).toContainText('set a log on the fire', { timeout: 15_000 });
   await expect.poll(() => page.evaluate(`${G}.renderer.lightLevels.fire`), { timeout: 5_000 }).toBeGreaterThan(0.95);

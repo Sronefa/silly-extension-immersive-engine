@@ -21,6 +21,8 @@ import type { BarkKind } from '../ai/barks';
 import { chipsJob, cleanChips } from '../ai/chips';
 import { BeatLog, beatPrompt, engineLine } from '../game/beats';
 import { lookWords } from '../game/tavern';
+import { TownLife } from './townlife';
+import { placeChain } from '../systems/tracker/views';
 import { bakePrompt, bakedKey } from '../game/artbake';
 import type { BakedArt } from '../game/artbake';
 import { removeBackground, shrinkImage } from '../media/image';
@@ -111,6 +113,76 @@ function checkBeat(app: EngineApp): void {
 }
 
 /* ---------- bark banks ---------- */
+
+const townLives = new WeakMap<EngineApp, TownLife>();
+function townOf(app: EngineApp): TownLife {
+  let t = townLives.get(app);
+  if (!t) townLives.set(app, (t = new TownLife()));
+  return t;
+}
+
+/** On market day the sellers' stalls stand around the square of the land on screen. */
+async function withStalls(app: EngineApp, w: NonNullable<EngineApp['world']['value']>, win: Promise<GameOutdoorWin>): Promise<GameOutdoorWin> {
+  const out = await win;
+  try {
+    const place = out.place as { floor: string[]; legend: Record<string, string>; props: { id: string; at: [number, number]; params?: Record<string, unknown> }[] };
+    const size = place.floor.length;
+    const taken = new Set(place.props.map((p) => `${p.at[0]},${p.at[1]}`));
+    const list = townOf(app).stalls(w, out.origin, size);
+    for (const s of list) {
+      const r = s.at[0] - out.origin[0];
+      const c = s.at[1] - out.origin[1];
+      const ground = place.legend[place.floor[r]?.[c] ?? ''] ?? '';
+      if (!ground || /roof|water|house|bridge|rock/.test(ground) || taken.has(`${r},${c}`)) continue;
+      if (Math.abs(out.start[1] - (r + 0.5)) < 1 && Math.abs(out.start[0] - (c + 0.5)) < 1) continue;
+      taken.add(`${r},${c}`);
+      place.props.push({ id: 'market-stall', at: [r, c], params: { goods: s.goods, cloth: s.cloth, label: s.label } });
+      // A crate or a barrel of stock beside some stalls.
+      const k = (s.at[0] * 31 + s.at[1] * 17) >>> 0;
+      if (k % 3 === 2) continue;
+      for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
+        const rr = r + dr;
+        const cc = c + dc;
+        const g = place.legend[place.floor[rr]?.[cc] ?? ''] ?? '';
+        if (!g || /roof|water|house|bridge|rock/.test(g) || taken.has(`${rr},${cc}`)) continue;
+        if (Math.abs(out.start[1] - (rr + 0.5)) < 1.5 && Math.abs(out.start[0] - (cc + 0.5)) < 1.5) continue;
+        taken.add(`${rr},${cc}`);
+        place.props.push({ id: k % 3 === 0 ? 'crate' : 'barrel', at: [rr, cc] });
+        break;
+      }
+    }
+  } catch (e) {
+    console.warn('[Immersive Engine] market stalls skipped:', e);
+  }
+  return out;
+}
+type GameOutdoorWin = Awaited<ReturnType<EngineApp['outdoor']['window']>>;
+
+/** Tell the narrator who is about in the street where the player stands (the living town). */
+const townPrompted = new WeakSet<EngineApp>();
+export function startTownPrompt(app: EngineApp): void {
+  if (townPrompted.has(app)) return;
+  townPrompted.add(app);
+  // The living town, for the console and the browser tests.
+  const g = globalThis as { ImmersiveEngine?: Record<string, unknown> };
+  if (g.ImmersiveEngine) g.ImmersiveEngine.town = townOf(app);
+  app.promptExtras.push((w) => (OutdoorService.outdoors(w) ? townOf(app).streetBeat(w, OutdoorService.here(w)) : null));
+}
+
+/** How the player looks to people in the street (for their reactions). */
+function playerLooks(w: NonNullable<EngineApp['world']['value']>): string[] {
+  const worn = Object.values(w.items).filter((i) => i.loc.at === 'worn');
+  const held = Object.values(w.items).filter((i) => i.loc.at === 'hand');
+  const weapon = held.find((i) => i.kind === 'weapon');
+  const p = profile(w.body, w.clock.seconds);
+  return lookWords({
+    wet: w.body.needs.wet,
+    bloody: w.body.wounds.some((x) => x.bleeding > 5) || worn.some((i) => i.state.bloody),
+    armed: weapon ? weapon.name : null,
+    undressed: !worn.some((i) => i.garment?.slots.includes('torso')),
+    heightM: p.heightCm / 100,
+  });
+}
 
 const barkServices = new WeakMap<EngineApp, BarkService>();
 function barksOf(app: EngineApp): BarkService {
@@ -254,18 +326,122 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
     },
     looks() {
       const w = world();
-      if (!w) return [];
-      const worn = Object.values(w.items).filter((i) => i.loc.at === 'worn');
-      const held = Object.values(w.items).filter((i) => i.loc.at === 'hand');
-      const weapon = held.find((i) => i.kind === 'weapon');
-      const p = profile(w.body, w.clock.seconds);
-      return lookWords({
-        wet: w.body.needs.wet,
-        bloody: w.body.wounds.some((x) => x.bleeding > 5) || worn.some((i) => i.state.bloody),
-        armed: weapon ? weapon.name : null,
-        undressed: !worn.some((i) => i.garment?.slots.includes('torso')),
-        heightM: p.heightCm / 100,
-      });
+      return w ? playerLooks(w) : [];
+    },
+    town: {
+      shut() {
+        const w = world();
+        return w ? townOf(app).shut(w, OutdoorService.here(w)) : [];
+      },
+      knock(building) {
+        const w = world();
+        return w ? townOf(app).knock(w, OutdoorService.here(w), building) : null;
+      },
+      cry() {
+        const w = world();
+        return w ? townOf(app).cry(w, OutdoorService.here(w)) : null;
+      },
+      watch() {
+        const w = world();
+        if (!w) return null;
+        const m = townOf(app).watchOn(w, OutdoorService.here(w));
+        if (!m) return null;
+        const weapon = Object.values(w.items).find((i) => i.loc.at === 'hand' && i.kind === 'weapon');
+        return { ...m, armed: weapon ? weapon.name : null };
+      },
+      spotted(kind, guard) {
+        const text =
+          kind === 'wanted'
+            ? `${guard} recognized you from the wanted notice and shouted for you to halt`
+            : kind === 'armed'
+              ? `${guard} came over and told you to put your weapon away in town`
+              : `${guard} of the night watch challenged you, a stranger out late`;
+        beatsOf(app).push(text, kind === 'wanted', Date.now());
+        if (kind === 'wanted') setTimeout(() => checkBeat(app), 800);
+      },
+      caught(why, guard) {
+        const w = world();
+        if (!w) return;
+        beatsOf(app).push(`${guard} of the watch ran you down and took hold of you`, true, Date.now());
+        // The law's own "the watch moves to arrest you" moment: the story lets the player surrender, struggle, bribe or talk.
+        const notice = Object.values(w.law.notices).find((n) => n.active && n.culprit === 'player' && (w.law.jurisdictions[n.jurisdiction] || w.places[n.jurisdiction]));
+        const crime = Object.values(w.law.crimes)
+          .filter((c) => c.culprit === 'player' && c.state !== 'judged' && c.state !== 'dropped' && (w.law.jurisdictions[c.jurisdiction] || w.places[c.jurisdiction]))
+          .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }))[0];
+        const j = (why === 'crime' ? (crime?.jurisdiction ?? notice?.jurisdiction) : (notice?.jurisdiction ?? crime?.jurisdiction)) ?? null;
+        if (j && !w.law.arrest && !w.law.custody) {
+          const what = why === 'crime' && crime ? `for ${crime.what}` : 'from the wanted notice';
+          const err = app.act([{ type: 'law.arrest', payload: { at: Math.floor(w.clock.seconds), jurisdiction: j, text: `${guard} of the watch has caught the player in the street ${what} and holds them by the arm. Let the player choose: go quietly, struggle free, bribe or talk.`.slice(0, 400) } }] as never);
+          if (err) console.warn(LOG, 'arrest not recorded:', err);
+        }
+        setTimeout(() => checkBeat(app), 600);
+      },
+      lost(guard) {
+        beatsOf(app).push(`gave ${guard} of the watch the slip`, false, Date.now());
+      },
+      folk(origin, size, near, cap) {
+        const w = world();
+        return w ? townOf(app).folk(w, origin, size, near, cap) : [];
+      },
+      greet(id) {
+        const w = world();
+        if (!w) return null;
+        const t = townOf(app);
+        t.look = playerLooks(w);
+        return t.greet(w, id, OutdoorService.here(w));
+      },
+      chat(a, b) {
+        const w = world();
+        return w ? townOf(app).chat(w, a, b, OutdoorService.here(w)) : [];
+      },
+      heard(text) {
+        beatsOf(app).hear(text, Date.now());
+      },
+      crime(handled) {
+        const w = world();
+        return w ? townOf(app).recentCrime(w, OutdoorService.here(w), handled) : null;
+      },
+      witness(crimeId, ids) {
+        const w = world();
+        if (!w) return;
+        const ps = townOf(app).witness(w, crimeId, ids);
+        if (!ps.length) return;
+        const why = app.act(ps as never);
+        if (why) console.warn(LOG, 'witnesses not recorded:', why);
+        else beatsOf(app).push(`was seen by ${ids.length} ${ids.length === 1 ? 'person' : 'people'} in the street, who raised the alarm`, true, Date.now());
+      },
+      homes(origin, size) {
+        const w = world();
+        return w ? townOf(app).homesIn(w, origin, size) : [];
+      },
+      mood() {
+        const w = world();
+        return w ? townOf(app).mood(w, OutdoorService.here(w)) : null;
+      },
+      inside() {
+        const w = world();
+        if (!w?.player.placeId) return null;
+        // The building the player is in (a room's building, or the building itself).
+        const chain = placeChain(w, w.player.placeId);
+        const b = chain.find((p) => p.kind === 'building');
+        return b ? townOf(app).inside(w, b.id) : null;
+      },
+      meet(id, near) {
+        const w = world();
+        if (!w) return null;
+        const r = townOf(app).meet(w, id, near);
+        if (!r) return null;
+        if (r.patches.length) {
+          const why = app.act(r.patches as never);
+          if (why) {
+            console.warn(LOG, 'meeting not tracked:', why);
+            return null;
+          }
+        }
+        const n = world()?.npcs[r.npcId];
+        if (n) beatsOf(app).push(`stopped ${n.nameKnown ? n.name : n.knownAs} in the street to talk`, false, Date.now());
+        return r.npcId;
+      },
     },
     noticed(id, look) {
       const w = world();
@@ -460,7 +636,7 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       if (ship) return shipScene(w, ship);
       // The hand-made tavern on request (tests and demos of the G1-G3 features): localStorage iee:game:tavern = 1.
       if (tavernAsked()) return null;
-      if (OutdoorService.outdoors(w)) return app.outdoor.window(w);
+      if (OutdoorService.outdoors(w)) return withStalls(app, w, app.outdoor.window(w));
       return app.map.place(w);
     },
     async enter(buildingId) {
@@ -489,14 +665,14 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       ] as never);
       if (why) console.warn('[Immersive Engine] stepping out not tracked:', why);
       const now = world();
-      return now ? app.outdoor.window(now, door) : null;
+      return now ? withStalls(app, now, app.outdoor.window(now, door)) : null;
     },
     async walked(at) {
       const w = world();
       if (!w) return null;
       const why = app.act([{ type: 'geo.pos', payload: { x: at[1] / 1000, y: -at[0] / 1000 } }] as never);
       if (why) console.warn('[Immersive Engine] walking not tracked:', why);
-      return app.outdoor.window(world() ?? w, at);
+      return withStalls(app, world() ?? w, app.outdoor.window(world() ?? w, at));
     },
     seen(buildingId) {
       const w = world();
@@ -607,7 +783,7 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         return null;
       }
       const now = world();
-      return now && OutdoorService.outdoors(now) ? app.outdoor.window(now) : null;
+      return now && OutdoorService.outdoors(now) ? withStalls(app, now, app.outdoor.window(now)) : null;
     },
     fight: {
       combat: () => world()?.mechanics.combat ?? null,
