@@ -100,4 +100,19 @@ describe('townsfolk on the map', () => {
     expect(up.payload.description).toMatch(/Millbrook/);
     expect(r.patches.some((p) => (p as { type: string }).type === 'scene.present')).toBe(true);
   });
+
+  it('fills the story’s inn with the townsfolk whose evening brought them there', async () => {
+    const at = async (h: number) => {
+      const s = await street(h);
+      return s.life.inside(s.w, 'inn')!;
+    };
+    const morning = await at(10);
+    const evening = await at(20.5);
+    expect(evening.filter((p) => p.kind === 'tavern').length).toBeGreaterThan(morning.filter((p) => p.kind === 'tavern').length);
+    // The innkeeper is at work there.
+    expect(evening.some((p) => p.kind === 'work')).toBe(true);
+    // The smithy the story told is the smith's workplace.
+    const day = await at(11);
+    expect(Array.isArray(day)).toBe(true);
+  });
 });

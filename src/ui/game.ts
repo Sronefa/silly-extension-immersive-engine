@@ -22,6 +22,7 @@ import { chipsJob, cleanChips } from '../ai/chips';
 import { BeatLog, beatPrompt, engineLine } from '../game/beats';
 import { lookWords } from '../game/tavern';
 import { TownLife } from './townlife';
+import { placeChain } from '../systems/tracker/views';
 import { bakePrompt, bakedKey } from '../game/artbake';
 import type { BakedArt } from '../game/artbake';
 import { removeBackground, shrinkImage } from '../media/image';
@@ -297,6 +298,14 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       },
       heard(text) {
         beatsOf(app).hear(text, Date.now());
+      },
+      inside() {
+        const w = world();
+        if (!w?.player.placeId) return null;
+        // The building the player is in (a room's building, or the building itself).
+        const chain = placeChain(w, w.player.placeId);
+        const b = chain.find((p) => p.kind === 'building');
+        return b ? townOf(app).inside(w, b.id) : null;
       },
       meet(id, near) {
         const w = world();

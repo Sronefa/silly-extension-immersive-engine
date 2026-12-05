@@ -1,12 +1,12 @@
 import { townPlansStub } from '../agents/map/townplans';
-import type { World } from '../core/world';
+import type { Place, World } from '../core/world';
 import { customsFor, marksHere, townRhythm } from '../systems/living/engine';
 import { realmOf } from '../systems/economy/money';
 import { PLAYER } from '../systems/people/schema';
 import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
-import { dayContext, describe, greetLine, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
-import type { ChatLine, DayContext, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
+import { dayContext, describe, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
+import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
 import type { CrowdPerson } from '../game/crowd';
 
 /**
@@ -77,12 +77,20 @@ export class TownLife {
   /** A town's people: the made-up townsfolk and the story's people who live there. */
   view(world: Readonly<World>, plan: TownPlan): TownView {
     const own = Object.values(world.npcs).filter((n) => !n.id.startsWith('tl-') && n.status !== 'dead' && siteOf(world, n.placeId)?.placeId === plan.id);
-    const key = `${world.id}|${own.map((n) => `${n.id}:${n.description.length}`).join(',')}`;
+    const key = `${world.id}|${own.map((n) => `${n.id}:${n.description.length}`).join(',')}|${storyBuildings(world, plan.id).map((b) => b.id).join(',')}`;
     const hit = this.views.get(plan.id);
     if (hit && hit.key === key) return hit.view;
     const site = world.geo.sites[plan.id];
     const culture = customsFor(world, realmOf(world) ?? plan.id).culture;
-    const base = townView(plan, { worldId: world.id, terrain: site?.coast ? 'coast' : (site?.terrain ?? 'farmland'), culture });
+    // The story's own buildings take the houses nearest the square (as the map draws them): an inn the story told
+    // is the town's inn, a smithy its smithy.
+    const fixed: Record<number, HouseUse> = {};
+    storyBuildings(world, plan.id).forEach((b, n) => {
+      const text = `${b.name} ${b.knownAs} ${b.description}`;
+      const use = USE_WORDS.find(([re]) => re.test(text))?.[1];
+      if (use && n < plan.houses.length) fixed[n] = use;
+    });
+    const base = townView(plan, { worldId: world.id, terrain: site?.coast ? 'coast' : (site?.terrain ?? 'farmland'), culture, fixed });
     // The story's people live here too: each gets a home, a trade from how they are described, and a day.
     const homes = plan.houses.filter((h) => base.uses[h.n] === 'home');
     const extra: Resident[] = own.map((n, i) => {
@@ -242,7 +250,9 @@ export class TownLife {
    * player, so the AI can speak as them and remember them. Returns the patches and their NPC id.
    */
   meet(world: Readonly<World>, id: string, at: [number, number]): { npcId: string; patches: unknown[] } | null {
-    const h = this.here(world, at);
+    // Their town is in their id (`<town>#<n>`); the spot is only a fallback.
+    const plan = this.plansOf(world).find((p) => id.startsWith(`${p.id}#`)) ?? this.townAt(world, at);
+    const h = plan ? { view: this.view(world, plan), day: dayContext(world, plan) } : null;
     const r = h?.view.byId.get(id);
     if (!h || !r) return null;
     const npcId = r.npcId ?? npcIdOf(r.id);
@@ -272,6 +282,30 @@ export class TownLife {
     return { npcId, patches };
   }
 
+  /**
+   * Who is inside one of the story's buildings right now: the inn's evening crowd, the smith at the forge. The same
+   * people the player saw in the street, by their own schedules. Null when the building has no house in a town.
+   */
+  inside(world: Readonly<World>, buildingId: string): Omit<CrowdPerson, 'at' | 'to' | 'moving' | 'loop' | 'enter' | 'leftDoor' | 'partner' | 'hurry'>[] | null {
+    const townId = siteOf(world, buildingId)?.placeId;
+    const plan = townId ? this.plansOf(world).find((p) => p.id === townId) : undefined;
+    if (!plan) return null;
+    const n = storyBuildings(world, plan.id).findIndex((b) => b.id === buildingId);
+    if (n < 0 || n >= plan.houses.length) return null;
+    const view = this.view(world, plan);
+    const day = dayContext(world, plan);
+    const out: ReturnType<TownLife['inside']> & object = [];
+    for (const { r, a } of insideHouse(view, day, n)) {
+      if (a.kind === 'sleep' || this.present(world, r)) continue;
+      // The family at home upstairs stays out of the taproom; staff and guests are in it.
+      if (a.kind === 'home' && view.uses[n] !== 'home') continue;
+      const label = this.labelOf(world, r);
+      if (!label) continue;
+      out.push({ id: r.id, actorId: label.actorId, name: label.name, heightM: r.heightM, look: { ...r.look, holds: a.kind === 'tavern' && r.stage !== 'child' ? ['ale'] : r.look.holds }, kind: a.kind });
+    }
+    return out;
+  }
+
   /** A line for the narrator about the street (who is about, what they do). */
   streetBeat(world: Readonly<World>, at: [number, number]): string | null {
     const h = this.here(world, at);
@@ -284,6 +318,24 @@ export class TownLife {
     return `Nearby: ${near.map((x) => `${knownAsOf(x.r)} (${x.r.job === 'none' ? x.w.activity.doing : `${jobTitle(x.r.job)}, ${x.w.activity.doing}`})`).join('; ')}.`;
   }
 }
+
+/** The story's buildings in a settlement, in the order the map gives them houses (see outdoor.ts buildingsOf). */
+function storyBuildings(world: Readonly<World>, townId: string): Place[] {
+  return Object.values(world.places)
+    .filter((p) => p.kind === 'building' && siteOf(world, p.id)?.placeId === townId && p.id !== townId)
+    .sort((a, b) => (a.firstVisited ?? Infinity) - (b.firstVisited ?? Infinity) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+const USE_WORDS: [RegExp, HouseUse][] = [
+  [/\b(inn|tavern|alehouse|taproom|pub)\b/i, 'tavern'],
+  [/\b(smithy|forge|blacksmith)\b/i, 'smithy'],
+  [/\b(bakery|bakehouse|baker)/i, 'bakery'],
+  [/\b(temple|shrine|chapel|church)\b/i, 'temple'],
+  [/\b(stable|stables|livery)\b/i, 'stable'],
+  [/\b(shop|store|market hall|chandlery|apothecary)\b/i, 'shop'],
+  [/\b(warehouse|storehouse|granary)\b/i, 'warehouse'],
+  [/\b(workshop|cooperage|carpentry|weaver)/i, 'workshop'],
+];
 
 function hashOf(s: string): number {
   let h = 7;

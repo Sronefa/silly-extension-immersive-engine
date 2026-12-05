@@ -56,6 +56,16 @@ export interface GameOptions {
   onClose?: () => void;
 }
 
+/** Someone inside a building by their day (the inn's guests and staff). */
+export interface InsidePerson {
+  id: string;
+  actorId: string;
+  name: string;
+  heightM: number;
+  look: Record<string, unknown>;
+  kind: string;
+}
+
 /** What the game needs from the tracker and the chat. */
 export interface GameBridge {
   /** Items lying where the player is now, and what the player holds. */
@@ -165,7 +175,11 @@ export interface GameBridge {
   /** A giant stepped on someone who did not get clear (G8): the story tells what it did to them. */
   trampled?(name: string): void;
   /** The living town outdoors: who is out near the land on screen, their words, and meeting one (returns the story id). */
-  town?: CrowdPort & { meet(id: string, near: [number, number]): string | null };
+  town?: CrowdPort & {
+    meet(id: string, near: [number, number]): string | null;
+    /** Townsfolk inside the building the player is in (by their schedules), or null outside a town's houses. */
+    inside?(): InsidePerson[] | null;
+  };
 }
 
 /** A person the story has here: their look in the creator's words, for a chibi on the map. */
@@ -644,6 +658,8 @@ function PlaceView({
     }
     // Outdoors the land on screen moves on before the player reaches its edge.
     const outside = scene.origin !== null;
+    /** Townsfolk the building's crowd put on the map (indoors). */
+    const insideOwned = new Set<string>();
     // Townsfolk out on the land: the living town walks them through their day.
     const crowd =
       outside && opts.bridge?.town && scene.origin
@@ -691,7 +707,7 @@ function PlaceView({
       if (!bridge?.people) return;
       const list = bridge.people();
       const want = new Set(list.map((p) => `npc:${p.id}`));
-      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id) && !crowd?.owns(a.id)) session.removeActor(a.id);
+      for (const a of [...session.actors]) if (a.id.startsWith('npc:') && !want.has(a.id) && !crowd?.owns(a.id) && !insideOwned.has(a.id)) session.removeActor(a.id);
       list.forEach((p, i) => {
         const id = `npc:${p.id}`;
         if (session.actors.some((a) => a.id === id)) return;
@@ -806,17 +822,19 @@ function PlaceView({
       }
       if (e.type === 'did' && /^(opened|closed) /.test(e.text)) audio.play('door');
       if (e.type === 'extra') return onExtra(e.verb, e.target);
-      if (e.type === 'talk' && crowd?.owns(e.id)) meetInStreet(e.id, e.name);
+      if (e.type === 'talk' && (crowd?.owns(e.id) || e.id.startsWith('town:'))) meetInStreet(e.id, e.name);
       onGameEvent(e, session, bridge, saveLayout);
     };
     /** Talking to someone in the street: they stop, turn to you, and become someone the story knows. */
     const meetInStreet = (actorId: string, name: string) => {
-      const who = crowd?.personOf(actorId);
+      const rid = crowd?.personOf(actorId)?.id ?? (actorId.startsWith('town:') ? actorId.slice(5) : null);
       const a = session.actors.find((x) => x.id === actorId);
-      if (!crowd || !who || !a || !bridge?.town) return;
+      if (!rid || !a || !bridge?.town) return;
       const p = session.player;
-      const npcId = bridge.town.meet(who.id, [p.y + scene.origin![0], p.x + scene.origin![1]]);
-      crowd.release(actorId);
+      const near: [number, number] = scene.origin ? [p.y + scene.origin[0], p.x + scene.origin[1]] : [NaN, NaN];
+      const npcId = bridge.town.meet(rid, near);
+      crowd?.release(actorId);
+      insideOwned.delete(actorId);
       if (npcId && actorId !== `npc:${npcId}`) {
         // The same person, now under their story id (the person card and their bark bank follow it).
         session.removeActor(actorId);
@@ -852,8 +870,8 @@ function PlaceView({
           if (!job) out.push({ id: 'x:work', label: 'Ask for work' });
           else if (job.done) out.push({ id: 'x:paid', label: 'Job done' });
         }
-        if (t.id.startsWith('patron:') || (t.id.startsWith('npc:') && (!k || t.id !== k.id))) out.push({ id: 'x:dice', label: 'Dice' });
-        if (plates.value?.carrying && t.id.startsWith('patron:')) out.push({ id: 'x:serve', label: 'Serve a plate' });
+        if (t.id.startsWith('patron:') || t.id.startsWith('town:') || (t.id.startsWith('npc:') && (!k || t.id !== k.id))) out.push({ id: 'x:dice', label: 'Dice' });
+        if (plates.value?.carrying && (t.id.startsWith('patron:') || t.id.startsWith('town:'))) out.push({ id: 'x:serve', label: 'Serve a plate' });
       } else if (t.kind === 'prop') {
         const pr = session.grid.props[t.index];
         if (!pr) return out;
@@ -1407,9 +1425,14 @@ function PlaceView({
       }
       const fire = fireLevel(clock.seconds - (t.lastLog ?? clock.seconds - 3600));
       renderer.setLightLevels(candleLevel(clock.hour), fire);
-      const want = Math.min(PATRONS.length, patronsAt(clock.hour));
+      // In a town, the room holds the townsfolk whose evening brought them here; elsewhere the stock patrons.
+      // Decided on the first look and kept for the visit, so the room never swaps one crowd for the other.
+      if (crowdSource === null) crowdSource = !outside && bridge?.town?.inside?.() ? 'town' : 'stock';
+      const folk = crowdSource === 'town' ? (bridge?.town?.inside?.() ?? []) : null;
+      const want = folk ? folk.length : Math.min(PATRONS.length, patronsAt(clock.hour));
       audio.setAmbience(ambienceFor({ outside, tavern: true, patrons: want, fire, ...weather }));
-      if (want !== lastPatrons) {
+      if (folk) syncInside(folk);
+      else if (want !== lastPatrons) {
         lastPatrons = want;
         for (const a of [...session.actors]) if (a.id.startsWith('patron:') && Number(a.id.slice(7)) >= want) session.removeActor(a.id);
         const seats = session.grid.props.filter((pr) => pr.def.seatM);
@@ -1441,6 +1464,45 @@ function PlaceView({
         }
         closingAsk.value = { keeper: name };
       }
+    };
+    /** Townsfolk inside a building (the inn's crowd): guests take the seats, staff stand about; they come and go by their day. */
+    let crowdSource: 'town' | 'stock' | null = null;
+    const syncInside = (folk: InsidePerson[]) => {
+      const want = new Set(folk.map((f) => f.actorId));
+      for (const a of [...session.actors]) if (insideOwned.has(a.id) && !want.has(a.id)) {
+        session.removeActor(a.id);
+        insideOwned.delete(a.id);
+      }
+      const taken = new Set(session.actors.filter((a) => a.pose === 'sit').map((a) => `${Math.floor(a.x)},${Math.floor(a.y)}`));
+      const seats = session.grid.props.filter((pr) => pr.def.seatM && !taken.has(`${pr.c},${pr.r}`));
+      // Spots to stand about the room, spread out (not crowding the player): open floor in the player's room.
+      const g = session.grid;
+      const open: { x: number; y: number }[] = [];
+      for (let r = 0; r < g.rows; r++)
+        for (let c = 0; c < g.cols; c++) {
+          const i = r * g.cols + c;
+          if (!g.walk[i] || g.level[i] !== 0 || (g.room.length && g.room[i] !== g.room[Math.floor(session.player.y) * g.cols + Math.floor(session.player.x)])) continue;
+          if (Math.hypot(c + 0.5 - session.player.x, r + 0.5 - session.player.y) < 1.6) continue;
+          open.push({ x: c + 0.5, y: r + 0.5 });
+        }
+      let standing = session.actors.filter((a) => insideOwned.has(a.id) && a.pose !== 'sit').length;
+      folk.forEach((f, i) => {
+        if (session.actors.some((a) => a.id === f.actorId)) return;
+        const guest = f.kind === 'tavern' || f.kind === 'errand';
+        const seat = guest ? seats.shift() : undefined;
+        // A full room: a few stand at the bar, the rest are told there is no room (they are not drawn).
+        if (!seat && guest && standing >= 4) return;
+        const pick = open.length ? open.splice((i * 7919 + f.id.length * 31) % open.length, 1)[0]! : null;
+        const spot = seat ? { x: seat.c + 0.5, y: seat.r + 0.5 } : pick && session.nearestFree(session.player, pick.x, pick.y, 2);
+        if (!spot) return;
+        if (!seat) standing++;
+        // Hats and hoods come off indoors.
+        const look = { ...f.look, wears: ((f.look.wears as string[] | undefined) ?? []).filter((w) => !/^(hat|hood)\b/.test(w)) };
+        const spec = specFromActorLook(actorLookSchema.parse(look), f.heightM, ITEM_TEMPLATES);
+        session.addActor({ id: f.actorId, name: f.name, spec, at: [spot.x, spot.y], heightM: f.heightM, pose: seat ? 'sit' : 'stand', behavior: 'stand', route: [], wait: 6 });
+        insideOwned.add(f.actorId);
+      });
+      lastPatrons = folk.length;
     };
     /** Body cues before words: breath fog in the cold, a shiver, a limp, a growling stomach; words only when serious. */
     const bodyTick = (now: number) => {

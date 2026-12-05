@@ -62,6 +62,7 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   const tag = Date.now().toString(36);
   const place = (id: string, name: string, kind: string, parentId: string | null) => ({ id, name, knownAs: '', nameKnown: true, kind, parentId, description: '', firstVisited: null });
   const VIL = place(`tl-test-village-${tag}`, 'Hollowmere', 'settlement', null);
+  const INN = place(`tl-test-inn-${tag}`, 'The Sleeping Heron', 'building', VIL.id);
   const known = { level: 'seen', bx: 950, by: 950, r: 0, source: 'seen', at: 0 };
   const was = (await page.evaluate(`({ place: ${APP_JS}.world.value.player.placeId, pos: ${APP_JS}.world.value.geo.pos, clock: ${APP_JS}.world.value.clock.seconds })`)) as {
     place: string | null;
@@ -70,6 +71,7 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   };
   await act(page, [
     { type: 'place.upsert', payload: VIL },
+    { type: 'place.upsert', payload: { ...INN, description: 'the village inn' } },
     { type: 'player.move', payload: { placeId: VIL.id } },
     { type: 'geo.site', payload: { placeId: VIL.id, x: 950, y: 950, altM: 60, terrain: 'farmland', climate: null, coast: false, walled: false, known } },
     { type: 'geo.pos', payload: { x: 950, y: 950 } },
@@ -122,10 +124,30 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   await page.screenshot({ path: `${SHOTS}/townlife-night-phone.png` });
   await page.getByTestId('iee-game-leave').click();
 
+  // Evening: the inn fills with the same townsfolk, by their own days.
+  await toHour(page, 20.5);
+  await play(page);
+  const door = (await page.evaluate(`(() => { const p = ${G}.session.grid.props.find((p) => p.id === 'house-door' && p.params.building === '${INN.id}'); return p ? { index: p.index, r: p.r, c: p.c } : null; })()`)) as {
+    index: number;
+    r: number;
+    c: number;
+  } | null;
+  expect(door).not.toBeNull();
+  await page.evaluate(`${G}.session.placePlayer(${door!.c + 0.5}, ${door!.r + 0.9})`);
+  await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${door!.index} }, 'enter')`);
+  await expect(page.getByTestId('iee-game-place')).toContainText('The Sleeping Heron', { timeout: 30_000 });
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  await expect.poll(() => townsfolk(page), { timeout: 15_000 }).toBeGreaterThan(1);
+  expect(await page.evaluate(`${G}.session.actors.filter((a) => a.id.startsWith('town:') && a.pose === 'sit').length`)).toBeGreaterThan(0);
+  expect(await page.evaluate(`${G}.session.actors.some((a) => a.id.startsWith('patron:'))`)).toBe(false);
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${SHOTS}/townlife-inn-phone.png` });
+  await page.getByTestId('iee-game-leave').click();
+
   // Put the chat back as it was.
   await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
   await act(page, [{ type: 'geo.pos', payload: was.pos }, { type: 'clock.set', payload: { seconds: Math.max(was.clock, (await page.evaluate(`${APP_JS}.world.value.clock.seconds`)) as number) } }]);
   if (was.place) await act(page, [{ type: 'player.move', payload: { placeId: was.place } }]);
-  await act(page, [{ type: 'npc.remove', payload: { id: met.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
+  await act(page, [{ type: 'npc.remove', payload: { id: met.id } }, { type: 'place.remove', payload: { id: INN.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
   expect(errors).toEqual([]);
 });
