@@ -856,8 +856,11 @@ function pondOf(L: Lands, t: Town): [number, number] | null {
 /** The last lands worked out, and what they were worked out from: the same world map gives the same lands. */
 let landsMemo: { key: string; L: Lands } | null = null;
 
+const noKnown = (k: string, v: unknown) => (k === 'known' ? undefined : v);
+
 function lands(world: Readonly<World>): Lands {
-  const key = `${world.id}|${JSON.stringify(world.geo.sites)}|${JSON.stringify(world.geo.routes)}|${Object.keys(world.geo.sites)
+  // What the player knows of the map changes as they walk; the land does not, so that is left out of the key.
+  const key = `${world.id}|${JSON.stringify(world.geo.sites, noKnown)}|${JSON.stringify(world.geo.routes, noKnown)}|${Object.keys(world.geo.sites)
     .map((id) => `${world.places[id]?.name ?? ''}:${world.places[id]?.kind ?? ''}`)
     .join(',')}`;
   if (landsMemo?.key === key) return landsMemo.L;
