@@ -52,7 +52,7 @@ function slopeShade(pts: [number, number, number][]): number {
   }
   const l = Math.hypot(nx, ny, nz) || 1;
   const dot = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / l;
-  return Math.max(-0.42, Math.min(0.22, (dot - LIGHT[2]) * 2.2));
+  return Math.max(-0.24, Math.min(0.14, (dot - LIGHT[2]) * 1.4));
 }
 
 export interface TopSpec {
