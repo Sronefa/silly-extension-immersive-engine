@@ -84,6 +84,13 @@ describe('daily schedules', () => {
     expect(market).toBeGreaterThan(plain);
   });
 
+  it('opens the market even when it falls on the rest day', () => {
+    const v = townView(plans(), setting);
+    const c = day(9, { marketDay: true, restDay: true, weekday: 6 });
+    const sellers = v.people.filter((r) => dayAgenda(v, r, c).some((a) => a.kind === 'stall'));
+    expect(sellers.length).toBeGreaterThan(0);
+  });
+
   it('puts people in the inn in the evening', () => {
     const v = townView(plans(), setting);
     const inn = v.uses.indexOf('tavern');

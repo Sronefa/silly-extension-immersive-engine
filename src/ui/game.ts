@@ -145,6 +145,14 @@ async function withStalls(app: EngineApp, w: NonNullable<EngineApp['world']['val
 }
 type GameOutdoorWin = Awaited<ReturnType<EngineApp['outdoor']['window']>>;
 
+/** Tell the narrator who is about in the street where the player stands (the living town). */
+const townPrompted = new WeakSet<EngineApp>();
+export function startTownPrompt(app: EngineApp): void {
+  if (townPrompted.has(app)) return;
+  townPrompted.add(app);
+  app.promptExtras.push((w) => (OutdoorService.outdoors(w) ? townOf(app).streetBeat(w, OutdoorService.here(w)) : null));
+}
+
 /** How the player looks to people in the street (for their reactions). */
 function playerLooks(w: NonNullable<EngineApp['world']['value']>): string[] {
   const worn = Object.values(w.items).filter((i) => i.loc.at === 'worn');

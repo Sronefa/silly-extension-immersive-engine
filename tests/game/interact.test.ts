@@ -225,3 +225,34 @@ describe('items on the floor', () => {
     expect(Math.hypot(put.x - s.player.x, put.y - s.player.y)).toBeLessThan(0.5);
   });
 });
+
+describe('reaching people', () => {
+  it('walks up to the counter to speak to someone shut in behind it', () => {
+    // A room cut in two by a counter wall to wall: the keeper's side can't be walked to.
+    const def = parsePlace(
+      {
+        ...tavernJson,
+        id: 'counter-test',
+        legend: { p: 'planks' },
+        floor: Array(6).fill('pppppp'),
+        heights: Array(6).fill('000000'),
+        stairs: [],
+        walls: { top: Array(6).fill('-'), left: Array(6).fill('-'), inner: [] },
+        props: [0, 1, 2, 3, 4, 5].map((c) => ({ id: 'counter', at: [2, c] })),
+        spawn: [3, 5],
+        actors: [{ id: 'keeper', name: 'Keeper', behavior: 'stand', at: [2.5, 1.2], route: [], wait: 3, heightM: 1.7, look: tavernJson.actors[0]!.look }],
+      },
+      pack,
+    );
+    const s = new PlaceSession(def, pack);
+    const events: GameEvent[] = [];
+    s.onEvent = (e) => events.push(e);
+    s.act({ kind: 'actor', id: 'keeper' }, 'x:work');
+    expect(events.find((e) => e.type === 'say' && /can't get to/.test(e.text))).toBeUndefined();
+    run(s, 6);
+    // Across the counter, within arm's length of the keeper.
+    expect(s.player.y).toBeGreaterThan(3);
+    expect(Math.hypot(s.player.x - 2.5, s.player.y - 1.2)).toBeLessThan(2.3);
+    expect(events.find((e) => e.type === 'say' && /can't reach/.test(e.text))).toBeUndefined();
+  });
+});

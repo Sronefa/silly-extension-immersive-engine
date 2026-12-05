@@ -7,7 +7,7 @@ import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
 import { accountOf, newsReached, reports, severityOf } from '../systems/law/engine';
 import { stableRoll } from '../core/rng';
-import { dayAgenda, dayContext, describe, doorstep, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
+import { dayAgenda, dayContext, describe, doorstep, greetLine, insideHouse, knownAsOf, smallTalk, streetWords, townView, whereabouts } from '../systems/townlife';
 import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
 import type { CrowdPerson } from '../game/crowd';
 
@@ -425,16 +425,28 @@ export class TownLife {
     return { night: h.day.hour < h.day.dawn - 0.5 || h.day.hour > h.day.dusk + 0.7, stranger: this.facts(world, h.view).stranger, hour: h.day.hour };
   }
 
-  /** A line for the narrator about the street (who is about, what they do). */
+  /**
+   * Lines for the narrator about the street where the player stands: how busy it is, and the few people
+   * closest by, by the name the player knows them by, with what they are doing. Null away from a town.
+   */
   streetBeat(world: Readonly<World>, at: [number, number]): string | null {
     const h = this.here(world, at);
     if (!h) return null;
     const near = h.view.people
       .map((r) => ({ r, w: whereabouts(h.view, r, h.day) }))
-      .filter((x) => x.w.out && Math.hypot(x.w.at[0] - at[0], x.w.at[1] - at[1]) < 25)
+      .filter((x) => x.w.out && !this.present(world, x.r))
+      .map((x) => ({ ...x, d: Math.hypot(x.w.at[0] - at[0], x.w.at[1] - at[1]) }))
+      .filter((x) => x.d < 25)
+      .sort((a, b) => a.d - b.d)
       .slice(0, 5);
-    if (!near.length) return null;
-    return `Nearby: ${near.map((x) => `${knownAsOf(x.r)} (${x.r.job === 'none' ? x.w.activity.doing : `${jobTitle(x.r.job)}, ${x.w.activity.doing}`})`).join('; ')}.`;
+    const busy = streetWords(h.view, h.day);
+    if (!near.length) return `Street in ${h.view.plan.name}: ${busy}`;
+    const who = near.map((x) => {
+      const label = this.labelOf(world, x.r);
+      const name = label && label.actorId.startsWith('npc:') ? label.name : knownAsOf(x.r);
+      return `${name} ${x.w.moving ? 'walking by' : x.w.activity.doing}${x.d < 4 ? ' (close)' : ''}`;
+    });
+    return `Street in ${h.view.plan.name}: ${busy} Nearby: ${who.join('; ')}. Background townsfolk; use them only if the scene calls for it.`;
   }
 }
 

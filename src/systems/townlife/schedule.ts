@@ -54,6 +54,21 @@ export function squareSpot(v: TownView, ...key: (string | number)[]): Tile {
   return [s.row + 0.5 + Math.sin(a) * d, s.col + 0.5 + Math.cos(a) * d];
 }
 
+/** The farm household that always brings its produce on market day, so even a hamlet has one stall. */
+const marketKeepers = new WeakMap<TownView, number | null>();
+function keepsMarket(v: TownView): number | null {
+  if (marketKeepers.has(v)) return marketKeepers.get(v)!;
+  let best: number | null = null;
+  let low = Infinity;
+  for (const r of v.people) {
+    if (r.job !== 'farmer' || r.stage !== 'adult') continue;
+    const k = stableRoll(v.setting.worldId, 'sell', r.household);
+    if (k < low) [low, best] = [k, r.household];
+  }
+  marketKeepers.set(v, best);
+  return best;
+}
+
 /** Market stalls stand around the edge of the square. */
 export function stallSpot(v: TownView, r: Resident): Tile {
   const s = square(v);
@@ -134,7 +149,9 @@ export function workSpan(r: Resident, c: DayContext, parent?: Resident): [number
   if (job === 'apprentice' && parent) job = parent.job;
   if (r.stage === 'child' && job === 'none') return null;
   const always = job === 'innkeeper' || job === 'server' || job === 'guard' || job === 'watchman' || job === 'priest' || job === 'stablehand' || job === 'beggar';
-  if (c.restDay && !always) return null;
+  // A market that falls on the rest day still opens: those who sell keep their hours.
+  const sells = c.marketDay && (job === 'baker' || job === 'shopkeeper' || job === 'farmer');
+  if (c.restDay && !always && !sells) return null;
   const light: [number, number] = [Math.max(5, Math.min(8, c.dawn + 0.3)), Math.min(19, Math.max(15.5, c.dusk - 0.5))];
   switch (job) {
     case 'farmer':
@@ -420,7 +437,7 @@ function dayPlan(v: TownView, r: Resident, c: DayContext): Activity[] {
     const job = r.job === 'apprentice' && parent ? parent.job : r.job;
     const where = r.workHouse ?? parent?.workHouse ?? null;
     const doing = DOING[job] ?? 'working';
-    const stall = c.marketDay && (job === 'baker' || job === 'shopkeeper' || (job === 'farmer' && roll('sell', r.household) < 0.35)) && r.job !== 'apprentice';
+    const stall = c.marketDay && (job === 'baker' || job === 'shopkeeper' || (job === 'farmer' && (roll('sell', r.household) < 0.35 || keepsMarket(v) === r.household))) && r.job !== 'apprentice';
     if (stall && !(storm && roll('rainstall') < 0.6)) {
       if (job === 'baker') go(7, inside('work', where, 'baking'));
       go(Math.max(t, 12.5), out('stall', stallSpot(v, r), job === 'baker' ? 'selling bread at the market' : job === 'farmer' ? 'selling produce at the market' : 'selling at the market', { holds: job === 'baker' ? ['bread'] : job === 'farmer' ? ['apple'] : undefined }));

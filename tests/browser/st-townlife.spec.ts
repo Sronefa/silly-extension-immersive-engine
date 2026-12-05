@@ -85,6 +85,8 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   // Townsfolk come out onto the street around the player.
   await expect.poll(() => townsfolk(page), { timeout: 20_000 }).toBeGreaterThan(3);
   const busy = await townsfolk(page);
+  // The narrator is told about the street too.
+  expect(await page.evaluate(`${APP_JS}.promptText()`)).toMatch(/Street in Hollowmere: .*Nearby: /);
   // And they move: someone is walking somewhere.
   await expect
     .poll(() => page.evaluate(`${G}.session.actors.some((a) => a.id.startsWith('town:') && a.moving)`), { timeout: 20_000 })

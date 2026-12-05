@@ -141,6 +141,21 @@ describe('town animals', () => {
     expect(life.stalls(w, o.origin, size)).toEqual([]);
   });
 
+  it('tells the narrator how busy the street is and who is close by', async () => {
+    const life = new TownLife();
+    const w = landWorld();
+    const plan = townPlansStub(w).find((p) => p.id === 'mill')!;
+    const at: [number, number] = [plan.row, plan.col];
+    w.clock.seconds = 200 * 86400 + 10.5 * 3600;
+    const day = life.streetBeat(w, at)!;
+    expect(day).toMatch(/^Street in /);
+    expect(day).toMatch(/Nearby: /);
+    w.clock.seconds = 200 * 86400 + 2.5 * 3600;
+    expect(life.streetBeat(w, at)).toMatch(/empty|Hardly anyone|A few/);
+    // Away from any town: nothing.
+    expect(life.streetBeat(w, [plan.row + 5000, plan.col + 5000])).toBeNull();
+  });
+
   it('the same households keep the same animals, more at farms', async () => {
     const { crittersFor } = await import('../../src/game/critters');
     const homes = Array.from({ length: 30 }, (_, i) => ({ at: { x: 10 + i, y: 10 }, key: `w:t:${i}`, farm: i % 5 === 0 }));

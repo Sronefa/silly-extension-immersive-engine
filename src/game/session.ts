@@ -936,7 +936,7 @@ export class PlaceSession {
     }
     if (Math.hypot(at.x - p.x, at.y - p.y) <= this.reach(t) && !p.air) return this.perform(t, verb);
     const spot = this.approach(t);
-    if (!spot || !this.goTo(spot.x, spot.y)) return this.onEvent({ type: 'say', text: `You can't get to the ${this.nameOf(t)} from here.` });
+    if ((!spot || !this.goTo(spot.x, spot.y)) && !(t.kind === 'actor' && this.goAcross(at))) return this.onEvent({ type: 'say', text: `You can't get to the ${this.nameOf(t)} from here.` });
     this.pending = { target: t, verb };
   }
 
@@ -1057,6 +1057,39 @@ export class PlaceSession {
   }
 
   /** A free floor point next to a target to walk to before acting on it. */
+  /**
+   * Someone out of reach where they stand (behind a counter, across a rail): walk to the nearest spot the player
+   * can get to within arm's length of them, so they can be spoken to across it. False when there is none.
+   */
+  private goAcross(at: Vec2): boolean {
+    const p = this.player;
+    const r = radiusOf(p);
+    const max = this.reach({ kind: 'actor', id: '' }) + 0.55;
+    const [r0, c0] = tileOf(at.x, at.y);
+    const spots: { x: number; y: number; d: number }[] = [];
+    for (let dr = -2; dr <= 2; dr++)
+      for (let dc = -2; dc <= 2; dc++) {
+        // The point of that tile nearest them, kept off its edges.
+        const c = c0 + dc;
+        const rr = r0 + dr;
+        const x = Math.min(Math.max(at.x, c + r + 0.01), c + 1 - r - 0.01);
+        const y = Math.min(Math.max(at.y, rr + r + 0.01), rr + 1 - r - 0.01);
+        const d = Math.hypot(x - at.x, y - at.y);
+        if (d > max || !canStand(this.grid, x, y, r, levelOf(this.grid, r0 + dr, c0 + dc))) continue;
+        spots.push({ x, y, d });
+      }
+    spots.sort((a, b) => a.d - b.d);
+    for (const s of spots) {
+      const path = findPath(this.grid, p, s, r);
+      if (!path) continue;
+      if (p.seat) this.standUp();
+      p.path = path;
+      this.target = { x: s.x, y: s.y };
+      return true;
+    }
+    return false;
+  }
+
   private approach(t: Target): Vec2 | null {
     const at = this.pointOf(t);
     if (!at) return null;
