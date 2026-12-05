@@ -244,6 +244,8 @@ export class SillyTavernHost implements HostAdapter {
     const area = document.querySelector<HTMLTextAreaElement>('#send_textarea');
     const button = document.querySelector<HTMLElement>('#send_but');
     if (!area || !button) throw new Error('No send box');
+    // While SillyTavern is still writing (a beat, a side call), a click on Send is ignored: wait for it to finish.
+    for (let waited = 0; document.body.dataset.generating === 'true' && waited < 60_000; waited += 250) await new Promise((r) => setTimeout(r, 250));
     area.value = text;
     area.dispatchEvent(new Event('input', { bubbles: true }));
     button.click();
