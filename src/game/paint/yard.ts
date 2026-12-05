@@ -1064,7 +1064,37 @@ const reeds: PropPainter = (_p, seed) => {
   return out;
 };
 
+/** A few ducks paddling: white and brown bodies, green heads on the drakes, a ripple behind each. */
+const ducks: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(70, 20, 26);
+  const { ox, oy } = out;
+  const n = 1 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) {
+    const [cx, cy] = P(ox, oy, (r() - 0.5) * 0.7, (r() - 0.5) * 0.7, 0.02);
+    const dir = r() < 0.5 ? -1 : 1;
+    const white = r() < 0.4;
+    ctx.strokeStyle = rgba('#e8f4fa', 0.4);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(cx - dir * 5, cy + 1, 7, 2.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = white ? '#f0ece0' : '#8a6a48';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 2, 5.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = white ? '#f4f0e6' : r() < 0.5 ? '#2e6a3e' : '#7a5a3a';
+    ctx.beginPath();
+    ctx.arc(cx + dir * 4, cy - 6, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8a030';
+    ctx.fillRect(dir > 0 ? cx + 6 : cx - 8.5, cy - 6.5, 2.5, 1.2);
+  }
+  return out;
+};
+
 export const YARD_PROPS: Record<string, PropPainter> = {
+  ducks,
   reeds,
   lilies,
   fenceX: fence('x'),

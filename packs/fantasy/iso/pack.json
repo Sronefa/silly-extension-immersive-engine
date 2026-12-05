@@ -93,6 +93,7 @@
     "chickens": { "name": "hens", "material": "feathers", "heightM": 0.4, "block": false, "verbs": ["shoo them", "look for eggs"], "art": { "paint": "chickens" } },
     "laundry-x": { "name": "washing line", "material": "linen on a line", "heightM": 1.8, "block": true, "verbs": ["feel if it's dry"], "art": { "paint": "laundryX" } },
     "laundry-y": { "name": "washing line", "material": "linen on a line", "heightM": 1.8, "block": true, "verbs": ["feel if it's dry"], "art": { "paint": "laundryY" } },
+    "ducks": { "name": "ducks", "material": "feathers", "heightM": 0.3, "block": false, "verbs": ["feed the ducks", "chase them"], "art": { "paint": "ducks" } },
     "lilies": { "name": "lily pads", "material": "water lilies", "heightM": 0.05, "block": false, "verbs": ["pick a flower"], "art": { "paint": "lilies" } },
     "veg": { "name": "vegetable rows", "material": "cabbages and leeks", "heightM": 0.3, "block": false, "verbs": ["pull one up", "weed"], "art": { "paint": "veg" } },
     "woodpile": { "name": "woodpile", "material": "split logs", "heightM": 0.7, "climb": true, "weightKg": 300, "verbs": ["take a log", "hide behind", "sit"], "seatM": 0.6, "art": { "paint": "woodpile" } },

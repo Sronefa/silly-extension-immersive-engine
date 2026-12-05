@@ -239,6 +239,8 @@ interface Town {
   farm?: boolean;
   /** Level of the square (worked out when first needed). */
   level?: number;
+  /** A village pond on the green: its middle, or null (worked out when first needed). */
+  pond?: [number, number] | null;
   /** The land it stands on (yards are sand in the desert, snow on the tundra). */
   terrain: Terrain;
 }
@@ -826,6 +828,31 @@ function planAt(t: Town, row: number, col: number): number {
   return grid[r * SZ + c]!;
 }
 
+/** Where a village keeps its pond: open green clear of lanes and houses, fairly level, between the square and
+ *  the edge. Not in towns, by rivers or the sea, in the desert or on the tundra. */
+function pondOf(L: Lands, t: Town): [number, number] | null {
+  if (t.pond !== undefined) return t.pond;
+  t.pond = null;
+  if (t.big || t.farm || t.wet || t.sea || t.terrain === 'desert' || t.terrain === 'tundra') return null;
+  const h = hash2(L.seed + 61, t.row, t.col);
+  if (h > 0.85) return null;
+  for (let k = 0; k < 60; k++) {
+    const a = (k / 12) * Math.PI * 2 + h * 6;
+    const d = 9 + (k % 5) * 3;
+    if (d > t.R - 4) continue;
+    const pr = Math.round(t.row + Math.sin(a) * d);
+    const pc = Math.round(t.col + Math.cos(a) * d);
+    let ok = true;
+    for (let dr = -5; dr <= 5 && ok; dr++) for (let dc = -5; dc <= 5 && ok; dc++) if (planAt(t, pr + dr, pc + dc) !== 0) ok = false;
+    if (!ok) continue;
+    const g = [groundM(L, pc - 3, pr - 3), groundM(L, pc + 3, pr - 3), groundM(L, pc - 3, pr + 3), groundM(L, pc + 3, pr + 3)];
+    if (Math.max(...g) - Math.min(...g) > 0.6) continue;
+    t.pond = [pr, pc];
+    break;
+  }
+  return t.pond;
+}
+
 /** The last lands worked out, and what they were worked out from: the same world map gives the same lands. */
 let landsMemo: { key: string; L: Lands } | null = null;
 
@@ -1409,6 +1436,16 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
     }
     if (plan === 1 || plan === 5) return { ch: t.big && d < t.R * 0.7 && t.terrain !== 'desert' ? 'c' : 'd', prop: null, door: null, flat: null };
     if (plan === 3) return { ch: 'd', prop: null, door: null, flat: null };
+    // The village pond: still water level in a dip of the green, rushes round it, ducks on it.
+    const pond = d <= t.R ? pondOf(L, t) : null;
+    if (pond) {
+      const pd = Math.hypot(row - pond[0], col - pond[1]);
+      if (pd < 2.9) {
+        const h = hash2(L.seed + 63, row, col);
+        return { ch: pd < 1.5 ? 'W' : 'w', prop: pd >= 1.5 ? (h < 0.22 ? 'reeds' : h < 0.3 ? 'lilies' : null) : h < 0.25 ? 'ducks' : null, door: null, flat: q(groundM(L, pond[1] + 0.5, pond[0] + 0.5)) - 1 };
+      }
+      if (pd < 3.9 && hash2(L.seed + 65, row, col) < 0.25) return { ch: yardGround(t), prop: 'reeds', door: null, flat: null };
+    }
     if (d <= t.R) {
       // Lamp posts beside the streets of a town.
       if (t.big && hash2(L.seed + 39, row, col) < 0.05 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => planAt(t, row + a!, col + b!) === 1)) return { ch: yardGround(t), prop: 'lamp-post', door: null, flat: null };
@@ -1724,7 +1761,7 @@ export class OutdoorService {
     }
     const rows = floor.map((r) => r.join(''));
     const slopes = slope.map((r) => r.join(''));
-    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep' && p.id !== 'campfire' && p.id !== 'chickens' && p.id !== 'lilies').map((p) => `${p.at[0]},${p.at[1]}`));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep' && p.id !== 'campfire' && p.id !== 'chickens' && p.id !== 'lilies' && p.id !== 'ducks').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
       return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);
