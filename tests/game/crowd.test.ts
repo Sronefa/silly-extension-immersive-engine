@@ -145,3 +145,24 @@ describe('town animals', () => {
     expect(Math.hypot(hen.x - p.x, hen.y - p.y)).toBeGreaterThan(Math.hypot(hen0.x - p.x, hen0.y - p.y));
   });
 });
+
+describe('crime in the street', () => {
+  it('those near enough cry out and become witnesses; the rest stare or flee', async () => {
+    const s = await street(10.5);
+    const seen: string[][] = [];
+    const said: string[] = [];
+    const crowd = new Crowd(
+      s.session,
+      { folk: (o, z, n, c) => s.life.folk(s.w, o, z, n, c), greet: () => null, chat: () => [], witness: (_id, ids) => seen.push(ids) },
+      s.o.origin,
+      s.o.place.floor.length,
+      (look, h) => specFromActorLook(actorLookSchema.parse(look), h, ITEM_TEMPLATES),
+    );
+    crowd.onSay = (_a, t) => said.push(t);
+    run({ session: s.session, crowd }, 3);
+    const ids = crowd.outcry('cr1', 'Thief! Stop, thief!', false, false);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(seen[0]).toEqual(ids);
+    expect(said).toContain('Thief! Stop, thief!');
+  });
+});

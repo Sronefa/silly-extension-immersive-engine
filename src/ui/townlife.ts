@@ -5,6 +5,8 @@ import { realmOf } from '../systems/economy/money';
 import { PLAYER } from '../systems/people/schema';
 import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
+import { accountOf, reports, severityOf } from '../systems/law/engine';
+import { stableRoll } from '../core/rng';
 import { dayContext, describe, doorstep, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
 import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
 import type { CrowdPerson } from '../game/crowd';
@@ -194,6 +196,7 @@ export class TownLife {
         leftDoor: fresh && door ? [door[0] + 0.5, door[1] + 0.5] : null,
         partner: w.activity.kind === 'chat' ? r.friend : null,
         hurry: wet || day.cold,
+        guard: r.job === 'guard' || r.job === 'watchman',
         d: Math.hypot(w.at[0] - near[0], w.at[1] - near[1]),
       });
     }
@@ -303,6 +306,58 @@ export class TownLife {
       if (!label) continue;
       out.push({ id: r.id, actorId: label.actorId, name: label.name, heightM: r.heightM, look: { ...r.look, holds: a.kind === 'tavern' && r.stage !== 'child' ? ['ale'] : r.look.holds }, kind: a.kind });
     }
+    return out;
+  }
+
+  /**
+   * The newest crime done in this town in the last game minutes that the street has not yet seen, if any: what
+   * it was, and how loud an outcry it makes.
+   */
+  recentCrime(world: Readonly<World>, at: [number, number], handled: ReadonlySet<string>): { id: string; offense: string; cry: string; severe: boolean } | null {
+    const plan = this.townAt(world, at);
+    if (!plan) return null;
+    const now = world.clock.seconds;
+    const crimes = Object.values(world.law.crimes).filter((c) => c.culprit === 'player' && now - c.at < 600 && !handled.has(c.id) && (c.placeId === null || siteOf(world, c.placeId)?.placeId === plan.id));
+    const c = crimes.sort((a, b) => b.at - a.at)[0];
+    if (!c) return null;
+    const sev = severityOf(c.offense);
+    const cry = /theft|pickpocket|burglary|robbery/.test(c.offense)
+      ? 'Thief! Stop, thief!'
+      : /murder|wounding|assault/.test(c.offense)
+        ? 'Murder! Help! Guards!'
+        : /sorcery|blasphemy/.test(c.offense)
+          ? 'Witchcraft! Fetch the priest!'
+          : /arson/.test(c.offense)
+            ? 'Fire! Fire!'
+            : 'Guards! Over here!';
+    return { id: c.id, offense: c.offense, cry, severe: sev >= 3 };
+  }
+
+  /**
+   * Townsfolk who saw a crime become witnesses: story people (name not yet known) who remember what they saw and
+   * may tell the watch, the same as anyone the story knows.
+   */
+  witness(world: Readonly<World>, crimeId: string, ids: string[]): unknown[] {
+    const crime = world.law.crimes[crimeId];
+    if (!crime || !ids.length) return [];
+    const out: unknown[] = [];
+    const key = `${crime.offense}|${crime.at}|${crimeId}`;
+    const witnesses = [...crime.witnesses];
+    for (const id of ids.slice(0, 8)) {
+      const m = this.meet(world, id, [NaN, NaN]);
+      if (!m) continue;
+      out.push(...m.patches.filter((p) => (p as { type: string }).type === 'npc.upsert'));
+      if (witnesses.some((w) => w.npcId === m.npcId)) continue;
+      const a = accountOf(world, m.npcId, key);
+      const tells = reports(world, m.npcId, crime.victim.npcId, key);
+      witnesses.push({ npcId: m.npcId, account: a.text, reports: tells, at: world.clock.seconds + Math.round((0.5 + stableRoll(world.id, 'tl-tell', key, m.npcId) * 3) * 3600), wrong: a.wrong });
+      const who = world.people.disguise ? `disguise:${world.people.disguise}` : PLAYER;
+      out.push({
+        type: 'people.remember',
+        payload: { npcId: m.npcId, placeId: crime.placeId ?? world.player.placeId, who: [who], about: who, text: `Saw ${a.text} commit ${crime.offense} in the street: ${crime.what}`.slice(0, 400), emotion: 'shocked', importance: Math.min(10, 4 + severityOf(crime.offense)), source: 'saw', confidence: a.wrong ? 0.6 : 0.85, core: severityOf(crime.offense) >= 4 },
+      });
+    }
+    out.push({ type: 'law.crime.update', payload: { id: crimeId, changes: { witnesses: witnesses.slice(0, 20), state: crime.state === 'unseen' ? 'unreported' : crime.state } } });
     return out;
   }
 

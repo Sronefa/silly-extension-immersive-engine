@@ -36,6 +36,8 @@ export interface CrowdPerson {
   partner: string | null;
   /** Hurrying (rain, the cold, the dark). */
   hurry: boolean;
+  /** Keeps the peace (a guard, the watch): runs toward trouble, not away. */
+  guard?: boolean;
 }
 
 export interface CrowdPort {
@@ -49,6 +51,8 @@ export interface CrowdPort {
   heard?(text: string): void;
   /** Trouble: a fight or drawn steel clears the street. */
   alarm?(): boolean;
+  /** Townsfolk who saw a crime: they become witnesses the law knows. */
+  witness?(crimeId: string, ids: string[]): void;
 }
 
 interface Walker {
@@ -65,6 +69,8 @@ interface Walker {
   /** Real-time ms until which they keep the spot (talking to the player). */
   hold: number;
   fleeing: boolean;
+  /** A guard on their way to the trouble. */
+  responding: boolean;
 }
 
 /** People on screen at each quality tier. */
@@ -169,7 +175,18 @@ export class Crowd {
     const alarm = this.port.alarm?.() ?? false;
     for (const [id, w] of this.walkers) {
       const a = w.actor;
-      if (alarm && !w.fleeing && Math.hypot(a.x - p.x, a.y - p.y) < 22) this.flee(w);
+      if (alarm && !w.fleeing && !w.responding && Math.hypot(a.x - p.x, a.y - p.y) < 22) {
+        if (w.person.guard) this.respond(w, 'Halt! Break it up!');
+        else this.flee(w);
+      }
+      if (w.responding) {
+        // Guards close in on the trouble and stand over it.
+        if (Math.hypot(a.x - p.x, a.y - p.y) > 2.2 && (!a.path || a.drive === 0) && now >= w.hold) {
+          w.hold = 0;
+          this.chase(w);
+        } else if (!a.path) this.session.lookAt(a, p);
+        continue;
+      }
       if (w.hold > now) {
         this.session.lookAt(a, p);
         continue;
@@ -255,6 +272,59 @@ export class Crowd {
     if (best) this.session.lookAt(w.actor, best);
   }
 
+  /** A guard heads for the player, calling out. */
+  private respond(w: Walker, line: string | null): void {
+    w.responding = true;
+    w.person = { ...w.person, kind: 'respond', loop: undefined };
+    w.actor.pose = 'stand';
+    if (line) this.onSay(w.actor.id, line);
+    this.chase(w);
+  }
+
+  private chase(w: Walker): void {
+    const p = this.session.player;
+    const a = w.actor;
+    const d = Math.hypot(p.x - a.x, p.y - a.y);
+    const k = Math.max(0, d - 1.4) / Math.max(d, 1e-6);
+    w.goal = { x: a.x + (p.x - a.x) * k, y: a.y + (p.y - a.y) * k };
+    w.vanish = false;
+    this.session.drive(a, w.goal, 3 * paceFor(w.person.heightM));
+  }
+
+  /**
+   * A crime in the street: those near enough to see it cry out, the rest of the street flees or gawps, and any
+   * guard about comes running. Returns who saw it (resident ids).
+   */
+  outcry(crimeId: string, cry: string, severe: boolean, night: boolean): string[] {
+    const p = this.session.player;
+    const sight = night ? 7 : 16;
+    const seen: Walker[] = [];
+    for (const w of this.walkers.values()) {
+      const d = Math.hypot(w.actor.x - p.x, w.actor.y - p.y);
+      if (d <= sight) seen.push(w);
+    }
+    seen.sort((a, b) => Math.hypot(a.actor.x - p.x, a.actor.y - p.y) - Math.hypot(b.actor.x - p.x, b.actor.y - p.y));
+    const crier = seen.find((w) => !w.person.guard && w.person.kind !== 'play');
+    if (crier) this.onSay(crier.actor.id, cry);
+    for (const w of this.walkers.values()) {
+      if (w.person.guard) {
+        this.respond(w, w === seen[0] ? 'Stop right there!' : null);
+        continue;
+      }
+      if (seen.includes(w) && severe) this.flee(w);
+      else if (seen.includes(w)) {
+        // A lesser crime: they stop and stare.
+        w.hold = performance.now() + 6000;
+        w.actor.path = null;
+        w.actor.drive = 0;
+        this.session.lookAt(w.actor, p);
+      }
+    }
+    const ids = seen.map((w) => w.person.id);
+    this.port.witness?.(crimeId, ids);
+    return ids;
+  }
+
   /** Run for the nearest door and get inside. */
   private flee(w: Walker): void {
     w.fleeing = true;
@@ -285,7 +355,7 @@ export class Crowd {
     const list = this.port.folk(this.origin, this.size, near, this.cap);
     const want = new Set(list.map((x) => x.id));
     for (const [id, w] of this.walkers) {
-      if (want.has(id) || w.fleeing) continue;
+      if (want.has(id) || w.fleeing || w.responding) continue;
       // Gone in at a door or off somewhere: those walking to a door finish the walk first.
       if (w.vanish && w.goal && (w.actor.path || w.actor.drive)) continue;
       this.session.removeActor(w.actor.id);
@@ -295,7 +365,7 @@ export class Crowd {
     for (const person of list) {
       const have = this.walkers.get(person.id);
       if (have) {
-        this.follow(have, person, now);
+        if (!have.responding && !have.fleeing) this.follow(have, person, now);
         continue;
       }
       // Someone already on the map under this name (a story person the story placed): leave them be.
@@ -306,7 +376,7 @@ export class Crowd {
       if (!spot) continue;
       const actor = this.session.addActor({ id: person.actorId, name: person.name, spec: this.makeSpec(person.look, person.heightM), at: [spot.x, spot.y], heightM: person.heightM, pose: 'stand', behavior: 'stand', route: [], wait: 4 });
       this.spawned++;
-      const w: Walker = { person, actor, goal: null, vanish: false, idle: this.rand() * 2, loopAt: 0, lastGreet: 0, hold: 0, fleeing: false };
+      const w: Walker = { person, actor, goal: null, vanish: false, idle: this.rand() * 2, loopAt: 0, lastGreet: 0, hold: 0, fleeing: false, responding: false };
       this.walkers.set(person.id, w);
       this.follow(w, person, now, true);
     }

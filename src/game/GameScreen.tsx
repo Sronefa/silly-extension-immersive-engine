@@ -183,6 +183,8 @@ export interface GameBridge {
     inside?(): InsidePerson[] | null;
     /** The households' doors on the land on screen (window coordinates), for their animals. */
     homes?(origin: [number, number], size: number): CritterHome[];
+    /** The newest crime the player did in this town that the street has not reacted to yet. */
+    crime?(handled: ReadonlySet<string>): { id: string; offense: string; cry: string; severe: boolean } | null;
     /** Night in the town and whether the player is a stranger there. */
     mood?(): { night: boolean; stranger: boolean; hour: number } | null;
   };
@@ -1368,6 +1370,7 @@ function PlaceView({
     let lifeScan = 0;
     let crowdAt = 0;
     let moodAt = 0;
+    const crimesSeen = new Set<string>();
     let lastBell = -1;
     let townMood: { night: boolean; stranger: boolean; hour: number } | null = null;
     let raf2 = 0;
@@ -1576,8 +1579,14 @@ function PlaceView({
         crowdAt = now;
         if (herd) {
           if (now >= moodAt) {
-            moodAt = now + 2000;
+            moodAt = now + 1500;
             townMood = bridge?.town?.mood?.() ?? null;
+            // A crime done here just now: the street cries out, witnesses are made, guards come.
+            const cr = bridge?.town?.crime?.(crimesSeen) ?? null;
+            if (cr) {
+              crimesSeen.add(cr.id);
+              crowd.outcry(cr.id, cr.cry, cr.severe, !!townMood?.night);
+            }
             // The bells for the hours of prayer: morning, noon and evening.
             const hr = townMood ? Math.floor(townMood.hour) : -1;
             if (townMood && hr !== lastBell && [6, 12, 18].includes(hr) && townMood.hour - hr < 0.1) {

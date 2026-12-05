@@ -299,6 +299,19 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       heard(text) {
         beatsOf(app).hear(text, Date.now());
       },
+      crime(handled) {
+        const w = world();
+        return w ? townOf(app).recentCrime(w, OutdoorService.here(w), handled) : null;
+      },
+      witness(crimeId, ids) {
+        const w = world();
+        if (!w) return;
+        const ps = townOf(app).witness(w, crimeId, ids);
+        if (!ps.length) return;
+        const why = app.act(ps as never);
+        if (why) console.warn(LOG, 'witnesses not recorded:', why);
+        else beatsOf(app).push(`was seen by ${ids.length} ${ids.length === 1 ? 'person' : 'people'} in the street, who raised the alarm`, true, Date.now());
+      },
       homes(origin, size) {
         const w = world();
         return w ? townOf(app).homesIn(w, origin, size) : [];

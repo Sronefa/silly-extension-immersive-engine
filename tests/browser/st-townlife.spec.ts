@@ -121,6 +121,17 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   // The talk box opens with their name; cancel it.
   await expect(page.getByTestId('iee-game-describe')).toBeVisible();
   await page.getByTestId('iee-game-describe').getByText('Cancel').click();
+
+  // A theft in broad daylight: the street cries out and those who saw it become witnesses the law knows.
+  await act(page, [
+    {
+      type: 'law.crime',
+      payload: { offense: 'theft', jurisdiction: VIL.id, placeId: VIL.id, culprit: 'player', victim: { npcId: null, name: 'a stallholder' }, what: 'snatched a loaf from a stall', witnesses: [], evidence: [], state: 'unseen' },
+    },
+  ]);
+  await expect
+    .poll(() => page.evaluate(`Object.values(${APP_JS}.world.value.law.crimes).filter((c) => c.placeId === '${VIL.id}').flatMap((c) => c.witnesses).filter((w) => w.npcId.startsWith('tl-')).length`), { timeout: 15_000 })
+    .toBeGreaterThan(0);
   await page.getByTestId('iee-game-leave').click();
 
   // The small hours: almost nobody about.
@@ -156,6 +167,7 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
   await act(page, [{ type: 'geo.pos', payload: was.pos }, { type: 'clock.set', payload: { seconds: Math.max(was.clock, (await page.evaluate(`${APP_JS}.world.value.clock.seconds`)) as number) } }]);
   if (was.place) await act(page, [{ type: 'player.move', payload: { placeId: was.place } }]);
-  await act(page, [{ type: 'npc.remove', payload: { id: met.id } }, { type: 'place.remove', payload: { id: INN.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
+  const ours = (await page.evaluate(`Object.values(${APP_JS}.world.value.npcs).filter((n) => n.id.startsWith('tl-') && n.placeId === '${VIL.id}').map((n) => n.id)`)) as string[];
+  await act(page, [...ours.map((id) => ({ type: 'npc.remove', payload: { id } })), { type: 'place.remove', payload: { id: INN.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
   expect(errors).toEqual([]);
 });
