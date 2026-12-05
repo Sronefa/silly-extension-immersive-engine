@@ -1380,7 +1380,9 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
       if (near < 4.5) {
         const water = q(waterM(L, col + 0.5, row + 0.5));
         if (plan === 5) return { ch: 'b', prop: null, door: null, flat: water + 3 };
-        return { ch: near < 3 ? 'W' : 'w', prop: null, door: null, flat: water };
+        const h = hash2(L.seed + 59, col, row);
+        const prop = near >= 3 ? (h < 0.16 ? 'reeds' : h < 0.26 ? 'lilies' : null) : null;
+        return { ch: near < 3 ? 'W' : 'w', prop, door: null, flat: water };
       }
       if (near < 6.5 && plan !== 1 && plan !== 3 && plan !== 5) return { ch: yardGround(t), prop: hash2(L.seed + 41, col, row) < 0.3 ? 'reeds' : null, door: null, flat: null };
     }
@@ -1410,6 +1412,9 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
     if (near < 4.5) {
       tile.ch = near < 3 ? 'W' : 'w';
       tile.flat = water;
+      // Rushes stand in the shallows along the banks, lily pads float where the water is still.
+      const h = hash2(L.seed + 59, col, row);
+      if (tile.ch === 'w') tile.prop = h < 0.28 ? 'reeds' : h < 0.4 ? 'lilies' : null;
     }
   }
   if (way && wayD < 0) {
@@ -1439,7 +1444,7 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
     if (h < 0.006) tile.prop = 'milestone';
     else if (h < 0.0095) tile.prop = 'shrine';
   }
-  if (tile.ch === 'W' || tile.ch === 'w') tile.prop = tile.prop === 'reeds' && tile.ch === 'w' ? 'reeds' : null;
+  if (tile.ch === 'W' || tile.ch === 'w') tile.prop = (tile.prop === 'reeds' || tile.prop === 'lilies') && tile.ch === 'w' ? tile.prop : null;
   if (L.signs.some(([r, c]) => r === row && c === col) && !SOLID.has(tile.ch) && tile.ch !== 'w') tile.prop = 'signpost';
   return tile;
 }
@@ -1696,7 +1701,7 @@ export class OutdoorService {
     }
     const rows = floor.map((r) => r.join(''));
     const slopes = slope.map((r) => r.join(''));
-    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep' && p.id !== 'campfire' && p.id !== 'chickens').map((p) => `${p.at[0]},${p.at[1]}`));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep' && p.id !== 'campfire' && p.id !== 'chickens' && p.id !== 'lilies').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
       return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);

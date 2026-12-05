@@ -970,7 +970,103 @@ const scarecrow: PropPainter = (_p, seed) => {
   return out;
 };
 
+/** Lily pads floating in still shallows, a white flower or two among them. */
+const lilies: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(72, 12, 26);
+  const { ox, oy } = out;
+  const n = 3 + Math.floor(r() * 4);
+  for (let i = 0; i < n; i++) {
+    const [cx, cy] = P(ox, oy, (r() - 0.5) * 0.8, (r() - 0.5) * 0.8, 0.02);
+    const rad = 3.5 + r() * 3;
+    const cut = r() * Math.PI * 2;
+    ctx.fillStyle = rgba('#000000', 0.15);
+    ctx.beginPath();
+    ctx.ellipse(cx + 1, cy + 1.5, rad, rad * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = jitter('#4e8a3a', r, 0.1);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.ellipse(cx, cy, rad, rad * 0.5, 0, cut + 0.5, cut + Math.PI * 2 - 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rgba('#ffffff', 0.18);
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+    if (r() < 0.3) {
+      ctx.fillStyle = r() < 0.7 ? '#f4f0e6' : '#f0a0c0';
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.cos(a) * 1.6, cy - 1.5 + Math.sin(a) * 0.8, 1.4, 0.8, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#e8c840';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 1.5, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return out;
+};
+
+/** A clump of rushes: tall thin blades leaning every way, bulrush heads on stiff stems. */
+const reeds: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(72, 70, 26);
+  const { ox, oy } = out;
+  const roots: [number, number][] = [];
+  for (let i = 0; i < 3; i++) roots.push([(r() - 0.5) * 0.6, (r() - 0.5) * 0.6]);
+  ctx.fillStyle = rgba('#000000', 0.18);
+  for (const [x, y] of roots) {
+    const [cx, cy] = P(ox, oy, x, y, 0);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 9, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const greens = ['#6a8a3a', '#8a9a4a', '#5a7a32', '#a0a858'];
+  const blades: { x: number; y: number; lean: number; h: number; c: string; head: boolean }[] = [];
+  for (const [x, y] of roots) {
+    const [cx, cy] = P(ox, oy, x, y, 0);
+    for (let k = 0; k < 11; k++) blades.push({ x: cx + (r() - 0.5) * 10, y: cy + (r() - 0.5) * 3, lean: (r() - 0.5) * 22, h: 26 + r() * 30, c: greens[Math.floor(r() * greens.length)]!, head: r() < 0.14 });
+  }
+  blades.sort((a, b) => a.y - b.y);
+  for (const b of blades) {
+    const tx = b.x + b.lean;
+    const ty = b.y - b.h;
+    ctx.strokeStyle = shade(b.c, -0.25);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.quadraticCurveTo(b.x + b.lean * 0.2, b.y - b.h * 0.6, tx, ty);
+    ctx.stroke();
+    ctx.strokeStyle = b.c;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    if (b.head) {
+      // A bulrush: a straight stem with a brown head near its top.
+      const hx = b.x + b.lean * 0.25;
+      const hy = b.y - b.h - 6;
+      ctx.strokeStyle = '#6a7a3a';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(hx, hy - 6);
+      ctx.stroke();
+      ctx.fillStyle = '#6a4224';
+      ctx.beginPath();
+      ctx.roundRect(hx - 2, hy, 4, 10, 2);
+      ctx.fill();
+      ctx.fillStyle = rgba('#ffffff', 0.15);
+      ctx.fillRect(hx - 1.2, hy + 1, 1, 7);
+    }
+  }
+  return out;
+};
+
 export const YARD_PROPS: Record<string, PropPainter> = {
+  reeds,
+  lilies,
   fenceX: fence('x'),
   fenceY: fence('y'),
   picketX: picket('x'),
