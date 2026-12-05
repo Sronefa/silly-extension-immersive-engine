@@ -38,6 +38,8 @@ interface Scene {
   zoom?: number;
   /** Out in the wild instead of in a settlement (no houses). */
   wild?: boolean;
+  /** A river runs from the settlement to this neighbor (through the village, crossed on bridges). */
+  riverTo?: number;
 }
 
 const SCENES: Scene[] = [
@@ -46,6 +48,7 @@ const SCENES: Scene[] = [
   { name: 'Frostfang', terrain: 'mountains', altM: 1300, climate: 'alpine', around: [[0.6, 0.3, 'mountains', 1900], [-0.7, 0.2, 'mountains', 1100], [0.1, -0.8, 'forest', 900]] },
   { name: 'Mossdeep', terrain: 'forest', altM: 180, around: [[0.8, 0, 'forest', 230], [-0.7, 0.4, 'hills', 260], [0, -0.9, 'swamp', 150]] },
   { name: 'Sunspire', terrain: 'desert', altM: 220, walled: true, around: [[0.9, 0.3, 'desert', 300], [-0.8, -0.2, 'desert', 180]] },
+  { name: 'Millbrook', terrain: 'farmland', altM: 80, around: [[0.9, -0.3, 'plains', 50], [-0.9, 0.4, 'hills', 150], [0.1, 0.9, 'farmland', 70]], riverTo: 1 },
   { name: 'Wildwood', terrain: 'forest', altM: 140, wild: true, around: [[0.6, 0.1, 'swamp', 120], [-0.8, 0.3, 'hills', 240], [0.1, -0.9, 'forest', 180]], river: true, zoom: 0.6 },
   { name: 'Kingsharbor', terrain: 'town', altM: 30, walled: true, around: [[0.9, 0.3, 'coast', 5], [-0.8, -0.2, 'farmland', 60], [0.1, 0.9, 'hills', 140]] },
 ];
@@ -70,6 +73,12 @@ async function toScene(page: Page, s: Scene, k: number): Promise<string> {
     const id = `land-near-${run}-${i}`;
     patches.push({ type: 'place.upsert', payload: place(id, `${s.name} ${terrain} ${i}`, 'outdoors', null) });
     patches.push({ type: 'geo.site', payload: { placeId: id, x: x + dx, y: y + dy, altM, terrain, climate: s.climate ?? null, coast: false, walled: false, known: known(x + dx, y + dy) } });
+    if (s.riverTo === i) {
+      patches.push({
+        type: 'geo.route',
+        payload: { id: `land-river-${run}`, a: VIL.id, b: id, km: Math.hypot(dx, dy), kind: 'river', terrain: 'plains', crossing: null, pass: false, known: { level: 'seen', source: 'seen', at: 0 } },
+      });
+    }
     if (i === 0) {
       patches.push({
         type: 'geo.route',
@@ -88,7 +97,7 @@ async function openGame(page: Page) {
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
 }
 
-test('the land has height and houses are real buildings, in seven kinds of country', async ({ page }) => {
+test('the land has height and houses are real buildings, in eight kinds of country', async ({ page }) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

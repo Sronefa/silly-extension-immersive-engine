@@ -126,6 +126,14 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
     }
   }
   if (b.use === 'temple' && b.door) openings.push({ face: doorFace, u: doorU - 0.4, z: 2.6, w: 0.8, h: 0.8, kind: 'round' });
+  if (tower) {
+    // Nothing shows (or glows) where the tower stands in front of the walls.
+    for (let i = openings.length - 1; i >= 0; i--) {
+      const q = openings[i]!;
+      const len = q.face === 'S' ? W : D;
+      if (q.kind !== 'door' && q.u + q.w > len - tower - 0.1) openings.splice(i, 1);
+    }
+  }
 
   // Faces: the south face (+y) and the east face (+x), with the gable above one of them.
   const face = (f: 'S' | 'E') => {
@@ -759,6 +767,21 @@ function paintMill(b: BuildingDef, scale: number): Painted {
   const capBase = jitter(ROOF[b.roofMat === 'thatch' ? 'thatch' : 'shingle']!.base, r, 0.05);
   const timber = jitter(TIMBER[Math.floor(r() * TIMBER.length)]!, r, 0.05);
 
+  // The ground of its plot (the round tower leaves the corners open): trodden earth with grass at the rim.
+  const plot = [p3([0, 0, 0]), p3([W, 0, 0]), p3([W, D, 0]), p3([0, D, 0])];
+  poly(ctx, plot, '#7f6446');
+  ctx.save();
+  pathOf(ctx, plot);
+  ctx.clip();
+  for (let k = 0; k < 160; k++) {
+    const x = r() * W;
+    const y = r() * D;
+    const edge = Math.min(x, y, W - x, D - y);
+    const [sx, sy] = p3([x, y, 0]);
+    ctx.fillStyle = edge < 0.6 ? jitter('#5f8a3a', r, 0.1) : rgba(r() < 0.5 ? '#5a4430' : '#9a7c58', 0.5);
+    ctx.fillRect(sx, sy, 2 + r() * 3, 1 + r() * 2);
+  }
+  ctx.restore();
   // The stone footing ring, then the tower body with light from the left (south) and shade to the right (east).
   const e0 = ell(0, rb + 0.15);
   const eb = ell(0.4, rb + 0.15);

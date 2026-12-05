@@ -22,7 +22,7 @@
     "mud": { "kind": "floor", "material": "mud", "sound": "squelch", "art": { "paint": "mud" }, "sideArt": { "paint": "earthSide", "params": { "top": "#5a4630" } } },
     "water-shallow": { "kind": "floor", "material": "shallow water", "sound": "splash", "art": { "paint": "water", "params": { "shallow": true } } },
     "water-deep": { "kind": "floor", "material": "deep water", "sound": "splash", "walk": false, "art": { "paint": "water" } },
-    "bridge": { "kind": "floor", "material": "wood", "sound": "creak", "art": { "paint": "planks", "params": { "base": "#7a5634", "dark": "#4e3420", "light": "#977046" } }, "sideArt": { "paint": "planksSide", "params": { "base": "#5e3e24", "dark": "#36200f" } } },
+    "bridge": { "kind": "floor", "material": "wood", "sound": "creak", "art": { "paint": "planks", "params": { "base": "#7a5634", "dark": "#4e3420", "light": "#977046" } }, "sideArt": { "paint": "bridgeSide", "params": { "base": "#5e3e24", "dark": "#36200f" } } },
     "roof-thatch": { "kind": "floor", "material": "thatch", "sound": "soft", "walk": false, "art": { "paint": "roof" }, "sideArt": { "paint": "plasterSide" } },
     "roof-slate": { "kind": "floor", "material": "slate", "sound": "tap", "walk": false, "art": { "paint": "roof", "params": { "base": "#5d6068", "dark": "#383a40" } }, "sideArt": { "paint": "plasterSide", "params": { "plaster": "#cfc6b4" } } },
     "roof-stone": { "kind": "floor", "material": "slate", "sound": "tap", "walk": false, "art": { "paint": "roof", "params": { "base": "#6a5048", "dark": "#40302a" } }, "sideArt": { "paint": "rockSide", "params": { "base": "#8a857c", "dark": "#57524b" } } },

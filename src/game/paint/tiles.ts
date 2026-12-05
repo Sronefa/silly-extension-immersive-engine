@@ -201,6 +201,35 @@ function planksSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   ctx.fillRect(61.5, 0, 2.5, h);
 }
 
+/** A bridge's side: the deck beam, then posts down into the water with open space between. */
+function bridgeSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  const base = str(p, 'base', '#5e3e24');
+  const dark = str(p, 'dark', '#36200f');
+  // The water seen in the shade under the deck.
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#0e1c28');
+  g.addColorStop(1, '#24465e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 9, 64, h - 9);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 64, 9);
+  ctx.fillStyle = rgba(dark, 0.9);
+  ctx.fillRect(0, 8, 64, 1.5);
+  for (const u of [8 + r() * 4, 40 + r() * 4]) {
+    ctx.fillStyle = jitter(dark, r, 0.08);
+    ctx.fillRect(u, 9, 6, h - 9);
+    ctx.fillStyle = rgba('#000000', 0.3);
+    ctx.fillRect(u + 4, 9, 2, h - 9);
+  }
+  // A brace between the posts.
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(14, 10);
+  ctx.lineTo(42, Math.min(h, 34));
+  ctx.stroke();
+}
+
 function stoneSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const base = str(p, 'base', '#6a6660');
   const dark = str(p, 'dark', '#3e3a36');
@@ -243,7 +272,7 @@ function stairHole(ctx: Ctx, p: Params): void {
 }
 
 
-export const SIDES: Record<string, SidePainter> = { planksSide, stoneSide, earthSide, rockSide, plasterSide };
+export const SIDES: Record<string, SidePainter> = { planksSide, bridgeSide, stoneSide, earthSide, rockSide, plasterSide };
 
 function timberWall(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const plaster = str(p, 'plaster', '#d8c7a3');

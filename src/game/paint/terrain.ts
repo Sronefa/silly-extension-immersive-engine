@@ -187,6 +187,8 @@ export function paintSkirt(spec: SkirtSpec): Painted {
   ctx.translate(0, vMin);
   spec.side(ctx, spec.sideParams, r, Math.max(2, h));
   ctx.translate(0, -vMin);
+  // Shade only what was painted (a bridge's side is open between its posts).
+  ctx.globalCompositeOperation = 'source-atop';
   ctx.fillStyle = rgba('#000000', spec.face === 'L' ? 0.2 : 0.38);
   ctx.fillRect(-1, vMin - 2, 66, h + 4);
   // Soft dark where it meets the ground below.
@@ -195,6 +197,7 @@ export function paintSkirt(spec: SkirtSpec): Painted {
   g.addColorStop(1, rgba('#000000', 0.22));
   ctx.fillStyle = g;
   ctx.fillRect(-1, vMin - 2, 66, h + 4);
+  ctx.globalCompositeOperation = 'source-over';
   ctx.restore();
   // A thin rim where the top turns over.
   edge(ctx, [ox, oy], [ox + ex, oy + ey + t1]);

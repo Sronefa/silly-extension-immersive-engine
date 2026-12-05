@@ -226,6 +226,8 @@ interface Town {
   houses: House[];
   /** The plan: streets, houses and paths on a grid around the centre. */
   plan: { grid: Uint8Array; N0: number; SZ: number };
+  /** A river runs through it. */
+  wet: boolean;
   /** Level of the square (worked out when first needed). */
   level?: number;
   /** The land it stands on (yards are sand in the desert, snow on the tundra). */
@@ -321,9 +323,13 @@ function useFromName(name: string): string | null {
   return null;
 }
 
-function townOf(s: SiteAt, seed: number, roads: number[] = []): Town {
+function townR(s: SiteAt): number {
+  return s.site.terrain === 'town' || s.site.walled ? 64 : 40;
+}
+
+function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: number, y: number) => number = () => Infinity): Town {
   const big = s.site.terrain === 'town' || s.site.walled;
-  const R = big ? 64 : 40;
+  const R = townR(s);
   const row = Math.round(s.row);
   const col = Math.round(s.col);
   const houses: House[] = [];
@@ -393,9 +399,68 @@ function townOf(s: SiteAt, seed: number, roads: number[] = []): Town {
     }
   }
 
+  // A river through the place: its bed and banks stay open (lanes cross it on bridges).
+  let wet = false;
+  for (let r = row - N0; r <= row + N0; r++) {
+    for (let c = col - N0; c <= col + N0; c++) {
+      if (riverD(c + 0.5, r + 0.5) < 8.5) {
+        wet = true;
+        if (grid[at(r, c)] !== 1) grid[at(r, c)] = 4;
+      }
+    }
+  }
+  // Where a lane meets the water it crosses on a straight bridge (2 wide, 3 in a town), square to the lane.
+  if (wet) {
+    for (const pts of lanes) {
+      let inside: [number, number][] = [];
+      const spans: [number, number][][] = [];
+      for (let k = 0; k < pts.length; k++) {
+        const [pr, pc] = pts[k]!;
+        if (riverD(pc + 0.5, pr + 0.5) < 6) inside.push([pr, pc]);
+        else if (inside.length) {
+          spans.push([...inside, [pr, pc]]);
+          inside = [];
+        }
+      }
+      if (inside.length) spans.push(inside);
+      for (const sp of spans) {
+        const [ar, ac] = sp[0]!;
+        const [br, bc] = sp[sp.length - 1]!;
+        const bw = big ? 3 : 2;
+        const alongCols = Math.abs(bc - ac) >= Math.abs(br - ar);
+        const mid = Math.round(alongCols ? (ar + br) / 2 : (ac + bc) / 2) - Math.floor(bw / 2);
+        // Run the deck out until both ends stand on dry bank.
+        const centre = alongCols ? (ac + bc) / 2 : (ar + br) / 2;
+        let lo = Math.round(centre);
+        let hi = lo;
+        const dry = (v: number) => {
+          for (let w = 0; w < bw; w++) {
+            const [r, c] = alongCols ? [mid + w, v] : [v, mid + w];
+            if (riverD(c + 0.5, r + 0.5) < 4.5) return false;
+          }
+          return true;
+        };
+        while (!dry(lo) && centre - lo < 20) lo--;
+        while (!dry(hi) && hi - centre < 20) hi++;
+        for (let v = lo; v <= hi; v++) {
+          for (let w = 0; w < bw; w++) {
+            const [r, c] = alongCols ? [mid + w, v] : [v, mid + w];
+            if (inBox(r, c)) grid[at(r, c)] = 5;
+          }
+        }
+        // Ramps on: the lane on each bank joins the deck's ends.
+        for (const v of [lo - 1, lo - 2, hi + 1, hi + 2]) {
+          for (let w = 0; w < bw; w++) {
+            const [r, c] = alongCols ? [mid + w, v] : [v, mid + w];
+            if (inBox(r, c) && grid[at(r, c)] !== 5) grid[at(r, c)] = 1;
+          }
+        }
+      }
+    }
+  }
   // Houses front the lanes on both sides, set back a step or two, with room between them.
   const free = (r0: number, c0: number, r1: number, c1: number) => {
-    for (let r = r0 - 1; r <= r1 + 1; r++) for (let c = c0 - 1; c <= c1 + 1; c++) if (!inBox(r, c) || grid[at(r, c)] === 1) return false;
+    for (let r = r0 - 1; r <= r1 + 1; r++) for (let c = c0 - 1; c <= c1 + 1; c++) if (!inBox(r, c) || grid[at(r, c)] === 1 || grid[at(r, c)] === 4) return false;
     for (const [r, c] of [[r0, c0], [r0, c1], [r1, c0], [r1, c1]] as const) {
       const d = Math.hypot(r - row, c - col);
       if (d > R - 1 || d < 10) return false;
@@ -478,7 +543,7 @@ function townOf(s: SiteAt, seed: number, roads: number[] = []): Town {
         for (const [er, ec] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
           const r2 = r + er;
           const c2 = c + ec;
-          if (!inBox(r2, c2) || grid[at(r2, c2)] === 2 || prev.has(at(r2, c2))) continue;
+          if (!inBox(r2, c2) || grid[at(r2, c2)] === 2 || grid[at(r2, c2)] === 4 || prev.has(at(r2, c2))) continue;
           prev.set(at(r2, c2), at(r, c));
           next.push([r2, c2]);
         }
@@ -516,7 +581,7 @@ function townOf(s: SiteAt, seed: number, roads: number[] = []): Town {
       }
     }
   }
-  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ } };
+  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet };
 }
 
 /** A house's build: roof from the local style along its longer side, its use, storeys and seed. */
@@ -532,7 +597,7 @@ function newHouse(h: Pick<House, 'r0' | 'c0' | 'r1' | 'c1' | 'door' | 'side'>, r
   return { ...h, n: 0, roof, roofMat: pick(style.mats), walls: pick(style.walls), storeys: Math.min(s1, s0 + Math.floor(rnd() * (s1 - s0 + 1))), use, seed: Math.floor(rnd() * 1e9) };
 }
 
-/** What the town's plan has at a tile: 0 open, 1 street, 2 house, 3 path. */
+/** What the town's plan has at a tile: 0 open, 1 street, 2 house, 3 path, 4 river bank, 5 bridge. */
 function planAt(t: Town, row: number, col: number): number {
   const { grid, N0, SZ } = t.plan;
   const r = row - t.row + N0;
@@ -561,15 +626,22 @@ function lands(world: Readonly<World>): Lands {
       roadDirs.set(from.site.placeId, list);
     }
   }
-  const towns = sites.filter(isTown).map((s) => townOf(s, seed, roadDirs.get(s.site.placeId)));
-  const townAt = new Map(towns.map((t) => [t.id, t]));
+  const townSites = new Map(sites.filter(isTown).map((s) => [s.site.placeId, s]));
+  const townAt = { has: (id: string) => townSites.has(id), get: (id: string) => (townSites.has(id) ? { R: townR(townSites.get(id)!) } : undefined) };
   for (const route of Object.values(world.geo.routes)) {
     const a = byId.get(route.a);
     const b = byId.get(route.b);
     if (!a || !b) continue;
     const rs = hashSeed(`${seed}:${route.id}`);
     if (route.kind === 'river') {
-      rivers.push({ line: lineBetween(a.col, a.row, b.col, b.row, rs, true), crossing: null });
+      // A river beside a settlement, not through its square: its end there moves off to one side.
+      const len = Math.hypot(b.col - a.col, b.row - a.row) || 1;
+      const nx = -(b.row - a.row) / len;
+      const ny = (b.col - a.col) / len;
+      const shift = (e: SiteAt) => (townSites.has(e.site.placeId) ? townR(e) * 0.7 : 0);
+      const sa = shift(a);
+      const sb = shift(b);
+      rivers.push({ line: lineBetween(a.col + nx * sa, a.row + ny * sa, b.col + nx * sb, b.row + ny * sb, rs, true), crossing: null });
       continue;
     }
     const half = HALF[route.kind];
@@ -595,6 +667,8 @@ function lands(world: Readonly<World>): Lands {
       signs.push([Math.round(y - line.ux * (half + 1.5)), Math.round(x + line.uy * (half + 1.5))]);
     }
   }
+  const riverD = (x: number, y: number) => rivers.reduce((m, rv) => Math.min(m, distTo(rv.line, x, y).d), Infinity);
+  const towns = [...townSites.values()].map((s) => townOf(s, seed, roadDirs.get(s.site.placeId), riverD));
   return { seed, sites, ways, rivers, towns, signs };
 }
 
@@ -851,12 +925,17 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
   return { ch, prop, door: null, flat: null };
 }
 
+/** The bare ground of a settlement's yards: sand in the desert, snow on the tundra, else grass. */
+function yardGround(t: Town): string {
+  return t.terrain === 'desert' ? 'a' : t.terrain === 'tundra' ? 'n' : t.terrain === 'jungle' ? 'j' : 'g';
+}
+
 /** Yard things around houses: gardens, woodpiles, fences, a cart, flowers; more of them on farms. */
 function yard(L: Lands, t: Town, row: number, col: number): Tile {
   const r = hash2(L.seed + 31, col, row);
   // Yards: grass worn to earth in patches.
   const worn = fbm(L.seed + 33, col, row, 6) > 0.74;
-  const ground = t.terrain === 'desert' ? 'a' : t.terrain === 'tundra' ? 'n' : t.terrain === 'jungle' ? 'j' : 'g';
+  const ground = yardGround(t);
   let ch = worn ? 'd' : ground;
   const treeKind = t.terrain === 'desert' || t.terrain === 'jungle' || t.terrain === 'coast' ? 'tree-palm' : t.terrain === 'mountains' || t.terrain === 'tundra' ? 'tree-pine' : 'tree-oak';
   let prop: string | null = r > (t.big ? 0.996 : 0.985) ? (t.terrain === 'desert' && r < 0.992 ? null : treeKind) : r > 0.975 ? (t.terrain === 'desert' ? 'rock' : 'bush') : null;
@@ -896,7 +975,7 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
   for (const t of L.towns) {
     const d = Math.hypot(row - t.row, col - t.col);
     if (d > t.R + 2) continue;
-    const pave = t.big ? 'c' : 'd';
+    const pave = t.big && t.terrain !== 'desert' ? 'c' : 'd';
     if (d < 7) {
       // The square: the well, and in a town a market stall or two.
       let prop: string | null = row === t.row + 3 && col === t.col + 3 ? 'well' : null;
@@ -909,11 +988,20 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
       if (row === h.door[0] && col === h.door[1]) return { ch: 'd', prop: 'house-door', door: { side: h.side, town: t.id, house: h.n }, flat: null };
     }
     const plan = planAt(t, row, col);
-    if (plan === 1) return { ch: t.big && d < t.R * 0.7 ? 'c' : 'd', prop: null, door: null, flat: null };
+    if (t.wet) {
+      const { d: near } = nearestRiver(L, col + 0.5, row + 0.5);
+      if (near < 4.5) {
+        const water = q(waterM(L, col + 0.5, row + 0.5));
+        if (plan === 5) return { ch: 'b', prop: null, door: null, flat: water + 3 };
+        return { ch: near < 3 ? 'W' : 'w', prop: null, door: null, flat: water };
+      }
+      if (near < 6.5 && plan !== 1 && plan !== 3 && plan !== 5) return { ch: yardGround(t), prop: hash2(L.seed + 41, col, row) < 0.3 ? 'reeds' : null, door: null, flat: null };
+    }
+    if (plan === 1 || plan === 5) return { ch: t.big && d < t.R * 0.7 && t.terrain !== 'desert' ? 'c' : 'd', prop: null, door: null, flat: null };
     if (plan === 3) return { ch: 'd', prop: null, door: null, flat: null };
     if (d <= t.R) {
       // Lamp posts beside the streets of a town.
-      if (t.big && hash2(L.seed + 39, row, col) < 0.05 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => planAt(t, row + a!, col + b!) === 1)) return { ch: 'g', prop: 'lamp-post', door: null, flat: null };
+      if (t.big && hash2(L.seed + 39, row, col) < 0.05 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => planAt(t, row + a!, col + b!) === 1)) return { ch: yardGround(t), prop: 'lamp-post', door: null, flat: null };
       return yard(L, t, row, col);
     }
   }
