@@ -134,7 +134,7 @@ function paintBlock(b: BuildingDef, scale: number, part = false): Painted {
   const tower = b.use === 'temple' && !flat && Math.min(W, D) >= 4 ? Math.min(3, Math.max(2, Math.min(W, D) * 0.5)) : 0;
   const towerTop = E + rise + 2.6;
   const spire = tower * 1.7;
-  const chimney = tower ? false : b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
+  const chimney = tower || b.walls === 'adobe' ? false : b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
   // Canvas: from the west corner (overhang) to the east corner, from the chimney top to the south corner.
   const top = Math.max(E + rise + (chimney ? 1.4 : 0.6) + 0.6, tower ? towerTop + spire + 0.8 : 0);
   const left = Math.ceil(((D + o + 0.6) * 32) / 4) * 4;
@@ -1354,6 +1354,45 @@ function opening(ctx: Ctx, q: Opening, c: { timber: string; shutter: string; sto
       ctx.lineTo(q.u + q.w / 2 + Math.cos(t) * q.w * 0.5, q.z + q.h / 2 + Math.sin(t) * q.h * 0.5);
       ctx.stroke();
     }
+    return;
+  }
+  if (c.walls === 'adobe') {
+    // A deep opening in the mud wall, round-headed, its reveal in shade; some screened by a wooden lattice.
+    const arch = (inset: number) => {
+      const w = q.w - inset * 2;
+      const u = q.u + inset;
+      const top = q.z + q.h - w / 2;
+      ctx.beginPath();
+      ctx.moveTo(u, q.z + inset);
+      ctx.lineTo(u, top);
+      ctx.ellipse(u + w / 2, top, w / 2, w / 2, 0, Math.PI, 0, true);
+      ctx.lineTo(u + w, q.z + inset);
+      ctx.closePath();
+    };
+    ctx.fillStyle = shade(c.wall, -0.28);
+    arch(-0.06);
+    ctx.fill();
+    ctx.fillStyle = '#1c1612';
+    arch(0.04);
+    ctx.fill();
+    if (r() < 0.45) {
+      ctx.save();
+      arch(0.04);
+      ctx.clip();
+      ctx.strokeStyle = '#7a5434';
+      ctx.lineWidth = 0.035;
+      for (let a = -q.h; a < q.w + q.h; a += 0.12) {
+        ctx.beginPath();
+        ctx.moveTo(q.u + a, q.z);
+        ctx.lineTo(q.u + a + q.h, q.z + q.h);
+        ctx.moveTo(q.u + a + q.h, q.z);
+        ctx.lineTo(q.u + a, q.z + q.h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.fillStyle = shade(c.wall, 0.12);
+    ctx.fillRect(q.u - 0.06, q.z - 0.08, q.w + 0.12, 0.06);
     return;
   }
   // Window: shutters (open), frame, sill, glass with a glint, a cross bar; a flower box on some.

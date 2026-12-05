@@ -1278,7 +1278,7 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
       if (gr > 0.7 && row === h.r0 - 2 && col === h.c0 + 1 && (h.use === 'home' || h.use === 'tavern')) return { ch, prop: 'laundry-x', door: null, flat: null };
     }
     // Front gardens: a flower bed under the windows and a low picket fence along it, on village homes.
-    if (FRONT_USES.has(h.use) && hash2(L.seed + 49, h.n, t.col) < (t.big ? 0.3 : 0.65)) {
+    if (FRONT_USES.has(h.use) && t.terrain !== 'desert' && t.terrain !== 'tundra' && hash2(L.seed + 49, h.n, t.col) < (t.big ? 0.3 : 0.65)) {
       const along = h.side === '-y' ? col >= h.c0 && col <= h.c1 : row >= h.r0 && row <= h.r1;
       const out = h.side === '-y' ? row - h.r1 : col - h.c1;
       const onDoor = h.side === '-y' ? col === h.door[1] : row === h.door[0];
