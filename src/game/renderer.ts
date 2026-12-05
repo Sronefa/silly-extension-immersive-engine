@@ -419,7 +419,7 @@ export class IsoRenderer {
     if (this.terrainMode) {
       this.groundPlan = planGround(g, this.pack);
       for (const t of this.groundPlan) for (const p of t.pieces) a.add(p.key, p.paint);
-      const k = this.place.buildings.length > 28 ? BUILDING_SCALE_CROWDED : BUILDING_SCALE;
+      const k = this.place.buildings.length > 18 ? BUILDING_SCALE_CROWDED : BUILDING_SCALE;
       this.bldKeys = this.place.buildings.map((b) => `bld:${k}:${JSON.stringify({ ...b, at: 0, base: 0, low: 0 })}`);
       this.place.buildings.forEach((b, i) => a.add(this.bldKeys[i]!, () => paintBuilding(b, k)));
     }

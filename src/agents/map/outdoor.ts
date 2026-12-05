@@ -498,12 +498,13 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
     for (const [r, c] of [[r0, c0], [r0, c1], [r1, c0], [r1, c1]] as const) {
       const d = Math.hypot(r - row, c - col);
       if (d > R - 1 || d < (big ? 8.5 : 10)) return false;
-      if (sea && seaAt(c, r) > -6) return false;
     }
     // Room between neighbours: a passage in a town, a yard's width in a village.
     // In the heart of a town the houses stand wall to wall along the streets.
     const g = big ? (Math.hypot((r0 + r1) / 2 - row, (c0 + c1) / 2 - col) < R * 0.6 ? 0 : 1) : 2;
-    return houses.every((h) => r0 > h.r1 + g || r1 < h.r0 - g || c0 > h.c1 + g || c1 < h.c0 - g);
+    if (!houses.every((h) => r0 > h.r1 + g || r1 < h.r0 - g || c0 > h.c1 + g || c1 < h.c0 - g)) return false;
+    // Not down by the water.
+    return !sea || [[r0, c0], [r0, c1], [r1, c0], [r1, c1]].every(([r, c]) => seaAt(c!, r!) <= -6);
   };
   lanes.forEach((pts, li) => {
     for (const side of [1, -1]) {
@@ -815,7 +816,20 @@ function planAt(t: Town, row: number, col: number): number {
   return grid[r * SZ + c]!;
 }
 
+/** The last lands worked out, and what they were worked out from: the same world map gives the same lands. */
+let landsMemo: { key: string; L: Lands } | null = null;
+
 function lands(world: Readonly<World>): Lands {
+  const key = `${world.id}|${JSON.stringify(world.geo.sites)}|${JSON.stringify(world.geo.routes)}|${Object.keys(world.geo.sites)
+    .map((id) => `${world.places[id]?.name ?? ''}:${world.places[id]?.kind ?? ''}`)
+    .join(',')}`;
+  if (landsMemo?.key === key) return landsMemo.L;
+  const L = buildLands(world);
+  landsMemo = { key, L };
+  return L;
+}
+
+function buildLands(world: Readonly<World>): Lands {
   const seed = hashSeed(`lands:${world.id}`);
   const sites: SiteAt[] = Object.values(world.geo.sites).map((site) => ({ site, place: world.places[site.placeId], col: site.x * 1000, row: -site.y * 1000 }));
   const byId = new Map(sites.map((s) => [s.site.placeId, s]));

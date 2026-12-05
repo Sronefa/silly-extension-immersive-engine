@@ -80,9 +80,9 @@ function paintL(b: BuildingDef, wing: { dn: number; w1: number }, scale: number)
   const D = b.size[0];
   const { dn, w1 } = wing;
   const door = b.door ? (b.door.side === '+x' ? { side: '+x' as const, u: b.door.u - dn } : b.door) : null;
-  const main = paintBlock({ ...b, size: [D - dn, W], door }, scale);
+  const main = paintBlock({ ...b, size: [D - dn, W], door }, scale, true);
   const wingRoof = b.roof === 'hip' ? 'hip' : b.roof === 'gable-x' ? 'gable-y' : 'gable-x';
-  const back = paintBlock({ ...b, size: [dn, w1], door: null, roof: wingRoof, storeys: Math.max(1, b.storeys - (rng(b.seed * 17 + 1)() < 0.6 ? 1 : 0)), use: b.use === 'tavern' || b.use === 'shop' ? 'home' : b.use, seed: b.seed + 7919 }, scale);
+  const back = paintBlock({ ...b, size: [dn, w1], door: null, roof: wingRoof, storeys: Math.max(1, b.storeys - (rng(b.seed * 17 + 1)() < 0.6 ? 1 : 0)), use: b.use === 'tavern' || b.use === 'shop' ? 'home' : b.use, seed: b.seed + 7919 }, scale, true);
   // The main block stands dn meters south of the origin, the wing (W - w1) meters east: their origins on screen.
   const mx = -dn * 32;
   const my = dn * 16;
@@ -116,7 +116,7 @@ function paintL(b: BuildingDef, wing: { dn: number; w1: number }, scale: number)
   return finish(ctx, out, scale);
 }
 
-function paintBlock(b: BuildingDef, scale: number): Painted {
+function paintBlock(b: BuildingDef, scale: number, part = false): Painted {
   const r = rng(b.seed * 7 + 13);
   const W = b.size[1];
   const D = b.size[0];
@@ -802,7 +802,7 @@ function paintBlock(b: BuildingDef, scale: number): Painted {
   }
   for (const d of dormerWins) anchor(`win${k++}${d.face}`, d.v);
   out.anchors = anchors;
-  return finish(ctx, out, scale);
+  return part ? out : finish(ctx, out, scale);
 }
 
 /** Where the paint starts in each upright strip (so a strip fades only where the building really is). */
