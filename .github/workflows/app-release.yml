@@ -1,0 +1,126 @@
+# Release the standalone app: push a tag app-v<version> (the version in app/src-tauri/tauri.conf.json).
+# Builds signed PC installers (Windows, Linux) with the updater's latest.json, and a signed Android APK, all on one
+# GitHub release. Installed apps update themselves from it (docs/RELEASES.md). Needs these repository secrets:
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD   updater signature (desktop)
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD               APK signing key (alias "immersive")
+name: App release
+
+on:
+  push:
+    tags: ['app-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create the release
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.make.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the app version
+        run: |
+          want="app-v$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
+          test "$want" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but tauri.conf.json says $want"; exit 1; }
+      - id: make
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Immersive Engine ${GITHUB_REF_NAME#app-v}" --notes "Install: Windows .exe (or .msi), Linux .AppImage (or .deb), Android .apk. Installed apps update themselves." --draft
+          echo "id=$(gh api repos/$GITHUB_REPOSITORY/releases --jq "map(select(.tag_name == \"$GITHUB_REF_NAME\"))[0].id")" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    name: PC installers (${{ matrix.os }})
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri -> target
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          releaseId: ${{ needs.release.outputs.id }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+  android:
+    name: Android APK
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Android NDK
+        run: |
+          sdkmanager --install "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri -> target
+      - run: npm ci
+      - name: Build the APK
+        working-directory: app
+        run: |
+          npx tauri android init --ci
+          npx tauri android build --apk --target aarch64 armv7 --ci
+      - name: Sign the APK
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+          bt="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          apk=$(ls app/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk | head -1)
+          "$bt/zipalign" -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          version="${GITHUB_REF_NAME#app-v}"
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias immersive --ks-pass env:KS_PASS --key-pass env:KS_PASS --out "ImmersiveEngine-$version.apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" verify "ImmersiveEngine-$version.apk"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" ImmersiveEngine-*.apk --clobber
+
+  publish:
+    name: Publish the release
+    needs: [release, desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

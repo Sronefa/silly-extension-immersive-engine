@@ -11,6 +11,8 @@ import { Worlds } from './Worlds';
 import { AiSetup } from './Setup';
 import { exportSave, importSave, openFileText, saveFileAs } from '../saves';
 import { storyHtml } from './format';
+import { checkForUpdate, openOutside } from '../update';
+import type { UpdateInfo } from '../update';
 
 /** Which app page is over the game: none, the settings, or the list of saved stories. */
 export const page = signal<null | 'settings' | 'stories' | 'worlds'>(null);
@@ -289,20 +291,58 @@ function EngineSettings({ host }: { host: AppHost }) {
 }
 
 function About({ host }: { host: AppHost }) {
-  const [info, setInfo] = useState<string>('');
+  const [info, setInfo] = useState<{ version: string; os: string; arch: string } | null>(null);
+  const [update, setUpdate] = useState<UpdateInfo | null | 'none' | 'checking'>(null);
+  const [progress, setProgress] = useState('');
   useEffect(() => {
     void host.bridge
       .info()
-      .then((i) => setInfo(`App ${i.version} on ${i.os} (${i.arch})`))
-      .catch(() => setInfo('Running in a browser'));
+      .then(setInfo)
+      .catch(() => setInfo(null));
   }, []);
+  const check = () => {
+    if (!info) return;
+    setUpdate('checking');
+    checkForUpdate(host.bridge, info.version, info.os)
+      .then((u) => setUpdate(u ?? 'none'))
+      .catch((e: unknown) => {
+        setUpdate(null);
+        host.notify(`Could not check for updates: ${e instanceof Error ? e.message : String(e)}`, 'warning');
+      });
+  };
   return (
-    <div class="iee-app-card">
+    <div class="iee-app-card" data-testid="app-about">
       <h3>Immersive Engine</h3>
-      <p>{info}</p>
+      <p>{info ? `App ${info.version} on ${info.os} (${info.arch})` : 'Running in a browser'}</p>
       <p class="iee-app-muted">
         Stories are saved on this device. API keys stay in the system keychain and are only used by the app’s native side to call your AI provider.
       </p>
+      <div class="iee-app-row">
+        <button type="button" onClick={check} disabled={!info || update === 'checking'} data-testid="app-update-check">
+          {update === 'checking' ? 'Checking…' : 'Check for updates'}
+        </button>
+      </div>
+      {update === 'none' && <p data-testid="app-update-note">This is the newest version.</p>}
+      {update && typeof update === 'object' && (
+        <div data-testid="app-update">
+          <p>
+            Version <strong>{update.version}</strong> is out.
+          </p>
+          {update.notes && <p class="iee-app-muted iee-app-notes">{update.notes.slice(0, 800)}</p>}
+          <button
+            type="button"
+            class="iee-app-main"
+            onClick={() => {
+              if (update.install)
+                void update.install((d, t) => setProgress(t ? `${Math.round((d / t) * 100)}%` : `${Math.round(d / 1e6)} MB`)).catch((e: unknown) => host.notify(`The update failed: ${e instanceof Error ? e.message : String(e)}`, 'warning'));
+              else if (update.url) void openOutside(update.url);
+            }}
+            data-testid="app-update-get"
+          >
+            {update.kind === 'install' ? `Install and restart ${progress}` : 'Download the new version'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

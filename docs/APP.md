@@ -58,3 +58,9 @@ debug-signed Android APK on every push that touches the app, as workflow artifac
 `src/apphost/worlds.ts`: the world pack format (zod schema), Aerth as the built-in pack, the narrator card a story's
 world gives (`worldCard`), and character card import ("bring a character in"). Format and folder layout:
 [WORLD_PACKS.md](WORLD_PACKS.md); `scripts/pack-world.mjs` bundles a folder. UI: `ui/Worlds.tsx`.
+
+## Installers and self-update (phase E)
+
+`.github/workflows/app-release.yml` builds signed PC installers and a signed APK on a tag `app-v<version>`;
+`src/apphost/update.ts` checks for newer releases (Tauri updater on PC, the releases list + APK on Android).
+See [RELEASES.md](RELEASES.md); keys come from `scripts/app-keys.mjs`.

@@ -3,7 +3,8 @@ import { effect, signal } from '@preact/signals';
 import { render } from 'preact';
 import type { EngineApp } from '../app';
 import { boot } from '../index';
-import { defaultBridge } from './bridge';
+import { defaultBridge, inTauri } from './bridge';
+import { checkForUpdate } from './update';
 import { AppHost } from './host';
 import { openStores } from './store';
 import { Shell } from './ui/Shell';
@@ -68,6 +69,18 @@ async function start(): Promise<void> {
       return { at: w.clock.seconds, where, present, player: w.player.name || host.persona.value.name, asleep: w.body.status === 'asleep' };
     };
     void host.memorySync();
+  }
+  // Once a day the installed app looks for a newer release (no store: GitHub Releases).
+  if (inTauri()) {
+    const last = Number((await stores.app.get('update-checked')) ?? 0);
+    if (Date.now() - last > 86_400_000) {
+      void stores.app.set('update-checked', Date.now());
+      void bridge
+        .info()
+        .then((i) => checkForUpdate(bridge, i.version, i.os))
+        .then((u) => u && host.notify(`Version ${u.version} is out: Settings → About to update.`, 'success'))
+        .catch((e: unknown) => console.warn('[Immersive Engine] update check failed', e));
+    }
   }
   // Leaving the app (or a phone screen going off) closes the open scene in the memory.
   document.addEventListener('visibilitychange', () => {

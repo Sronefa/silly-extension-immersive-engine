@@ -37,6 +37,18 @@
     ],
     "category": "RolePlayingGame",
     "shortDescription": "A living-world roleplay game",
-    "longDescription": "Immersive Engine: a simulation-driven living world, told by the AI model of your choice."
+    "longDescription": "Immersive Engine: a simulation-driven living world, told by the AI model of your choice.",
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "SET-BY-scripts/app-keys.mjs",
+      "endpoints": [
+        "https://github.com/Sronefa/silly-extension-immersive-engine/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

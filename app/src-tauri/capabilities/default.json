@@ -11,6 +11,8 @@
     "dialog:allow-open",
     "fs:allow-write-text-file",
     "fs:allow-read-text-file",
-    "fs:allow-read-file"
+    "fs:allow-read-file",
+    "process:allow-restart",
+    "opener:allow-open-url"
   ]
 }

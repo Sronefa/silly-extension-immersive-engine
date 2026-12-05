@@ -68,7 +68,8 @@ jobs:
       - run: npm ci
       - name: Build the app
         working-directory: app
-        run: npx tauri build --ci
+        # Pull request builds are not signed for the updater (the signing key lives in the release workflow only).
+        run: npx tauri build --ci --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - uses: actions/upload-artifact@v4
         with:
           name: immersive-engine-${{ runner.os }}

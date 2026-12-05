@@ -188,6 +188,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            // Self-update from GitHub Releases (desktop; the Android app checks the release itself and opens the APK).
+            #[cfg(desktop)]
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            let _ = app;
+            Ok(())
+        })
         .manage(Inflight::default())
         .invoke_handler(tauri::generate_handler![provider_request, provider_stream, provider_abort, secret_set, secret_has, secret_delete, app_info])
         .run(tauri::generate_context!())
