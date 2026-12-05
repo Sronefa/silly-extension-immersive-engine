@@ -293,7 +293,8 @@ export function populate(plan: TownPlan, s: TownSetting): Resident[] {
     const couple = size > 0.18;
     const headAge = 22 + Math.floor(hr('age') * 34);
     const headSex: 'female' | 'male' = hr('hsex') < (owner === 'smith' || owner === 'guard' ? 0.1 : 0.45) ? 'female' : 'male';
-    const office = k > 0 && offices.length && hr('office') < (plan.big ? 0.35 : 0.2) ? offices.shift()! : null;
+    // A town office goes to a household that runs no building (so none is lost to the smithy or a farm).
+    const office = !owner && use !== 'farm' && k > 0 && offices.length && hr('office') < (plan.big ? 0.35 : 0.2) ? offices.shift()! : null;
     const headJob: JobId = owner ?? office ?? (use === 'farm' ? 'farmer' : fromPool(hr('job')));
     const head = add(headSex, headAge, headJob, owner ? h.n : null);
     if (couple) {

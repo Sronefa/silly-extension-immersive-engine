@@ -219,7 +219,8 @@ export class TownLife {
         hurry: wet || day.cold,
         guard: r.job === 'guard' || r.job === 'watchman',
         feel: label.actorId.startsWith('npc:') ? feelOf(world, label.actorId.slice(4)) : null,
-        d: Math.hypot(w.at[0] - near[0], w.at[1] - near[1]),
+        // Nearest first, but the watch, the crier and a minstrel are drawn before the crowd around them.
+        d: Math.hypot(w.at[0] - near[0], w.at[1] - near[1]) - (r.job === 'guard' || r.job === 'watchman' || w.activity.kind === 'cry' || w.activity.kind === 'perform' ? 12 : 0),
       });
     }
     return out

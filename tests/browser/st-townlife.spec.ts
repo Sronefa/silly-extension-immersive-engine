@@ -191,6 +191,7 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
     r: number;
     c: number;
   } | null;
+  if (!door) console.log('DBG', JSON.stringify(await page.evaluate(`(() => { const s = ${G}.session; return { place: ${APP_JS}.world.value.player?.placeId, p: s.player && [s.player.x, s.player.y], doors: s.grid.props.filter((p) => /door/.test(p.id)).map((p) => [p.id, p.params.building]).slice(0, 20) }; })()`)));
   expect(door).not.toBeNull();
   await page.evaluate(`${G}.session.placePlayer(${door!.c + 0.5}, ${door!.r + 0.9})`);
   await page.evaluate(`${G}.session.act({ kind: 'prop', index: ${door!.index} }, 'enter')`);
@@ -275,5 +276,55 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   if (was.place) await act(page, [{ type: 'player.move', payload: { placeId: was.place } }]);
   const ours = (await page.evaluate(`Object.values(${APP_JS}.world.value.npcs).filter((n) => n.id.startsWith('tl-') && n.placeId === '${VIL.id}').map((n) => n.id)`)) as string[];
   await act(page, [...ours.map((id) => ({ type: 'npc.remove', payload: { id } })), { type: 'place.remove', payload: { id: INN.id } }, { type: 'place.remove', payload: { id: SMITHY.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
+  expect(errors).toEqual([]);
+});
+
+test('a walled town: guards on their rounds, the crier on the square, beggars and their alms', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openSt(page);
+  await page.evaluate(() => (window as unknown as StWin).SillyTavern.getContext().selectCharacterById(0));
+  await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  await expect.poll(() => page.evaluate(`${APP_JS}.activity.value`), { timeout: 60_000 }).toBeNull();
+  await page.evaluate(() => localStorage.removeItem('iee:game:tavern'));
+  await page.evaluate(() => localStorage.setItem('iee:game:weather', 'clear'));
+  const tag = Date.now().toString(36);
+  const TOWN = { id: `tl-test-town-${tag}`, name: 'Greywater', knownAs: '', nameKnown: true, kind: 'settlement', parentId: null, description: '', firstVisited: null };
+  const known = { level: 'seen', bx: 960, by: 960, r: 0, source: 'seen', at: 0 };
+  const was = (await page.evaluate(`({ place: ${APP_JS}.world.value.player.placeId, pos: ${APP_JS}.world.value.geo.pos })`)) as { place: string | null; pos: { x: number; y: number } };
+  await act(page, [
+    { type: 'place.upsert', payload: TOWN },
+    { type: 'player.move', payload: { placeId: TOWN.id } },
+    { type: 'geo.site', payload: { placeId: TOWN.id, x: 960, y: 960, altM: 40, terrain: 'farmland', climate: null, coast: false, walled: true, known } },
+    { type: 'geo.pos', payload: { x: 960, y: 960 } },
+  ]);
+  await toHour(page, 8.3);
+  await play(page);
+  await expect(page.getByTestId('iee-game-place')).toHaveText('Greywater');
+  const kinds = async () => (await page.evaluate(`[...${G}.crowd.walkers.values()].map((w) => w.person.kind + (w.person.guard ? ':guard' : ''))`)) as string[];
+  // The watch is about, and the crier calls the morning news on the square.
+  await page.waitForTimeout(4000);
+  const k = await kinds();
+  expect(k.filter((x) => x.endsWith(':guard')).length).toBeGreaterThan(0);
+  console.log(`walled town at 8:20: ${JSON.stringify(k.reduce((m, x) => ({ ...m, [x]: (m[x as never] ?? 0) + 1 }), {} as Record<string, number>))}`);
+  expect(k.some((x) => x.startsWith('cry'))).toBe(true);
+  // A beggar takes a coin, and blesses you for it.
+  const beggar = (await page.evaluate(`(() => { const w = [...${G}.crowd.walkers.values()].find((w) => w.person.kind === 'beg'); return w ? w.actor.id : null; })()`)) as string | null;
+  if (beggar) {
+    const at = (await page.evaluate(`(() => { const a = ${G}.session.actors.find((a) => a.id === '${beggar}'); return { x: a.x, y: a.y }; })()`)) as { x: number; y: number };
+    const stand = (await page.evaluate(`${G}.session.nearestFree(${G}.session.player, ${at.x + 1}, ${at.y}, 3)`)) as { x: number; y: number };
+    await page.evaluate(`${G}.session.placePlayer(${stand.x}, ${stand.y})`);
+    expect(await page.evaluate(`${G}.session.verbsFor({ kind: 'actor', id: '${beggar}' }).map((v) => v.id)`)).toContain('x:alms');
+    await page.evaluate(`${G}.session.act({ kind: 'actor', id: '${beggar}' }, 'x:alms')`);
+    await expect.poll(() => page.evaluate(`${APP_JS}.world.value.actions.some((a) => /coin to .* beggar/.test(a.text))`), { timeout: 10_000 }).toBe(true);
+  }
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${SHOTS}/townlife-walled-town-phone.png` });
+  await page.getByTestId('iee-game-leave').click();
+  await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
+  await act(page, [{ type: 'geo.pos', payload: was.pos }]);
+  if (was.place) await act(page, [{ type: 'player.move', payload: { placeId: was.place } }]);
+  await act(page, [{ type: 'place.remove', payload: { id: TOWN.id } }]);
   expect(errors).toEqual([]);
 });

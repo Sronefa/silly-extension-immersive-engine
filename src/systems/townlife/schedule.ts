@@ -70,6 +70,14 @@ function keepsMarket(v: TownView): number | null {
   return best;
 }
 
+/** The town's guards in a fixed order (for an even split of shifts and posts). */
+const guardLists = new WeakMap<TownView, string[]>();
+function guardsOf(v: TownView): string[] {
+  let g = guardLists.get(v);
+  if (!g) guardLists.set(v, (g = v.people.filter((r) => r.job === 'guard').map((r) => r.id).sort()));
+  return g;
+}
+
 /** Market stalls stand around the edge of the square. */
 export function stallSpot(v: TownView, r: Resident): Tile {
   const s = square(v);
@@ -149,7 +157,7 @@ export function workSpan(r: Resident, c: DayContext, parent?: Resident): [number
   let job = r.job;
   if (job === 'apprentice' && parent) job = parent.job;
   if (r.stage === 'child' && job === 'none') return null;
-  const always = job === 'innkeeper' || job === 'server' || job === 'guard' || job === 'watchman' || job === 'priest' || job === 'stablehand' || job === 'beggar';
+  const always = job === 'innkeeper' || job === 'server' || job === 'guard' || job === 'watchman' || job === 'priest' || job === 'stablehand' || job === 'beggar' || job === 'crier';
   // A market that falls on the rest day still opens: those who sell keep their hours.
   const sells = c.marketDay && (job === 'baker' || job === 'shopkeeper' || job === 'farmer');
   if (c.restDay && !always && !sells) return null;
@@ -187,7 +195,7 @@ export function workSpan(r: Resident, c: DayContext, parent?: Resident): [number
     case 'beggar':
       return [8, 18];
     case 'crier':
-      return [7, 9];
+      return [7, 18];
     default:
       return null;
   }
@@ -336,14 +344,20 @@ function dayPlan(v: TownView, r: Resident, c: DayContext): Activity[] {
     return A;
   }
   if (r.job === 'guard') {
-    const shift = Math.floor(stableRoll(v.setting.worldId, 'shift', r.id) * 3);
-    const loop = ringLoop(v, `guard:${r.id}`, 0.75, 6);
+    // The watch is split evenly over three shifts, and in each shift one starts at the post, one on the rounds.
+    const watch = guardsOf(v);
+    const gi = Math.max(0, watch.indexOf(r.id));
+    const shift = gi % 3;
+    // Rounds through the streets (not out at the walls, where nobody sees them), and a post on the square.
+    const loop = ringLoop(v, `guard:${r.id}`, 0.45, 6);
     const post = squareSpot(v, 'post', r.id);
+    // Half the watch starts at their post, half on the rounds, so the square is never left bare.
+    const turn = Math.floor(gi / 3) % 2;
     const duty = (to: number) => {
       // Two hours walking the rounds, two at a post.
       while (t < to - 0.05) {
         const block = Math.min(to, Math.floor(t / 2) * 2 + 2);
-        const walking = Math.floor(t / 2) % 2 === 0;
+        const walking = (Math.floor(t / 2) + turn) % 2 === 0;
         const night = t < c.dawn || t > c.dusk;
         go(block, walking ? out('patrol', loop[0]!, 'walking the rounds', { loop, holds: night ? ['spear', 'lantern'] : undefined }) : out('guard', post, 'standing guard', { holds: night ? ['spear', 'lantern'] : undefined }));
       }
@@ -492,7 +506,13 @@ function dayPlan(v: TownView, r: Resident, c: DayContext): Activity[] {
       return;
     }
     if (job === 'crier') {
-      go(to, out('cry', squareSpot(v, 'crier'), 'calling the news'));
+      // The news at the morning bell, at noon and before the evening: the square hears it three times a day.
+      const sq = squareSpot(v, 'crier');
+      go(9, out('cry', sq, 'calling the morning news'));
+      go(12, home());
+      go(13, out('cry', sq, 'calling the noon news'));
+      go(17, home());
+      go(to, out('cry', sq, 'calling the evening news'));
       return;
     }
     if (job === 'stablehand') {
