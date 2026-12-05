@@ -2,7 +2,7 @@
   "name": "silly-extension-immersive-engine",
   "version": "0.0.1",
   "private": true,
-  "description": "Immersive Engine: a simulation-driven state tracker and game layer for SillyTavern and TauriTavern.",
+  "description": "Immersive Engine: a simulation-driven living-world roleplay game. Standalone app (Tauri: PC and Android) and the original SillyTavern/TauriTavern extension.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -12,7 +12,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser": "npm run build && playwright test --trace off",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "app:build": "node scripts/build-app.mjs",
+    "app:serve": "node scripts/app-serve.mjs --watch",
+    "app:test": "playwright test -c playwright.app.config.ts --trace off",
+    "tauri": "tauri"
   },
   "engines": {
     "node": ">=20"
@@ -20,6 +24,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.63.0",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^22.20.7",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
@@ -30,6 +35,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
+    "@tauri-apps/api": "^2.13.0",
     "pixi.js": "8.23.0",
     "preact": "^11.2.0",
     "zod": "^4.6.7"

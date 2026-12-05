@@ -1,0 +1,460 @@
+/* The standalone app's frame. The engine's own styles (src/ui/style.css + theme) are built for SillyTavern's page,
+   so the app gives them the same variables and the same skeleton (#bg1, #top-bar, #chat .mes, #send_form). */
+
+:root {
+  --topBarBlockSize: calc(44px + env(safe-area-inset-top, 0px));
+  --topBarIconSize: 22px;
+  --mainFontSize: 16px;
+  --sheldWidth: min(860px, 100vw);
+  --mainFontFamily: 'Palatino Linotype', 'Book Antiqua', Palatino, 'Noto Serif', 'Droid Serif', Georgia, serif;
+  --SmartThemeBodyColor: #e6d6b6;
+  --SmartThemeEmColor: #b8a688;
+  --SmartThemeQuoteColor: #e7c27a;
+  --SmartThemeBlurTintColor: rgba(19, 14, 10, 0.9);
+  --SmartThemeBorderColor: rgba(201, 164, 92, 0.32);
+  --SmartThemeBlurStrength: 6px;
+  --app-gold: #c9a45c;
+  --app-gold-hi: #ecca82;
+  --app-panel: rgba(21, 15, 11, 0.96);
+  --app-ink: #0f0b08;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--app-ink);
+  color: var(--SmartThemeBodyColor);
+  font-family: var(--mainFontFamily);
+  font-size: var(--mainFontSize);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--SmartThemeBorderColor);
+  background: rgba(58, 40, 26, 0.85);
+  border-radius: 8px;
+  padding: 0.45em 0.9em;
+  min-height: 40px;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+input,
+select,
+textarea {
+  background: rgba(8, 6, 4, 0.7);
+  border: 1px solid var(--SmartThemeBorderColor);
+  border-radius: 8px;
+  padding: 0.5em 0.65em;
+  min-height: 40px;
+  width: 100%;
+}
+
+#bg1 {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse at 50% 110%, rgba(201, 120, 60, 0.25), transparent 60%), linear-gradient(180deg, #1b1424, #120d0a 70%);
+}
+
+.iee-app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.iee-app-topbar {
+  position: relative;
+  z-index: 3000;
+  height: var(--topBarBlockSize);
+  padding: env(safe-area-inset-top, 0px) 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(58, 40, 26, 0.96), rgba(22, 15, 10, 0.97));
+  border-bottom: 1px solid var(--app-gold);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+.iee-app-title {
+  font-variant: small-caps;
+  letter-spacing: 0.16em;
+  color: var(--app-gold-hi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.iee-app-title::before,
+.iee-app-title::after {
+  content: '⚜';
+  margin: 0 0.5em;
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+.iee-app-icon {
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-gold-hi);
+  font-size: 22px;
+}
+
+.iee-app-main-area {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--sheldWidth);
+  margin: 0 auto;
+}
+
+/* ---------- the story ---------- */
+
+#chat {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 10px 16px;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+#chat .mes {
+  padding: 8px 10px;
+  margin: 0 0 8px;
+  border-radius: 10px;
+}
+#chat .mes[is_user='true'] {
+  background: rgba(74, 52, 30, 0.42);
+}
+#chat .mes .ch_name {
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  color: var(--app-gold-hi);
+  font-size: 0.9em;
+  margin-bottom: 2px;
+}
+#chat .mes .mes_text p,
+.iee-app-stream p {
+  margin: 0 0 0.6em;
+  line-height: 1.5;
+}
+#chat .mes .mes_text em,
+.iee-app-stream em {
+  color: var(--SmartThemeEmColor);
+}
+#chat .mes .mes_text q,
+.iee-app-stream q {
+  color: var(--SmartThemeQuoteColor);
+  quotes: '“' '”';
+}
+.iee-app-mes-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  opacity: 0.55;
+}
+.iee-app-mes-tools:hover,
+.iee-app-mes-tools:focus-within {
+  opacity: 1;
+}
+.iee-app-mes-tools button {
+  min-height: 30px;
+  padding: 0 8px;
+  background: transparent;
+  border-color: transparent;
+}
+.iee-app-swipes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.85em;
+}
+.iee-app-dots::after {
+  content: '…';
+  animation: iee-app-dots 1.2s steps(4) infinite;
+}
+.iee-app-dots {
+  font-style: italic;
+  opacity: 0.7;
+}
+@keyframes iee-app-dots {
+  0% {
+    content: '';
+  }
+  33% {
+    content: '.';
+  }
+  66% {
+    content: '..';
+  }
+  100% {
+    content: '…';
+  }
+}
+.iee-app-edit textarea {
+  min-height: 6em;
+}
+
+#send_form {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(0deg, rgba(22, 15, 10, 0.97), rgba(22, 15, 10, 0.85));
+  border-top: 1px solid var(--SmartThemeBorderColor);
+}
+#send_textarea {
+  resize: none;
+  max-height: 40vh;
+  field-sizing: content;
+}
+#send_but,
+#mes_stop {
+  width: 46px;
+  height: 46px;
+  min-height: 0;
+  padding: 0;
+  font-size: 20px;
+  color: var(--app-gold-hi);
+  flex: none;
+}
+
+/* ---------- app pages: settings, stories, first launch ---------- */
+
+.iee-app-page {
+  position: fixed;
+  z-index: 3500;
+  top: var(--topBarBlockSize);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow-y: auto;
+  padding: 12px max(12px, calc((100vw - 720px) / 2)) 40px;
+  background: var(--app-panel);
+}
+.iee-app-main-area > .iee-app-page {
+  position: static;
+  background: transparent;
+  height: 100%;
+}
+.iee-app-first {
+  top: 0;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+}
+.iee-app-logo {
+  text-align: center;
+  font-variant: small-caps;
+  letter-spacing: 0.14em;
+  color: var(--app-gold-hi);
+  font-weight: normal;
+}
+.iee-app-intro {
+  text-align: center;
+}
+.iee-app-page__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.iee-app-page h2,
+.iee-app-page h3 {
+  color: var(--app-gold-hi);
+  font-weight: normal;
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+}
+.iee-app-card {
+  border: 1px solid var(--SmartThemeBorderColor);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 10px 0;
+  background: rgba(33, 24, 17, 0.8);
+}
+.iee-app-provider {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.iee-app-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
+  flex: 1;
+}
+.iee-app-field > span {
+  font-size: 0.9em;
+  color: var(--app-gold-hi);
+}
+.iee-app-field small,
+.iee-app-muted {
+  color: #b29f80;
+  font-size: 0.85em;
+}
+.iee-app-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.iee-app-check input {
+  width: auto;
+  min-height: 0;
+}
+.iee-app-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.iee-app-row > input {
+  flex: 1;
+  min-width: 10em;
+}
+.iee-app-row--end {
+  justify-content: flex-end;
+}
+.iee-app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.iee-app-chip {
+  min-height: 30px;
+  padding: 2px 10px;
+  border-radius: 99px;
+  font-size: 0.85em;
+}
+.iee-app-main {
+  background: linear-gradient(180deg, #b8893f, #7c5521);
+  border-color: var(--app-gold-hi);
+  color: #fff6e0;
+}
+.iee-app-quiet {
+  background: transparent;
+}
+.iee-app-danger {
+  background: #8e2b22;
+}
+.iee-app-wide {
+  width: 100%;
+  margin: 8px 0 14px;
+}
+.iee-app-add {
+  width: 100%;
+  border-style: dashed;
+  background: transparent;
+}
+.iee-app-note {
+  margin: 6px 0;
+  font-size: 0.9em;
+}
+.iee-app-note--ok,
+.iee-app-ok {
+  color: #9fd38a;
+}
+.iee-app-note--bad {
+  color: #f0a08a;
+}
+.iee-app-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.iee-app-tabs button {
+  flex: 1;
+  background: transparent;
+}
+.iee-app-tabs button.is-on {
+  border-color: var(--app-gold-hi);
+  background: rgba(201, 164, 92, 0.18);
+}
+.iee-app-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.iee-app-list li {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.iee-app-list li.is-open .iee-app-list__main {
+  border-color: var(--app-gold-hi);
+}
+.iee-app-list__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 2px;
+}
+
+.iee-app-toasts {
+  position: fixed;
+  z-index: 9000;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(92vw, 480px);
+  pointer-events: none;
+}
+.iee-app-toast {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(33, 24, 17, 0.97);
+  border: 1px solid var(--SmartThemeBorderColor);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  animation: iee-app-in 0.2s ease-out;
+}
+.iee-app-toast--warning {
+  border-color: #c0614f;
+}
+.iee-app-toast--success {
+  border-color: #7fae6a;
+}
+@keyframes iee-app-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The engine's settings panel was made for SillyTavern's drawer: open it flat. */
+.iee-app-engine-settings .inline-drawer-toggle {
+  display: none;
+}
+.iee-app-engine-settings .inline-drawer-content {
+  display: block !important;
+}
+
+body.iee-app-setup #iee-root {
+  display: none;
+}
