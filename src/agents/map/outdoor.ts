@@ -1381,6 +1381,8 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
     if (d < 7 && !t.farm) {
       // The square: the well, and in a town a market stall or two.
       let prop: string | null = row === t.row + 3 && col === t.col + 3 ? 'well' : null;
+      // A town has a fountain in the middle of its square as well.
+      if (!prop && t.big && t.terrain !== 'desert' && row === t.row && col === t.col) prop = 'fountain';
       if (!prop && t.big && ((row === t.row - 3 && col === t.col - 2) || (row === t.row - 3 && col === t.col + 2))) prop = 'market-stall';
       if (!prop && ((row === t.row - 5 && col === t.col + 4) || (row === t.row + 5 && col === t.col - 4))) prop = t.big ? 'lamp-post' : 'bench';
       return { ch: pave, prop, door: null, flat: null };

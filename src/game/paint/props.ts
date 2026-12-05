@@ -631,6 +631,57 @@ const well: PropPainter = (p) => {
   return out;
 };
 
+/** A town fountain: a wide stone basin of water, a column with a small bowl spilling into it. */
+const fountain: PropPainter = (p) => {
+  const { ctx, out } = standing(150, 120, 50);
+  const { ox, oy } = out;
+  const stone = str(p, 'stone', '#a8a090');
+  shadow(ctx, ox, oy, 1.05, 0.3);
+  cylinder(ctx, ox, oy, 0, 0, 0.98, 0, 0.5, stone);
+  const water = (r: number, z: number) => {
+    const [cx, cy] = P(ox, oy, 0, 0, z);
+    const rx = (r * 64) / Math.SQRT2;
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
+    g.addColorStop(0, '#5f94b0');
+    g.addColorStop(1, '#2f5a74');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, rx / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Rings where the water falls.
+    ctx.strokeStyle = rgba('#e8f4fa', 0.45);
+    ctx.lineWidth = 0.8;
+    for (const k of [0.35, 0.6]) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx * k, (rx * k) / 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  };
+  water(0.86, 0.48);
+  cylinder(ctx, ox, oy, 0, 0, 0.16, 0.48, 0.85, shade(stone, -0.05));
+  cylinder(ctx, ox, oy, 0, 0, 0.42, 1.3, 0.14, stone);
+  water(0.34, 1.43);
+  cylinder(ctx, ox, oy, 0, 0, 0.07, 1.43, 0.35, shade(stone, 0.05));
+  // The spout and the water spilling over the bowl's rim on every side.
+  const [sx, sy] = P(ox, oy, 0, 0, 1.8);
+  ctx.fillStyle = rgba('#e8f4fa', 0.9);
+  ctx.beginPath();
+  ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgba('#dceef6', 0.7);
+  ctx.lineWidth = 1.2;
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2;
+    const [x0, y0] = P(ox, oy, Math.cos(a) * 0.4, Math.sin(a) * 0.4, 1.42);
+    const [x1, y1] = P(ox, oy, Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.6, y0, x1, y1);
+    ctx.stroke();
+  }
+  return out;
+};
+
 const signpost: PropPainter = (p) => {
   const { ctx, out } = standing(80, 96, 24);
   const { ox, oy } = out;
@@ -707,6 +758,7 @@ export const PROPS: Record<string, PropPainter> = {
   bush,
   rock,
   well,
+  fountain,
   signpost,
   houseDoor,
   ...YARD_PROPS,
