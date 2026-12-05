@@ -112,6 +112,26 @@ describe('outdoors', () => {
     expect(deep).toBeGreaterThan(150);
   });
 
+  it('bounds the country: hedged fields in the lowland, walled sheep runs in the hills', async () => {
+    const count = async (w: ReturnType<typeof landWorld>) => {
+      const n: Record<string, number> = {};
+      // Millbrook's fields a little west of the village.
+      const win = await service().o.window(w, [10, -260]);
+      for (const p of win.place.props ?? []) n[p.id] = (n[p.id] ?? 0) + 1;
+      return n;
+    };
+    const low = await count(landWorld());
+    expect((low['hedge-x'] ?? 0) + (low['hedge-y'] ?? 0) + (low['wall-x'] ?? 0) + (low['wall-y'] ?? 0)).toBeGreaterThan(40);
+    // The same village set in hill country.
+    const hw = landWorld();
+    hw.geo.sites.mill!.terrain = 'hills';
+    hw.geo.sites.mill!.altM = 320;
+    const hill = await count(hw);
+    expect((hill['wall-x'] ?? 0) + (hill['wall-y'] ?? 0)).toBeGreaterThan(30);
+    expect(hill['hedge-x'] ?? 0).toBe(0);
+    expect(hill.sheep ?? 0).toBeGreaterThan(0);
+  });
+
   it('opens a house door to the building inside, and moves the map on near the edge', async () => {
     const { o } = service();
     const w = landWorld();
