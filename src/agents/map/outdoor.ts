@@ -1177,6 +1177,12 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
       } else tile.ch = 'W';
     } else tile.ch = cobbled ? 'c' : 'd';
   } else if (way && wayD < 1.5) tile.prop = null;
+  else if (way && wayD < 2.6 && !steep && !SOLID.has(tile.ch) && tile.ch !== 'w' && tile.ch !== 'W') {
+    // By the roadside now and then: a milestone, or a little shrine where travellers pray for the way.
+    const h = hash2(L.seed + 53, row, col);
+    if (h < 0.006) tile.prop = 'milestone';
+    else if (h < 0.0095) tile.prop = 'shrine';
+  }
   if (tile.ch === 'W' || tile.ch === 'w') tile.prop = tile.prop === 'reeds' && tile.ch === 'w' ? 'reeds' : null;
   if (L.signs.some(([r, c]) => r === row && c === col) && !SOLID.has(tile.ch) && tile.ch !== 'w') tile.prop = 'signpost';
   return tile;

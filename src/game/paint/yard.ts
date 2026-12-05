@@ -286,6 +286,93 @@ const sheep: PropPainter = (p, seed) => {
   return out;
 };
 
+/** A milestone by the road: a squat rounded stone with a carved mark and lichen. */
+const milestone: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(60, 44, 24);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.24, 0.25);
+  const base = jitter(str(p, 'stone', '#a8a294'), r, 0.05);
+  const w = 0.32;
+  isoBox(ctx, ox, oy, -w / 2, -w / 2, w, w, 0, 0.6, { top: shade(base, 0.08), left: base, right: shade(base, -0.22) }, false);
+  // A rounded head.
+  const [hx, hy] = P(ox, oy, 0, 0, 0.6);
+  ctx.fillStyle = shade(base, 0.06);
+  ctx.beginPath();
+  ctx.ellipse(hx, hy + 1, 9, 6, 0, Math.PI, 0);
+  ctx.fill();
+  // The carved mark: a band near the top and a few strokes for the miles.
+  ctx.strokeStyle = rgba(INK, 0.55);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const a = P(ox, oy, -w / 2 + 0.03, w / 2, 0.52);
+  const b2 = P(ox, oy, w / 2 - 0.03, w / 2, 0.52);
+  ctx.moveTo(a[0], a[1]);
+  ctx.lineTo(b2[0], b2[1]);
+  const miles = 1 + Math.floor(r() * 4);
+  for (let i = 0; i < miles; i++) {
+    const u = (i - (miles - 1) / 2) * 0.06;
+    const c = P(ox, oy, u, w / 2, 0.44);
+    const d = P(ox, oy, u, w / 2, 0.3);
+    ctx.moveTo(c[0], c[1]);
+    ctx.lineTo(d[0], d[1]);
+  }
+  ctx.stroke();
+  ctx.fillStyle = rgba('#c8c060', 0.45);
+  for (let i = 0; i < 4; i++) {
+    const q = P(ox, oy, (r() - 0.5) * w, w / 2, 0.1 + r() * 0.4);
+    ctx.beginPath();
+    ctx.arc(q[0], q[1], 1.5 + r() * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return out;
+};
+
+/** A wayside shrine: a post with a little gabled box, a carved figure inside, a candle stub and wild flowers. */
+const shrine: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(64, 96, 24);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.25, 0.25);
+  const wood = jitter(str(p, 'wood', '#6a4a2e'), r, 0.06);
+  isoBox(ctx, ox, oy, -0.06, -0.06, 0.12, 0.12, 0, 1.3, { top: wood }, true);
+  // The box.
+  isoBox(ctx, ox, oy, -0.2, -0.16, 0.4, 0.32, 1.3, 0.45, { top: shade(wood, 0.05), left: shade(wood, -0.05), right: shade(wood, -0.25) }, true);
+  // The niche on the south face, with the figure and a warm glow.
+  const n0 = P(ox, oy, -0.12, 0.161, 1.36);
+  const n1 = P(ox, oy, 0.12, 0.161, 1.36);
+  const n2 = P(ox, oy, 0.12, 0.161, 1.7);
+  const n3 = P(ox, oy, -0.12, 0.161, 1.7);
+  poly(ctx, [n0, n1, n2, n3], '#2a2018');
+  const [fx, fy] = P(ox, oy, 0, 0.161, 1.4);
+  ctx.fillStyle = '#d8c8a0';
+  ctx.fillRect(fx - 1.5, fy - 10, 3, 9);
+  ctx.beginPath();
+  ctx.arc(fx, fy - 11.5, 2, 0, Math.PI * 2);
+  ctx.fill();
+  glow(ctx, fx + 4, fy - 2, 5, '#ffcc66', 0.5);
+  // The little roof.
+  const roof = shade(wood, -0.15);
+  const rA = P(ox, oy, -0.26, -0.22, 1.75);
+  const rB = P(ox, oy, -0.26, 0.22, 1.75);
+  const rC = P(ox, oy, 0.26, 0.22, 1.75);
+  const rD = P(ox, oy, 0.26, -0.22, 1.75);
+  const ridgeS = P(ox, oy, 0, 0.22, 1.98);
+  const ridgeN = P(ox, oy, 0, -0.22, 1.98);
+  poly(ctx, [rC, rD, ridgeN, ridgeS], shade(roof, -0.15), rgba(INK, 0.6), 0.7);
+  poly(ctx, [rA, rB, ridgeS, ridgeN], roof, rgba(INK, 0.6), 0.7);
+  poly(ctx, [rB, rC, ridgeS], shade(wood, 0.05), rgba(INK, 0.6), 0.7);
+  // Flowers left at its foot.
+  for (let i = 0; i < 5; i++) {
+    const q = P(ox, oy, (r() - 0.3) * 0.4, 0.15 + r() * 0.15, 0.05);
+    ctx.fillStyle = r() < 0.5 ? '#f4e9a0' : '#e08aa8';
+    ctx.beginPath();
+    ctx.arc(q[0], q[1], 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return out;
+};
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -644,6 +731,8 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   picketX: picket('x'),
   picketY: picket('y'),
   veg,
+  milestone,
+  shrine,
   sheep,
   drystoneX: drystone('x'),
   drystoneY: drystone('y'),
