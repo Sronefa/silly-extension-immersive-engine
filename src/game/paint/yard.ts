@@ -373,6 +373,18 @@ const shrine: PropPainter = (p, seed) => {
   return out;
 };
 
+/** Battlements on a wall walk: two square merlons of dressed stone with a gap between. */
+const merlons: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(70, 36, 26);
+  const { ox, oy } = out;
+  const base = jitter(str(p, 'stone', '#77736c'), r, 0.04);
+  for (const [x, y] of [[-0.45, -0.45], [0.05, 0.05]] as const) {
+    isoBox(ctx, ox, oy, x, y, 0.4, 0.4, 0, 0.55, { top: shade(base, 0.1), left: base, right: shade(base, -0.25) }, true);
+  }
+  return out;
+};
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -731,6 +743,7 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   picketX: picket('x'),
   picketY: picket('y'),
   veg,
+  merlons,
   milestone,
   shrine,
   sheep,

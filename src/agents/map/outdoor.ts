@@ -55,6 +55,7 @@ const LEGEND: Record<string, string> = {
   e: 'garden',
   v: 'field-green',
   o: 'field-fallow',
+  F: 'flagstone',
 };
 const SOLID = new Set(['W', 'h']);
 
@@ -230,6 +231,8 @@ interface Town {
   plan: { grid: Uint8Array; N0: number; SZ: number };
   /** A river runs through it. */
   wet: boolean;
+  /** A town wall rings it (gates where the roads come in). */
+  walled?: boolean;
   /** A lone farmstead out in the country (no square, no lanes, not a place on the world map). */
   farm?: boolean;
   /** Level of the square (worked out when first needed). */
@@ -586,7 +589,7 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
       }
     }
   }
-  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet };
+  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet, walled: !!s.site.walled };
 }
 
 /** Farming country is lived in: lone farmsteads on a loose grid near the farming and grazing sites, away from
@@ -1105,11 +1108,34 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
   return { ch, prop, door: null, flat: null };
 }
 
+/**
+ * A town wall: a ring of masonry two meters thick and about 2.4 m high (the wall walk on top), round towers
+ * standing higher every thirty meters or so, a gate where each road comes in (flanked by towers), open where a
+ * river runs through. Null where there is no wall (a gate, the water).
+ */
+function townWall(L: Lands, t: Town, row: number, col: number): Tile | null {
+  const way = nearestWay(L, col + 0.5, row + 0.5);
+  if (way.way && way.d < 3) return null;
+  if (t.wet && nearestRiver(L, col + 0.5, row + 0.5).d < 7) return null;
+  const ground = q(groundM(L, col + 0.5, row + 0.5));
+  const a = Math.atan2(row - t.row, col - t.col) / (Math.PI * 2) + 0.5;
+  const k = a * Math.round((Math.PI * 2 * t.R) / 30);
+  const tower = (way.way && way.d < 5.5) || Math.abs(k - Math.round(k)) < 0.06;
+  // Battlements along the outer edge of the wall walk.
+  const outer = Math.hypot(row + 0.5 - t.row, col + 0.5 - t.col) >= t.R + 1.5 && ((row + col) & 1) === 0;
+  return { ch: 'F', prop: outer ? 'merlons' : null, door: null, flat: ground + (tower ? 10 : 6) };
+}
+
 function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
   // Settlements first: streets, the square, houses, yards.
   for (const t of L.towns) {
     const d = Math.hypot(row - t.row, col - t.col);
-    if (d > t.R + 2) continue;
+    if (d > t.R + (t.walled ? 3 : 2)) continue;
+    if (t.walled && d >= t.R + 0.5 && d < t.R + 2.5) {
+      const wall = townWall(L, t, row, col);
+      if (wall) return wall;
+      continue;
+    }
     const pave = t.big && t.terrain !== 'desert' ? 'c' : 'd';
     if (d < 7 && !t.farm) {
       // The square: the well, and in a town a market stall or two.

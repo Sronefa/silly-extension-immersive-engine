@@ -171,6 +171,29 @@ test('the land has height and houses are real buildings, in nine kinds of countr
     }
     await page.getByTestId('iee-game-leave').click();
     await expect(page.getByTestId('iee-game')).toHaveCount(0);
+    if (s.walled) {
+      // Out along the road to the town gate: the wall stands high on both sides, with towers by the gate.
+      const [dx, dy] = s.around[0]!;
+      const n = Math.hypot(dx, dy);
+      const x = 3000 + k * 50 + (dx / n) * 0.075;
+      const y = 3000 + (dy / n) * 0.075;
+      expect(await act(page, [{ type: 'geo.pos', payload: { x, y } }])).toBeNull();
+      await toHour(page, 11);
+      await openGame(page);
+      await page.waitForTimeout(2500);
+      const wall = (await page.evaluate(`(() => {
+        const g = ${G}.session.grid; let n = 0, hi = 0;
+        for (let i = 0; i < g.rows * g.cols; i++) if (g.floor[i] === 'flagstone') { n++; hi = Math.max(hi, g.level[i]); }
+        return { n, hi };
+      })()`)) as { n: number; hi: number };
+      console.log(s.name, 'wall', JSON.stringify(wall));
+      expect(wall.n).toBeGreaterThan(40);
+      await page.evaluate(`${G}.renderer.setZoom(0.5)`);
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-gate.png` });
+      await page.getByTestId('iee-game-leave').click();
+      await expect(page.getByTestId('iee-game')).toHaveCount(0);
+    }
   }
   expect(errors).toEqual([]);
 });
