@@ -508,7 +508,7 @@ test('walks the land outdoors: a village from the world map, in and out of a hou
   // Walk east along the road: the land on screen moves on, and the map position with it.
   const first = (await page.evaluate(`${G}.session.place.id`)) as string;
   const goal = (await page.evaluate(
-    `(() => { const s = ${G}.session; const g = s.grid; for (let c = g.cols - 9; c > g.cols - 13; c--) for (let r = 0; r < g.rows; r++) { const i = r * g.cols + c; if (g.walk[i] && g.level[i] === 0 && s.walkTo(c + 0.5, r + 0.5)) return [c, r]; } return null; })()`,
+    `(() => { const s = ${G}.session; const g = s.grid; for (let c = g.cols - 9; c > g.cols - 13; c--) for (let r = 0; r < g.rows; r++) { const i = r * g.cols + c; if (g.walk[i] && s.walkTo(c + 0.5, r + 0.5)) return [c, r]; } return null; })()`,
   )) as [number, number] | null;
   expect(goal).not.toBeNull();
   await expect.poll(() => page.evaluate(`${G}?.session.place.id`), { timeout: 60_000 }).not.toBe(first);

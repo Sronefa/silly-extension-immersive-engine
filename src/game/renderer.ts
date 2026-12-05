@@ -1,6 +1,9 @@
 import { bakedPainting } from './artbake';
 import type { MeshSimple } from 'pixi.js';
-import { Application, BufferImageSource, Container, Graphics, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
+import { Application, BufferImageSource, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
+import { BUILDING_SCALE, BUILDING_SCALE_CROWDED, paintBuilding } from './paint/building';
+import type { GroundTile } from './terrain';
+import { planGround } from './terrain';
 import type { Reach } from './lightfield';
 import { LightField } from './lightfield';
 import { lightMesh } from './lightmesh';
@@ -23,6 +26,7 @@ import type { LightDef, Pack, PlaceDef } from './pack';
 import { FRAME, frameIndex, paintShadow } from './chibi/paint';
 import { ChibiSheet } from './chibi/sheet';
 import { PROPS, WALL_PROPS, doorway, paintFire, paintLightBlob, paintMarker } from './paint/props';
+import { paintWindowGlow } from './paint/building';
 import type { Edges } from './paint/tiles';
 import { EDGE_FLOORS, FLOORS, SIDES, WALLS, paintBlock, paintStairs, paintWall } from './paint/tiles';
 import { S, hashString } from './paint/util';
@@ -55,7 +59,7 @@ const DIM = 0x4a5064;
 /** Standing props that look different open (others keep one painting). */
 const OPEN_ART = new Set(['trapdoor', 'chest']);
 /** Props painted in three variants by spot, so a wood or a row of barrels does not repeat. */
-const VARIED = new Set(['barrel', 'crate', 'tree-oak', 'tree-pine', 'tree-palm', 'bush', 'reeds', 'rock']);
+const VARIED = new Set(['tree-birch', 'tree-willow', 'tree-dead', 'grass-tuft', 'fern', 'log', 'mushrooms', 'barrel', 'crate', 'tree-oak', 'tree-pine', 'tree-palm', 'bush', 'reeds', 'rock', 'flowers', 'woodpile', 'haystack', 'cart', 'stone-small', 'fence-x', 'fence-y', 'veg', 'wall-x', 'wall-y', 'hedge-x', 'hedge-y', 'sheep', 'boat', 'standing-stone', 'chickens', 'laundry-x', 'lilies', 'tree-apple', 'ducks', 'horse', 'beehive']);
 
 interface Light {
   /** The room it is in (-1 for none): a light in a room out of view is not drawn. */
@@ -110,6 +114,8 @@ interface Fader {
   sprite: Sprite;
   key: number;
   bounds: { x0: number; y0: number; x1: number; y1: number };
+  /** The top bound is known (a building strip's first painted row), not the sprite's box. */
+  fixedTop?: boolean;
 }
 
 function key(r: number, c: number, bias: number, depth: number): number {
@@ -117,9 +123,10 @@ function key(r: number, c: number, bias: number, depth: number): number {
 }
 
 function frameSprite(f: Frame): Sprite {
+  const k = f.scale ?? S;
   const s = new Sprite(f.texture);
-  s.anchor.set((f.ox * S) / f.texture.width, (f.oy * S) / f.texture.height);
-  s.scale.set(1 / S);
+  s.anchor.set((f.ox * k) / f.texture.width, (f.oy * k) / f.texture.height);
+  s.scale.set(1 / k);
   return s;
 }
 
@@ -143,6 +150,9 @@ function hexNum(hex: string): number {
  * flat floors in one layer, and walls, raised floors, props and people in one depth-sorted layer. A light
  * map (ambient darkness plus each lamp, candle and the hearth) is multiplied over the scene.
  */
+/** The land's paintings, kept from one outdoor view to the next. */
+let landAtlas: { atlas: Atlas; baked: string } | null = null;
+
 export class IsoRenderer {
   readonly app = new Application();
   readonly world = new Container();
@@ -173,11 +183,22 @@ export class IsoRenderer {
   private postState: PostState = NEUTRAL;
   /** Trees, bushes and reeds that sway in the wind. */
   private readonly swayers: { sprite: Sprite; phase: number; k: number }[] = [];
+  /** Outdoors: the ground's pieces (sloped tops and the faces of banks and crags). */
+  private groundPlan: GroundTile[] | null = null;
+  /** Lit windows of buildings (shown at night) and chimneys that smoke. */
+  private windowGlows: Sprite[] = [];
+  private chimneys: { x: number; y: number; t: number; rate: number }[] = [];
+  private smoke: { s: Sprite; life: number; max: number; vx: number; vy: number }[] = [];
+  private nightNow = -1;
+  private readonly smokeLayer = new Container();
   /** Lightning struck (thunder follows after this many seconds). */
   onBolt: ((distanceS: number) => void) | null = null;
   /** Direct sun now: where it stands and its share of the daylight (0 under clouds or at night). */
   private sunNow: { az: number; alt: number; share: number } | null = null;
-  private readonly atlas = new Atlas();
+  private atlas = new Atlas();
+  /** Outdoors the paintings are kept between views (walking on reuses them), so this one is not destroyed. */
+  private sharedAtlas = false;
+  private bldKeys: string[] = [];
   private readonly actors: ActorView[] = [];
   private actorsVersion = -1;
   private vehicleViews: { v: VehicleBody; sprite: Sprite; key: string }[] = [];
@@ -219,6 +240,8 @@ export class IsoRenderer {
   private lightsDirty = true;
   private statsAcc = { frames: 0, work: 0, worst: 0, since: 0 };
   private frameStart = 0;
+  /** How long the last load took, in ms: making the canvas, painting, building the scene (for tests and reports). */
+  loadMs = { init: 0, paint: 0, build: 0 };
   readonly stats: FrameStats = { fps: 0, workMs: 0, worstMs: 0, sprites: 0, atlasPages: 0 };
   zoom = 1;
   /** Called once a second with fresh stats (for the fps meter and the automatic quality switch). */
@@ -248,6 +271,7 @@ export class IsoRenderer {
   }
 
   async init(host: HTMLElement, quality: Quality): Promise<void> {
+    const t0 = performance.now();
     this.quality = quality;
     await this.app.init({
       resizeTo: host,
@@ -262,13 +286,16 @@ export class IsoRenderer {
     });
     this.app.canvas.classList.add('iee-game__canvas');
     host.appendChild(this.app.canvas);
+    const t1 = performance.now();
     this.paint();
+    const t2 = performance.now();
     this.build();
+    this.loadMs = { init: Math.round(t1 - t0), paint: Math.round(t2 - t1), build: Math.round(performance.now() - t2) };
     this.app.stage.addChild(this.world);
     // Backdrop under the place in the plain background color: the light map darkens it to the clear color.
     const b = this.bounds;
     const backdrop = new Graphics().rect(b.x, b.y, b.w, b.h).fill(hexNum(this.place.vibe.background));
-    this.world.addChild(backdrop, this.ground, this.sorted);
+    this.world.addChild(backdrop, this.ground, this.sorted, this.smokeLayer);
     if (this.lightSprite) this.world.addChild(this.lightSprite);
     this.world.addChild(this.glows);
     this.zoom = this.defaultZoom();
@@ -372,10 +399,38 @@ export class IsoRenderer {
     return k;
   }
 
+  /** Outdoors with real ground: sloped tiles, faces where the ground drops, whole buildings. */
+  private get terrainMode(): boolean {
+    return this.place.slopes !== undefined;
+  }
+
   private paint(): void {
     const g = this.session.grid;
+    if (this.terrainMode) {
+      // The land's paintings carry over from the last view (most of the ground and many houses are the same);
+      // start afresh when they fill too many pages or the player's own art changed.
+      const sig = [...(this.baked?.keys() ?? [])].sort().join(',');
+      if (!landAtlas || landAtlas.atlas.pageCount > 5 || landAtlas.baked !== sig) {
+        landAtlas?.atlas.destroy();
+        landAtlas = { atlas: new Atlas(), baked: sig };
+      }
+      this.atlas.destroy();
+      this.atlas = landAtlas.atlas;
+      this.sharedAtlas = true;
+    } else if (landAtlas) {
+      // Indoors (or aboard, or on a table top) the land's paintings are let go, to keep memory low on a phone.
+      landAtlas.atlas.destroy();
+      landAtlas = null;
+    }
     const a = this.atlas;
-    for (let r = 0; r < g.rows; r++) {
+    if (this.terrainMode) {
+      this.groundPlan = planGround(g, this.pack);
+      for (const t of this.groundPlan) for (const p of t.pieces) a.add(p.key, p.paint);
+      const k = this.place.buildings.length > 18 ? BUILDING_SCALE_CROWDED : BUILDING_SCALE;
+      this.bldKeys = this.place.buildings.map((b) => `bld:${k}:${JSON.stringify({ ...b, at: 0, base: 0, low: 0 })}`);
+      this.place.buildings.forEach((b, i) => a.add(this.bldKeys[i]!, () => paintBuilding(b, k)));
+    }
+    for (let r = 0; r < g.rows && !this.terrainMode; r++) {
       for (let c = 0; c < g.cols; c++) {
         const k = this.floorKey(r, c);
         if (k?.startsWith('stairs:')) {
@@ -422,6 +477,7 @@ export class IsoRenderer {
     }
     a.add('shadow', paintShadow);
     a.add('blob', paintLightBlob);
+    a.add('winglow', paintWindowGlow);
     a.add('marker', paintMarker);
     for (let f = 0; f < FIRE_FRAMES; f++) a.add(`fire:${f}`, () => paintFire(f, FIRE_FRAMES));
     a.build();
@@ -445,7 +501,9 @@ export class IsoRenderer {
     } else {
       const x = pr.c + 0.5 + pr.offset[0];
       const y = pr.r + 0.5 + pr.offset[1];
-      pos = toScreen(x, y, level);
+      // On sloped ground a thing stands where the ground is under its middle.
+      const g = this.session.grid;
+      pos = toScreen(x, y, g.slope[pr.r * g.cols + pr.c] ? surfaceAt(g, x, y) : level);
       // Things along a tile's front edge sort in front of people standing on that tile.
       const side = pr.params.side ?? (def.art as { params?: Record<string, unknown> }).params?.side;
       const d = x + y + (side === '+y' || side === '+x' ? 0.45 : side === '-y' || side === '-x' ? -0.45 : 0);
@@ -538,6 +596,122 @@ export class IsoRenderer {
 
   /* ---------- building the scene ---------- */
 
+  /** Outdoors: lay the ground (flat underneath everything, or sorted where it can hide what is behind it) and the buildings. */
+  private buildGround(plan: GroundTile[]): void {
+    const flat = plan.filter((t) => !t.sorted).sort((a, b) => a.r + a.c - (b.r + b.c) || a.c - b.c);
+    for (const t of flat) {
+      for (const p of t.pieces) {
+        const s = frameSprite(this.atlas.get(p.key));
+        s.position.set(p.x, p.y);
+        this.ground.addChild(s);
+      }
+    }
+    for (const t of plan) {
+      if (!t.sorted) continue;
+      t.pieces.forEach((p, k) => {
+        const s = frameSprite(this.atlas.get(p.key));
+        s.position.set(p.x, p.y);
+        s.zIndex = key(t.r, t.c, k, t.r + t.c + 1);
+        this.sorted.addChild(s);
+      });
+    }
+    this.place.buildings.forEach((b, i) => this.addBuilding(b, this.atlas.get(this.bldKeys[i]!)));
+    // A lit window behind another house does not shine through it (the glows draw over everything).
+    const strips = this.faders.filter((f) => f.fixedTop).map((f) => {
+      const b = f.sprite.getBounds();
+      return { z: f.key, x0: b.x, x1: b.x + b.width, y0: f.bounds.y0, y1: b.y + b.height };
+    });
+    this.windowGlows = this.windowGlows.filter((g) => {
+      const hidden = strips.some((st) => st.z > g.zIndex && g.x > st.x0 && g.x < st.x1 && g.y > st.y0 + 6 && g.y < st.y1);
+      if (hidden) g.destroy();
+      return !hidden;
+    });
+  }
+
+  /**
+   * A building is one painting cut into upright strips half a tile wide. Each strip sorts at the front-most
+   * footprint tile under it, so people walking behind a house are hidden by it and those in front are not.
+   */
+  private addBuilding(b: PlaceDef['buildings'][number], f: Frame): void {
+    const k = f.scale ?? S;
+    const [r0, c0] = b.at;
+    const [D, W] = b.size;
+    const origin = toScreen(c0, r0, b.base);
+    const tex = f.texture;
+    const fw = tex.frame.width;
+    const fh = tex.frame.height;
+    const kmin = Math.floor(-f.ox / 32);
+    const kmax = Math.ceil((fw / k - f.ox) / 32);
+    const depthOf = (strip: number): number => {
+      // Footprint tiles (i, j) with j - i in {strip, strip + 1} lie under the strip.
+      const s0 = Math.max(-D, Math.min(W - 1, strip));
+      let best = -Infinity;
+      for (const d of [s0, s0 + 1]) {
+        for (let i = 0; i < D; i++) {
+          const j = i + d;
+          if (j >= 0 && j < W) best = Math.max(best, r0 + i + c0 + j);
+        }
+      }
+      if (best === -Infinity) best = r0 + c0 + (s0 < 0 ? D - 1 : W - 1);
+      return best;
+    };
+    for (let strip = kmin; strip < kmax; strip++) {
+      const sx0 = Math.max(0, Math.round((f.ox + strip * 32) * k));
+      const sx1 = Math.min(fw, Math.round((f.ox + (strip + 1) * 32) * k));
+      if (sx1 <= sx0) continue;
+      const t = new Texture({ source: tex.source, frame: new Rectangle(tex.frame.x + sx0, tex.frame.y, sx1 - sx0, fh) });
+      const s = new Sprite(t);
+      s.anchor.set(0, (f.oy * k) / fh);
+      s.scale.set(1 / k);
+      s.position.set(origin.x + sx0 / k - f.ox, origin.y);
+      s.zIndex = depthOf(strip) * 1000 + 900;
+      this.sorted.addChild(s);
+      // Bounds from where the paint really starts in the strip (worked out again after build for the rest).
+      const top = f.columns?.tops[strip - f.columns.k0];
+      this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: top === undefined ? 0 : origin.y + top, x1: 0, y1: 0 }, fixedTop: top !== undefined });
+    }
+    // Where the house stands on a slope its pad is higher than the ground in front: a stone foundation fills the
+    // two visible sides down to the lowest ground there, so no gap opens under the walls.
+    if (b.low < b.base) {
+      const pt = (c: number, r: number, z: number) => {
+        const v = toScreen(c, r, z);
+        return [v.x, v.y];
+      };
+      const g = new Graphics();
+      const sFace = [...pt(c0, r0 + D, b.base), ...pt(c0 + W, r0 + D, b.base), ...pt(c0 + W, r0 + D, b.low), ...pt(c0, r0 + D, b.low)];
+      const eFace = [...pt(c0 + W, r0, b.base), ...pt(c0 + W, r0 + D, b.base), ...pt(c0 + W, r0 + D, b.low), ...pt(c0 + W, r0, b.low)];
+      g.poly(sFace).fill(0x8a8378).stroke({ width: 1, color: 0x2a2420, alpha: 0.6 });
+      g.poly(eFace).fill(0x625d55).stroke({ width: 1, color: 0x2a2420, alpha: 0.6 });
+      // Courses of stone.
+      for (let z = b.base - 1; z > b.low; z--) {
+        g.moveTo(...(pt(c0, r0 + D, z) as [number, number])).lineTo(...(pt(c0 + W, r0 + D, z) as [number, number]));
+        g.lineTo(...(pt(c0 + W, r0, z) as [number, number]));
+      }
+      g.stroke({ width: 1, color: 0x2a2420, alpha: 0.35 });
+      g.zIndex = (r0 + D - 1 + c0 + W - 1) * 1000 + 899;
+      this.sorted.addChild(g);
+    }
+    const an = f.anchors ?? {};
+    if (an.smoke && b.use !== 'stable' && b.use !== 'warehouse') {
+      this.chimneys.push({ x: origin.x + an.smoke.x, y: origin.y + an.smoke.y, t: Math.random() * 2, rate: b.use === 'smithy' || b.use === 'bakery' ? 0.35 : 0.8 + Math.random() * 0.6 });
+    }
+    // Windows lit from inside at night (not every one: some rooms are dark).
+    let n = 0;
+    for (const [name, at] of Object.entries(an)) {
+      if (!name.startsWith('win')) continue;
+      if (hashString(`${b.seed}:${n++}`) % 10 < 3) continue;
+      const g = frameSprite(this.atlas.get('winglow'));
+      g.position.set(origin.x + at.x, origin.y + at.y);
+      g.alpha = 0;
+      // Laid on its wall: the south face runs down to the right on screen, the east face up to the right.
+      g.skew.set(0, name.endsWith('E') ? -0.4636 : 0.4636);
+      g.zIndex = depthOf(Math.floor(at.x / 32)) * 1000 + 900;
+      this.glows.addChild(g);
+      this.windowGlows.push(g);
+    }
+    if (an.lamp) this.addLight({ radius: 4.5, color: '#ffb060', intensity: 0.9, flicker: 0, heightM: 2.2 }, { x: origin.x + an.lamp.x, y: origin.y + an.lamp.y }, -1, 'lantern', b.base + 2.2 / LEVEL_M);
+  }
+
   private build(): void {
     const g = this.session.grid;
     let minX = Infinity;
@@ -551,7 +725,8 @@ export class IsoRenderer {
       maxX = Math.max(maxX, b.x + b.width);
       maxY = Math.max(maxY, b.y + b.height);
     };
-    for (let r = 0; r < g.rows; r++) {
+    if (this.groundPlan) this.buildGround(this.groundPlan);
+    for (let r = 0; r < g.rows && !this.groundPlan; r++) {
       for (let c = 0; c < g.cols; c++) {
         const k = this.floorKey(r, c);
         if (!k) continue;
@@ -667,7 +842,7 @@ export class IsoRenderer {
     this.bounds = { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
     for (const f of this.faders) {
       const b = f.sprite.getBounds();
-      f.bounds = { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
+      f.bounds = { x0: b.x, y0: f.fixedTop ? f.bounds.y0 : b.y, x1: b.x + b.width, y1: b.y + b.height };
     }
     this.buildLightMap();
     this.stats.sprites = this.ground.children.length + this.sorted.children.length + this.glows.children.length;
@@ -1016,6 +1191,7 @@ export class IsoRenderer {
       this.fire.sprite.scale.set((0.55 + 0.45 * lvl) / S);
     }
     if (this.quality === 'full') this.updateEmbers(dt);
+    if (this.windowGlows.length || this.chimneys.length) this.updateTown(dt);
     this.updateWeather(dt, w, h);
     if (this.carried) {
       const at = toScreen(p.x, p.y, p.z + (this.carried.def.heightM * (p.heightM / 1.7)) / LEVEL_M);
@@ -1274,6 +1450,52 @@ export class IsoRenderer {
     m.alpha = 0.9;
   }
 
+  /** Windows lit as night falls, and smoke from the chimneys drifting with the wind. */
+  private updateTown(dt: number): void {
+    const amb = this.ambientNow ?? hexNum(this.place.vibe.ambient);
+    const lum = (((amb >> 16) & 255) * 0.3 + ((amb >> 8) & 255) * 0.55 + (amb & 255) * 0.15) / 255;
+    const night = Math.max(0, Math.min(1, (0.62 - lum) * 2.6));
+    if (Math.abs(night - this.nightNow) > 0.01) {
+      this.nightNow = night;
+      for (const g of this.windowGlows) g.alpha = night * 0.85;
+    }
+    if (this.quality === 'light') return;
+    const wind = this.weatherNow.wind;
+    const max = this.quality === 'full' ? 140 : 70;
+    const blob = this.atlas.get('blob');
+    const view = this.culledAt;
+    for (const c of this.chimneys) {
+      c.t -= dt;
+      if (c.t > 0) continue;
+      c.t = c.rate * (0.7 + Math.random() * 0.6);
+      if (this.smoke.length >= max) continue;
+      if (view && (c.x < view.x - 200 || c.y < view.y - 300 || c.x > view.x + view.w / view.z + 200 || c.y > view.y + view.h / view.z + 200)) continue;
+      const s = frameSprite(blob);
+      s.anchor.set(0.5);
+      s.tint = 0xb8b4ae;
+      s.alpha = 0;
+      s.position.set(c.x + (Math.random() - 0.5) * 3, c.y);
+      this.smokeLayer.addChild(s);
+      this.smoke.push({ s, life: 0, max: 3.5 + Math.random() * 2, vx: 3 + wind * 22 + (Math.random() - 0.5) * 3, vy: -14 - Math.random() * 6 });
+    }
+    for (let i = this.smoke.length - 1; i >= 0; i--) {
+      const p = this.smoke[i]!;
+      p.life += dt;
+      const t = p.life / p.max;
+      if (t >= 1) {
+        p.s.destroy();
+        this.smoke.splice(i, 1);
+        continue;
+      }
+      p.s.x += p.vx * dt;
+      p.s.y += p.vy * dt;
+      p.vy *= 1 - dt * 0.25;
+      const size = (0.06 + t * 0.3) / S;
+      p.s.scale.set(size * 1.3, size);
+      p.s.alpha = Math.min(1, t * 6) * (1 - t) * 0.42;
+    }
+  }
+
   private updateEmbers(dt: number): void {
     const o = this.emberOrigin;
     if (!o) return;
@@ -1346,7 +1568,7 @@ export class IsoRenderer {
     for (const [r, c] of order) {
       let z = levelOf(g, r, c);
       let p = toWorld(w.x, w.y, z);
-      if (g.stair[r * g.cols + c]) {
+      if (g.stair[r * g.cols + c] || g.slope[r * g.cols + c]) {
         for (let i = 0; i < 3; i++) {
           z = surfaceAt(g, Math.min(c + 0.999, Math.max(c, p.x)), Math.min(r + 0.999, Math.max(r, p.y)));
           p = toWorld(w.x, w.y, z);
@@ -1574,7 +1796,7 @@ export class IsoRenderer {
     for (const t of this.itemTextures.values()) t.texture.destroy(true);
     for (const t of this.vehicleTextures.values()) t.texture.destroy(true);
     for (const t of this.critterTextures.values()) t.texture.destroy(true);
-    this.atlas.destroy();
+    if (!this.sharedAtlas) this.atlas.destroy();
   }
 }
 

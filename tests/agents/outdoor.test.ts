@@ -45,7 +45,9 @@ describe('outdoors', () => {
     const owned = doors.filter((d) => d.params?.building);
     expect(owned.map((d) => d.params!.building).sort()).toEqual(['inn', 'smithy']);
     expect(doors.filter((d) => d.locked).length).toBe(doors.length - 2);
-    expect(win.place.floor.join('')).toMatch(/[tlo]/);
+    expect(win.place.floor.join('')).toMatch(/h/);
+    // Houses are whole buildings now, each with a pitched roof (or a flat one in the desert).
+    expect(win.place.buildings!.length).toBeGreaterThan(6);
     // The door of the inn, on the map, is where you step out.
     const inn = owned.find((d) => d.params!.building === 'inn')!;
     const out = o.doorOf(w, 'inn')!;
@@ -108,6 +110,45 @@ describe('outdoors', () => {
     const edge = trees(-20, 1120 - 90);
     expect(deep).toBeGreaterThan(edge * 2);
     expect(deep).toBeGreaterThan(150);
+  });
+
+  it('bounds the country: hedged fields in the lowland, walled sheep runs in the hills', async () => {
+    const count = async (w: ReturnType<typeof landWorld>) => {
+      const n: Record<string, number> = {};
+      // Millbrook's fields a little west of the village.
+      const win = await service().o.window(w, [10, -260]);
+      for (const p of win.place.props ?? []) n[p.id] = (n[p.id] ?? 0) + 1;
+      return n;
+    };
+    const low = await count(landWorld());
+    expect((low['hedge-x'] ?? 0) + (low['hedge-y'] ?? 0) + (low['wall-x'] ?? 0) + (low['wall-y'] ?? 0)).toBeGreaterThan(40);
+    // The same village set in hill country.
+    const hw = landWorld();
+    hw.geo.sites.mill!.terrain = 'hills';
+    hw.geo.sites.mill!.altM = 320;
+    const hill = await count(hw);
+    expect((hill['wall-x'] ?? 0) + (hill['wall-y'] ?? 0)).toBeGreaterThan(30);
+    expect(hill['hedge-x'] ?? 0).toBe(0);
+    expect(hill.sheep ?? 0).toBeGreaterThan(0);
+  });
+
+  it('puts a coastal village on the sea: a beach, a pier down its main street, boats moored along it', async () => {
+    const w = landWorld();
+    w.geo.sites.mill!.coast = true;
+    const { o } = service();
+    const h = o.harboursNear(w, [0, 0], 200)[0]!;
+    expect(h).toBeDefined();
+    const win = await o.window(w, h.at);
+    const floors = win.place.floor.join('');
+    const n = (re: RegExp) => (floors.match(re) ?? []).length;
+    const legend = (win.place as unknown as { legend: Record<string, string> }).legend;
+    const ch = (name: string) => Object.entries(legend).find(([, v]) => v === name)?.[0] ?? '?';
+    expect(n(new RegExp(`[${ch('water-deep')}${ch('water-shallow')}]`, 'g'))).toBeGreaterThan(300);
+    expect(n(new RegExp(ch('bridge'), 'g'))).toBeGreaterThan(20);
+    expect(n(new RegExp(ch('sand'), 'g'))).toBeGreaterThan(10);
+    expect(win.place.props?.filter((p) => p.id === 'boat').length).toBeGreaterThan(0);
+    // Inland villages stay dry.
+    expect(o.harboursNear(landWorld(), [0, 0], 200)).toEqual([]);
   });
 
   it('opens a house door to the building inside, and moves the map on near the edge', async () => {

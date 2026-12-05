@@ -17,6 +17,8 @@ export interface Grid {
   walk: boolean[];
   /** Stair direction per tile ('+x' means the tile's low end is toward +x), or null. */
   stair: (string | null)[];
+  /** Sloped ground: corner bits (SLOPE_N...) raised one level above the tile's level; 0 = flat. */
+  slope: number[];
   /** Can people walk the floor itself (before furniture). */
   floorWalk: boolean[];
   /** The blocking floor prop on each tile (index into `props`), or -1. */
@@ -56,8 +58,20 @@ export interface PlacedProp {
 
 export function levelChar(ch: string): number {
   const code = ch.charCodeAt(0);
-  return code <= 57 ? code - 48 : code - 87;
+  if (code <= 57) return code - 48;
+  // A-Z (36-61) for tall land outdoors.
+  if (code <= 90) return code - 29;
+  return code - 87;
 }
+
+/** The character for a height level (0-61). */
+export const LEVEL_CHARS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/** Slope corner bits: which corners of a tile sit one level above its own level. */
+export const SLOPE_N = 1;
+export const SLOPE_E = 2;
+export const SLOPE_S = 4;
+export const SLOPE_W = 8;
 
 export function compileGrid(place: PlaceDef, pack: Pack): Grid {
   const rows = place.floor.length;
@@ -71,6 +85,7 @@ export function compileGrid(place: PlaceDef, pack: Pack): Grid {
     level: new Array(n).fill(0),
     walk: new Array(n).fill(false),
     stair: new Array(n).fill(null),
+    slope: new Array(n).fill(0),
     floorWalk: new Array(n).fill(false),
     propAt: new Array(n).fill(-1),
     props: [],
@@ -88,6 +103,8 @@ export function compileGrid(place: PlaceDef, pack: Pack): Grid {
       grid.floor[i] = id;
       grid.level[i] = levelChar(place.heights[r]![c]!);
       grid.floorWalk[i] = id !== null && (pack.tiles[id]?.walk ?? false);
+      const sl = place.slopes?.[r]?.[c];
+      if (sl) grid.slope[i] = parseInt(sl, 16) || 0;
     }
   }
   for (const s of place.stairs) grid.stair[s.at[0] * cols + s.at[1]] = s.down;
@@ -233,6 +250,14 @@ export function surfaceAt(g: Grid, x: number, y: number): number {
   if (!inside(g, r, c)) return 0;
   const i = r * g.cols + c;
   const base = g.level[i]!;
+  const sl = g.slope[i]!;
+  if (sl) {
+    // Sloped ground: the two triangles of the tile, split like the painting (see cornerSplit).
+    const fx = x - c;
+    const fy = y - r;
+    const [n, e, s, w] = corners(sl);
+    return base + slopeHeight(n, e, s, w, fx, fy);
+  }
   const dir = g.stair[i];
   if (!dir) return base;
   const fx = x - c;
@@ -240,4 +265,29 @@ export function surfaceAt(g: Grid, x: number, y: number): number {
   // Position along the ramp from the low end (0) to the high end (1).
   const t = dir === '+x' ? 1 - fx : dir === '-x' ? fx : dir === '+y' ? 1 - fy : fy;
   return base - 0.5 + t;
+}
+
+/** The four corner raises (0 or 1) of a slope: north, east, south, west. */
+export function corners(sl: number): [number, number, number, number] {
+  return [sl & SLOPE_N ? 1 : 0, sl & SLOPE_E ? 1 : 0, sl & SLOPE_S ? 1 : 0, sl & SLOPE_W ? 1 : 0];
+}
+
+/**
+ * Which diagonal a sloped tile folds along: 'ns' (north to south corner) or 'ew'. It folds along the diagonal
+ * whose two corners are level with each other, so a single raised corner makes a little triangle face.
+ */
+export function cornerSplit(n: number, e: number, s: number, w: number): 'ns' | 'ew' {
+  if (n === s) return 'ns';
+  if (e === w) return 'ew';
+  return 'ns';
+}
+
+/** Height (levels above the tile's own) at (fx, fy) in the tile, from its corner raises, on its two triangles. */
+export function slopeHeight(n: number, e: number, s: number, w: number, fx: number, fy: number): number {
+  if (cornerSplit(n, e, s, w) === 'ns') {
+    // Triangles N-E-S (fx > fy) and N-S-W.
+    return fx >= fy ? n + (e - n) * (fx - fy) + (s - e) * fy : n + (s - w) * fx + (w - n) * fy;
+  }
+  // Triangles N-E-W (fx + fy < 1) and E-S-W.
+  return fx + fy <= 1 ? n + (e - n) * fx + (w - n) * fy : s + (s - w) * (fx - 1) + (s - e) * (fy - 1);
 }

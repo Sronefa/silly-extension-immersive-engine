@@ -10,19 +10,23 @@ export interface Painted {
   oy: number;
   /** Named points (world px from the origin) the renderer needs, such as where a fire burns. */
   anchors?: Record<string, { x: number; y: number }>;
+  /** Canvas pixels per world pixel, when not S (big buildings are painted a little smaller). */
+  scale?: number;
+  /** For big paintings cut into strips 32 px wide (buildings): where the paint starts in each strip, from strip k0. */
+  columns?: { k0: number; tops: number[] };
 }
 
 export type Ctx = CanvasRenderingContext2D;
 
-export function surface(w: number, h: number, ox: number, oy: number): { ctx: Ctx; out: Painted } {
+export function surface(w: number, h: number, ox: number, oy: number, scale = S): { ctx: Ctx; out: Painted } {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w * S);
-  canvas.height = Math.ceil(h * S);
+  canvas.width = Math.ceil(w * scale);
+  canvas.height = Math.ceil(h * scale);
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(S, S);
+  ctx.scale(scale, scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  return { ctx, out: { canvas, ox, oy } };
+  return { ctx, out: scale === S ? { canvas, ox, oy } : { canvas, ox, oy, scale } };
 }
 
 /** Small seeded random source, so the same tile paints the same way every time. */

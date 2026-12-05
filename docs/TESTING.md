@@ -154,6 +154,15 @@ renders WebGL in software, so its frame rate says nothing about a phone; the tes
 collision, pathfinding and the place session are in `tests/game/`; `tests/game/chibi.test.ts` covers the chibi
 words, the player chibi from a world (clothes, held items, wounds, wet), sizes and poses.
 
+`tests/browser/st-land.spec.ts` checks the land's height and the houses as buildings in eight kinds of country, one of them deep in a forest and one with a river through the village (a
+farming village, a hill village over a river, a mountain hamlet among crags, a forest hamlet, a desert town and a
+walled harbor town): slopes and ledges in the ground, buildings in view, pictures at noon and zoomed out, and dusk
+and night in the first (lit windows, chimney smoke). `IEE_LAND=<name>` runs one of them.
+
+`tests/browser/st-walk-on.spec.ts` times the land moving on as the player walks east from a harbor town three
+times (the land around is made ready ahead and the paintings carry over between views); the quickest move must
+take under 1.5 s.
+
 ## Phone check (each phase exit)
 
 On TauriTavern on the Samsung Galaxy S20 FE, see the checklist in the phase's pull request.

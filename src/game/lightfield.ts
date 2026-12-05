@@ -6,7 +6,7 @@
  * noon. The renderer turns the field into a texture laid over the map. Pure: no PixiJS here.
  */
 import type { Grid } from './grid';
-import { edgeOpen } from './grid';
+import { edgeOpen, surfaceAt } from './grid';
 import type { RGB } from './sky';
 
 /** Samples per meter (per tile). */
@@ -53,6 +53,7 @@ export class LightField {
   private readonly empty: Uint8Array;
   /** Sun on each sample (0 in shade .. 1 in full sun). */
   sunVis: Float32Array;
+  private readonly surf: Float32Array;
   private sunKey = '';
 
   constructor(
@@ -69,6 +70,7 @@ export class LightField {
     this.tall = new Uint8Array(n);
     this.empty = new Uint8Array(n);
     this.sunVis = new Float32Array(this.w * this.h).fill(1);
+    this.surf = new Float32Array(this.w * this.h);
     this.refresh();
   }
 
@@ -77,12 +79,15 @@ export class LightField {
     const g = this.grid;
     const n = g.rows * g.cols;
     for (let i = 0; i < n; i++) {
-      this.ground[i] = g.level[i]! * LEVEL_M;
+      // Sloped ground counts at its middle height.
+      this.ground[i] = (g.level[i]! + (g.slope[i] ? 0.5 : 0)) * LEVEL_M;
       this.top[i] = this.ground[i]!;
       this.bottom[i] = this.ground[i]!;
       this.tall[i] = 0;
       this.empty[i] = g.floor[i] === null ? 1 : 0;
     }
+    // The ground's own height at every sample (slopes rise across a tile), for the sun's shadows of the land.
+    for (let v = 0; v < this.h; v++) for (let u = 0; u < this.w; u++) this.surf[v * this.w + u] = surfaceAt(g, (u + 0.5) / SUB, (v + 0.5) / SUB) * LEVEL_M;
     for (const p of g.props) {
       if (p.wall || p.hidden) continue;
       const i = p.r * g.cols + p.c;
@@ -221,7 +226,7 @@ export class LightField {
       for (let u = 0; u < this.w; u++) {
         const x0 = (u + 0.5) / SUB;
         const t0 = Math.floor(y0) * g.cols + Math.floor(x0);
-        const base = this.ground[t0]! + 0.05;
+        const base = this.surf[v * this.w + u]! + 0.05;
         const L = Math.min(24, (maxTop - base) / tan);
         let lit = 1;
         // Under a crown: in its shade.
@@ -232,7 +237,9 @@ export class LightField {
           if (x < 0 || y < 0 || x >= g.cols || y >= g.rows) break;
           const t = Math.floor(y) * g.cols + Math.floor(x);
           const hRay = base + s * tan;
-          if (this.ground[t]! > hRay) lit = 0;
+          // The ground itself: a low step only dims (soft edge), a real bank or ledge shades fully.
+          const over = this.surf[Math.floor(y * SUB) * this.w + Math.floor(x * SUB)]! - hRay - 0.05;
+          if (over > 0) lit = Math.min(lit, Math.max(0, 1 - over / 0.8));
           else if (this.top[t]! > hRay && this.bottom[t]! <= hRay) lit = this.bottom[t]! > this.ground[t]! ? 0.25 : 0;
         }
         vis[v * this.w + u] = lit;
