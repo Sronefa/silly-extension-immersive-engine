@@ -467,15 +467,16 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
     for (let r = r0 - 1; r <= r1 + 1; r++) for (let c = c0 - 1; c <= c1 + 1; c++) if (!inBox(r, c) || grid[at(r, c)] === 1 || grid[at(r, c)] === 4) return false;
     for (const [r, c] of [[r0, c0], [r0, c1], [r1, c0], [r1, c1]] as const) {
       const d = Math.hypot(r - row, c - col);
-      if (d > R - 1 || d < 10) return false;
+      if (d > R - 1 || d < (big ? 8.5 : 10)) return false;
     }
     // Room between neighbours: a passage in a town, a yard's width in a village.
-    const g = big ? 1 : 2;
+    // In the heart of a town the houses stand wall to wall along the streets.
+    const g = big ? (Math.hypot((r0 + r1) / 2 - row, (c0 + c1) / 2 - col) < R * 0.6 ? 0 : 1) : 2;
     return houses.every((h) => r0 > h.r1 + g || r1 < h.r0 - g || c0 > h.c1 + g || c1 < h.c0 - g);
   };
   lanes.forEach((pts, li) => {
     for (const side of [1, -1]) {
-      let k = big && li === lanes.length - 1 ? 0 : 3;
+      let k = big && li === lanes.length - 1 ? 0 : big ? 2 : 3;
       while (k + 1 < pts.length) {
         const [pr, pc] = pts[k]!;
         const [qr, qc] = pts[k + 1]!;
@@ -510,9 +511,9 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
     }
   });
   // Back rows: more houses in the space behind the street fronts, reached by paths (a town fills in more).
-  for (let i = 0; i < (big ? 500 : 120); i++) {
+  for (let i = 0; i < (big ? 900 : 120); i++) {
     const a = rnd() * Math.PI * 2;
-    const dist = 12 + rnd() * (R - 14);
+    const dist = (big ? 10 : 12) + rnd() * (R - 14);
     const w = (big ? 5 : 4) + Math.floor(rnd() * 3);
     const h = (big ? 5 : 4) + Math.floor(rnd() * 2);
     const r0 = Math.round(row + Math.sin(a) * dist - h / 2);
@@ -1044,7 +1045,9 @@ const FRONT_USES = new Set(['home', 'shop', 'bakery', 'tavern']);
 function yard(L: Lands, t: Town, row: number, col: number): Tile {
   const r = hash2(L.seed + 31, col, row);
   // Yards: grass worn to earth in patches.
-  const worn = fbm(L.seed + 33, col, row, 6) > 0.74;
+  // Yards wear to bare earth; in the crowded heart of a town most of the ground is trodden.
+  const inner = t.big && Math.hypot(row - t.row, col - t.col) < t.R * 0.65;
+  const worn = fbm(L.seed + 33, col, row, 6) > (inner ? 0.42 : 0.74);
   const ground = yardGround(t);
   let ch = worn ? 'd' : ground;
   const treeKind = t.terrain === 'desert' || t.terrain === 'jungle' || t.terrain === 'coast' ? 'tree-palm' : t.terrain === 'mountains' || t.terrain === 'tundra' ? 'tree-pine' : 'tree-oak';
