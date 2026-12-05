@@ -663,6 +663,27 @@ export class IsoRenderer {
       const top = f.columns?.tops[strip - f.columns.k0];
       this.faders.push({ sprite: s, key: s.zIndex, bounds: { x0: 0, y0: top === undefined ? 0 : origin.y + top, x1: 0, y1: 0 }, fixedTop: top !== undefined });
     }
+    // Where the house stands on a slope its pad is higher than the ground in front: a stone foundation fills the
+    // two visible sides down to the lowest ground there, so no gap opens under the walls.
+    if (b.low < b.base) {
+      const pt = (c: number, r: number, z: number) => {
+        const v = toScreen(c, r, z);
+        return [v.x, v.y];
+      };
+      const g = new Graphics();
+      const sFace = [...pt(c0, r0 + D, b.base), ...pt(c0 + W, r0 + D, b.base), ...pt(c0 + W, r0 + D, b.low), ...pt(c0, r0 + D, b.low)];
+      const eFace = [...pt(c0 + W, r0, b.base), ...pt(c0 + W, r0 + D, b.base), ...pt(c0 + W, r0 + D, b.low), ...pt(c0 + W, r0, b.low)];
+      g.poly(sFace).fill(0x8a8378).stroke({ width: 1, color: 0x2a2420, alpha: 0.6 });
+      g.poly(eFace).fill(0x625d55).stroke({ width: 1, color: 0x2a2420, alpha: 0.6 });
+      // Courses of stone.
+      for (let z = b.base - 1; z > b.low; z--) {
+        g.moveTo(...(pt(c0, r0 + D, z) as [number, number])).lineTo(...(pt(c0 + W, r0 + D, z) as [number, number]));
+        g.lineTo(...(pt(c0 + W, r0, z) as [number, number]));
+      }
+      g.stroke({ width: 1, color: 0x2a2420, alpha: 0.35 });
+      g.zIndex = (r0 + D - 1 + c0 + W - 1) * 1000 + 899;
+      this.sorted.addChild(g);
+    }
     const an = f.anchors ?? {};
     if (an.smoke && b.use !== 'stable' && b.use !== 'warehouse') {
       this.chimneys.push({ x: origin.x + an.smoke.x, y: origin.y + an.smoke.y, t: Math.random() * 2, rate: b.use === 'smithy' || b.use === 'bakery' ? 0.35 : 0.8 + Math.random() * 0.6 });
