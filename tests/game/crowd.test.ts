@@ -243,6 +243,26 @@ describe('crime in the street', () => {
     }
   });
 
+  it('a child at play runs up to look at the stranger', async () => {
+    const s = await street(10.5);
+    const said: string[] = [];
+    const crowd = new Crowd(
+      s.session,
+      { folk: (o, z, n, c) => s.life.folk(s.w, o, z, n, c).map((p) => ({ ...p, kind: 'play', loop: undefined, hurry: false })), greet: () => null, chat: () => [] },
+      s.o.origin,
+      s.o.place.floor.length,
+      (l, h) => specFromActorLook(actorLookSchema.parse(l), h, ITEM_TEMPLATES),
+    );
+    crowd.onSay = (_a, t) => said.push(t);
+    let seed = 11;
+    crowd.rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    run({ session: s.session, crowd }, 1.2);
+    const a = [...crowd.walkers.values()][0]!.actor;
+    s.session.placePlayer(a.x + 2, a.y);
+    run({ session: s.session, crowd }, 30);
+    expect(said.some((t) => /knight|from|sweets|strangers|frog|come with/.test(t))).toBe(true);
+  });
+
   it('a guard who keeps up takes hold of a wanted player; one left behind gives up', async () => {
     for (const flee of [false, true]) {
       const s = await street(10.5);

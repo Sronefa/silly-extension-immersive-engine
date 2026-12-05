@@ -49,6 +49,9 @@ const WARES: Record<string, string[]> = {
   any: ['Come and look, no harm in looking!', 'Fair prices, friend!', 'Best in the market, ask anyone!', 'You there, have a look!'],
 };
 
+/** A child come up to look at the player. */
+const KIDS = ['Are you a knight?', 'Where are you from?', 'Got any sweets?', 'Mama says not to talk to strangers…', 'Wanna see a frog?', 'Can I come with you?'];
+
 const SONGS = ['♪ ♫ ♪', '♪ Oh the river runs down to the sea… ♪', '♫ Fill the cup and fill it high… ♫', '♪ ♪ ♫', '♪ My love wears a ribbon of green… ♪'];
 const CHEERS = ['To the happy couple!', 'Long life to them both!', 'A kiss! A kiss!', 'Ha! Look at them blush!'];
 
@@ -116,6 +119,7 @@ export class Crowd {
   private nextChat = 0;
   private globalGreet = 0;
   private nextWares = 0;
+  private nextKid = 0;
   private talking: { a: Walker; b: Walker; lines: { who: 0 | 1; line: string; lead: boolean }[]; at: number } | null = null;
   /** People who just came on: counts for the stats overlay and tests. */
   spawned = 0;
@@ -266,7 +270,16 @@ export class Crowd {
       return;
     }
     if (k === 'play') {
-      // Children run about near their spot.
+      // Children run about near their spot; now and then one runs up to look at the stranger.
+      const p = this.session.player;
+      const now = performance.now();
+      if (!w.person.hurry && now >= this.nextKid && Math.hypot(a.x - p.x, a.y - p.y) < 7 && this.rand() < 0.2) {
+        this.nextKid = now + 25_000 + this.rand() * 20_000;
+        this.walkUp(w, now);
+        this.onSay(a.id, KIDS[Math.floor(this.rand() * KIDS.length)]!);
+        w.idle = 1;
+        return;
+      }
       const home = this.local(w.person.to);
       this.walkTo(w, { x: home.x + (this.rand() - 0.5) * 6, y: home.y + (this.rand() - 0.5) * 6 }, false);
       w.idle = 1 + this.rand() * 3;
