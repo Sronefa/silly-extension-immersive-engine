@@ -1436,6 +1436,12 @@ function PlaceView({
       const clock = bridge?.clock?.();
       const weather = bridge?.weather?.() ?? { rain: 0, wind: 0 };
       if (!t || !clock) {
+        // Any other building of the town: whoever's day has them in it (the smith at the forge, a customer, the
+        // family at home, the faithful at prayers).
+        if (!outside && bridge?.town?.inside) {
+          const folk = bridge.town.inside() ?? [];
+          if (folk.length || insideOwned.size) syncInside(folk);
+        }
         renderer.setLightLevels(1, 1);
         audio.setAmbience(ambienceFor({ outside, tavern: false, patrons: 0, fire: 0, ...weather, street: crowd?.walkers.size ?? 0 }));
         return;
@@ -1505,10 +1511,11 @@ function PlaceView({
       let standing = session.actors.filter((a) => insideOwned.has(a.id) && a.pose !== 'sit').length;
       folk.forEach((f, i) => {
         if (session.actors.some((a) => a.id === f.actorId)) return;
-        const guest = f.kind === 'tavern' || f.kind === 'errand';
+        // Drinkers and the faithful take a seat (a bench, a pew); a customer stands at the counter.
+        const guest = f.kind === 'tavern' || f.kind === 'worship';
         const seat = guest ? seats.shift() : undefined;
         // A full room: a few stand at the bar, the rest are told there is no room (they are not drawn).
-        if (!seat && guest && standing >= 4) return;
+        if (!seat && (guest || f.kind === 'errand') && standing >= 4) return;
         const pick = open.length ? open.splice((i * 7919 + f.id.length * 31) % open.length, 1)[0]! : null;
         const spot = seat ? { x: seat.c + 0.5, y: seat.r + 0.5 } : pick && session.nearestFree(session.player, pick.x, pick.y, 2);
         if (!spot) return;

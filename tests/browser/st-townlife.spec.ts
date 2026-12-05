@@ -63,6 +63,7 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   const place = (id: string, name: string, kind: string, parentId: string | null) => ({ id, name, knownAs: '', nameKnown: true, kind, parentId, description: '', firstVisited: null });
   const VIL = place(`tl-test-village-${tag}`, 'Hollowmere', 'settlement', null);
   const INN = place(`tl-test-inn-${tag}`, 'The Sleeping Heron', 'building', VIL.id);
+  const SMITHY = place(`tl-test-smithy-${tag}`, 'The Anvil', 'building', VIL.id);
   const known = { level: 'seen', bx: 950, by: 950, r: 0, source: 'seen', at: 0 };
   const was = (await page.evaluate(`({ place: ${APP_JS}.world.value.player.placeId, pos: ${APP_JS}.world.value.geo.pos, clock: ${APP_JS}.world.value.clock.seconds })`)) as {
     place: string | null;
@@ -72,6 +73,7 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   await act(page, [
     { type: 'place.upsert', payload: VIL },
     { type: 'place.upsert', payload: { ...INN, description: 'the village inn' } },
+    { type: 'place.upsert', payload: { ...SMITHY, description: 'the village smithy' } },
     { type: 'player.move', payload: { placeId: VIL.id } },
     { type: 'geo.site', payload: { placeId: VIL.id, x: 950, y: 950, altM: 60, terrain: 'farmland', climate: null, coast: false, walled: false, known } },
     { type: 'geo.pos', payload: { x: 950, y: 950 } },
@@ -183,11 +185,28 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   }
   expect(stalls).toBeGreaterThan(0);
 
+  // Any building of the town has its people in it: the smith at work in the morning (a work day: the
+  // rest day closes the forge).
+  let inForge = 0;
+  // The smith steps out now and then (an errand, the midday meal): look in at a few hours over two days.
+  for (const hour of [10.5, 15, 10.5, 15]) {
+    if (inForge) break;
+    await act(page, [{ type: 'player.move', payload: { placeId: SMITHY.id } }]);
+    await toHour(page, hour);
+    await play(page);
+    await expect(page.getByTestId('iee-game-place')).toContainText('The Anvil', { timeout: 30_000 });
+    await page.waitForTimeout(3000);
+    inForge = await townsfolk(page);
+    if (inForge) await page.screenshot({ path: `${SHOTS}/townlife-smithy-phone.png` });
+    await page.getByTestId('iee-game-leave').click();
+  }
+  expect(inForge).toBeGreaterThan(0);
+
   // Put the chat back as it was.
   await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
   await act(page, [{ type: 'geo.pos', payload: was.pos }, { type: 'clock.set', payload: { seconds: Math.max(was.clock, (await page.evaluate(`${APP_JS}.world.value.clock.seconds`)) as number) } }]);
   if (was.place) await act(page, [{ type: 'player.move', payload: { placeId: was.place } }]);
   const ours = (await page.evaluate(`Object.values(${APP_JS}.world.value.npcs).filter((n) => n.id.startsWith('tl-') && n.placeId === '${VIL.id}').map((n) => n.id)`)) as string[];
-  await act(page, [...ours.map((id) => ({ type: 'npc.remove', payload: { id } })), { type: 'place.remove', payload: { id: INN.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
+  await act(page, [...ours.map((id) => ({ type: 'npc.remove', payload: { id } })), { type: 'place.remove', payload: { id: INN.id } }, { type: 'place.remove', payload: { id: SMITHY.id } }, { type: 'place.remove', payload: { id: VIL.id } }]);
   expect(errors).toEqual([]);
 });
