@@ -656,11 +656,16 @@ test('G7: rides a horse through the village, then sails a ship and goes ashore',
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'test-results/iso-horse-phone.png' });
   // Ride with the keyboard for a moment: the horse covers ground.
+  // (The village has townsfolk and market stalls about now: if one stands in the way, ride the other way.)
   const kb = page.keyboard;
-  await kb.down('KeyD');
-  await page.waitForTimeout(1500);
-  await kb.up('KeyD');
-  const rode = (await page.evaluate(`(() => { const v = ${G}.session.riding; return Math.hypot(v.x - ${horseAt.x}, v.y - ${horseAt.y}); })()`)) as number;
+  let rode = 0;
+  for (const key of ['KeyD', 'KeyA', 'KeyS', 'KeyW']) {
+    await kb.down(key);
+    await page.waitForTimeout(1500);
+    await kb.up(key);
+    rode = (await page.evaluate(`(() => { const v = ${G}.session.riding; return Math.hypot(v.x - ${horseAt.x}, v.y - ${horseAt.y}); })()`)) as number;
+    if (rode > 2) break;
+  }
   expect(rode).toBeGreaterThan(2);
   // Dismount from the self ring: the horse stays where it was left, on the map.
   const me = (await page.evaluate(`${G}.renderer.screenOfTarget({ kind: 'self' })`)) as { x: number; y: number };
