@@ -35,6 +35,25 @@ export interface PlaceInput {
   maxStep: number;
   vibe: { ambient: string; background: string };
   actors: never[];
+  /** Outdoors: sloped ground, one hex digit per tile (see game/pack.ts). */
+  slopes?: string[];
+  /** Outdoors: buildings seen from outside (see game/pack.ts, buildingSchema). */
+  buildings?: BuildingInput[];
+}
+
+/** A building's outside, in the shape of game/pack.ts buildingSchema. */
+export interface BuildingInput {
+  at: Cell;
+  size: Cell;
+  base: number;
+  low: number;
+  storeys: number;
+  roof: 'gable-x' | 'gable-y' | 'hip' | 'flat';
+  roofMat: string;
+  walls: string;
+  use: string;
+  door: { side: '+y' | '+x'; u: number } | null;
+  seed: number;
 }
 type Rng = () => number;
 

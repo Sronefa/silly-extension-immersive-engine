@@ -1,0 +1,330 @@
+import { PX_PER_M } from '../iso';
+import type { Params } from './tiles';
+import type { Ctx, Painted } from './util';
+import { INK, P, cylinder, glow, groundEllipse, isoBox, jitter, poly, rgba, rng, shade, str, surface } from './util';
+
+/**
+ * Outdoor life around houses and in squares: fences, woodpiles, haystacks, a cart, a trough, an anvil, flower
+ * clumps, small stones, a market stall and a street lamp. Same conventions as props.ts.
+ */
+
+type PropPainter = (p: Params, seed: number) => Painted;
+
+function standing(w: number, up: number, down = 26) {
+  return surface(w, up + down, w / 2, up);
+}
+
+function shadow(ctx: Ctx, ox: number, oy: number, r: number, a = 0.28) {
+  groundEllipse(ctx, ox, oy, 0, 0, 0, r);
+  ctx.fillStyle = rgba('#000000', a);
+  ctx.fill();
+}
+
+/** A low fence of posts and two rails across the tile, along x ('x') or y ('y'). */
+function fence(axis: 'x' | 'y'): PropPainter {
+  return (p, seed) => {
+    const r = rng(seed);
+    const { ctx, out } = standing(76, 50, 28);
+    const { ox, oy } = out;
+    const wood = jitter(str(p, 'wood', '#7a5a3a'), r, 0.08);
+    const at = (u: number, z: number) => (axis === 'x' ? P(ox, oy, u, 0, z) : P(ox, oy, 0, u, z));
+    // Rails first (behind the front post), then posts.
+    for (const z of [0.38, 0.72]) {
+      const a = at(-0.5, z);
+      const b = at(0.5, z);
+      ctx.strokeStyle = shade(wood, -0.1);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1] + (r() - 0.5));
+      ctx.lineTo(b[0], b[1] + (r() - 0.5));
+      ctx.stroke();
+      ctx.strokeStyle = rgba(INK, 0.4);
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1] + 1.5);
+      ctx.lineTo(b[0], b[1] + 1.5);
+      ctx.stroke();
+    }
+    for (const u of [-0.5, 0]) {
+      const x = axis === 'x' ? u - 0.04 : -0.04;
+      const y = axis === 'x' ? -0.04 : u - 0.04;
+      isoBox(ctx, ox, oy, x, y, 0.08, 0.08, 0, 0.85 + r() * 0.08, { top: jitter(wood, r, 0.06) });
+    }
+    return out;
+  };
+}
+
+const woodpile: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(84, 50, 28);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.5, 0.25);
+  const bark = str(p, 'bark', '#6a4a30');
+  const cut = str(p, 'cut', '#c8a070');
+  // Stacked logs seen end on, toward +x, in rows.
+  for (let row = 0; row < 3; row++) {
+    for (let k = 0; k < 4 - row; k++) {
+      const y = -0.35 + k * 0.2 + row * 0.1;
+      const z = 0.1 + row * 0.18;
+      const [cx, cy] = P(ox, oy, 0.3, y, z);
+      const [bx, by] = P(ox, oy, -0.35, y, z);
+      ctx.strokeStyle = jitter(bark, r, 0.08);
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(cx, cy);
+      ctx.stroke();
+      ctx.fillStyle = jitter(cut, r, 0.08);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 3.2, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rgba(INK, 0.4);
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+    }
+  }
+  // A chopping block with an axe.
+  cylinder(ctx, ox, oy, -0.3, 0.32, 0.14, 0, 0.35, '#7a5a3a');
+  const [ax, ay] = P(ox, oy, -0.3, 0.32, 0.35);
+  ctx.strokeStyle = '#5a3a22';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(ax, ay - 1);
+  ctx.lineTo(ax + 7, ay - 12);
+  ctx.stroke();
+  ctx.fillStyle = '#8a8a90';
+  ctx.fillRect(ax - 2, ay - 3, 5, 3);
+  return out;
+};
+
+const haystack: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(90, 80, 28);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.6, 0.3);
+  const hay = jitter(str(p, 'hay', '#c8a850'), r, 0.06);
+  const [cx, base] = P(ox, oy, 0, 0, 0);
+  const [, tip] = P(ox, oy, 0, 0, 1.7);
+  ctx.beginPath();
+  ctx.moveTo(cx - 34, base - 4);
+  ctx.bezierCurveTo(cx - 36, base - 40, cx - 14, tip, cx, tip);
+  ctx.bezierCurveTo(cx + 14, tip, cx + 36, base - 40, cx + 34, base - 4);
+  ctx.quadraticCurveTo(cx, base + 12, cx - 34, base - 4);
+  const g = ctx.createLinearGradient(cx - 34, 0, cx + 34, 0);
+  g.addColorStop(0, shade(hay, 0.1));
+  g.addColorStop(0.45, shade(hay, 0.18));
+  g.addColorStop(1, shade(hay, -0.3));
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = rgba(INK, 0.5);
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  ctx.strokeStyle = rgba(shade(hay, -0.35), 0.5);
+  ctx.lineWidth = 0.6;
+  for (let i = 0; i < 40; i++) {
+    const x = cx + (r() - 0.5) * 56;
+    const y = base - 6 - r() * (base - tip - 10);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (r() - 0.5) * 3, y + 5);
+    ctx.stroke();
+  }
+  // The pole through the top.
+  ctx.strokeStyle = '#5a3a22';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, tip + 4);
+  ctx.lineTo(cx, tip - 8);
+  ctx.stroke();
+  return out;
+};
+
+const cart: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(110, 56, 34);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.8, 0.25);
+  const wood = jitter(str(p, 'wood', '#8a6038'), r, 0.06);
+  // Shafts resting on the ground toward -x.
+  for (const y of [-0.3, 0.3]) {
+    const a = P(ox, oy, -1, y, 0.05);
+    const b = P(ox, oy, -0.2, y, 0.55);
+    ctx.strokeStyle = shade(wood, -0.15);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+  }
+  // The far wheel, the bed, the near wheel.
+  const wheel = (y: number) => {
+    const [cx, cy] = P(ox, oy, 0.2, y, 0.42);
+    ctx.strokeStyle = '#3a2818';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 10, 15, -0.45, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 4; k++) {
+      const t = (k * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(cx - Math.cos(t) * 9, cy - Math.sin(t) * 14);
+      ctx.lineTo(cx + Math.cos(t) * 9, cy + Math.sin(t) * 14);
+      ctx.stroke();
+    }
+  };
+  wheel(-0.42);
+  isoBox(ctx, ox, oy, -0.4, -0.4, 1.1, 0.8, 0.5, 0.12, { top: wood });
+  isoBox(ctx, ox, oy, -0.4, 0.35, 1.1, 0.05, 0.62, 0.25, { top: shade(wood, 0.05) });
+  isoBox(ctx, ox, oy, 0.65, -0.4, 0.05, 0.8, 0.62, 0.25, { top: shade(wood, -0.05) });
+  // A sack or two in the bed.
+  if (r() < 0.7) {
+    const [sx, sy] = P(ox, oy, 0.1, -0.1, 0.75);
+    ctx.fillStyle = '#c8b48a';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 9, 6, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(INK, 0.5);
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+  }
+  wheel(0.42);
+  return out;
+};
+
+const trough: PropPainter = (p) => {
+  const { ctx, out } = standing(90, 40, 30);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.6, 0.22);
+  const wood = str(p, 'wood', '#6e5034');
+  isoBox(ctx, ox, oy, -0.6, -0.2, 1.2, 0.4, 0, 0.45, { top: wood });
+  poly(ctx, [P(ox, oy, -0.52, -0.12, 0.45), P(ox, oy, 0.52, -0.12, 0.45), P(ox, oy, 0.52, 0.12, 0.45), P(ox, oy, -0.52, 0.12, 0.45)], '#3a5a70');
+  return out;
+};
+
+const anvil: PropPainter = () => {
+  const { ctx, out } = standing(70, 50, 26);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.35, 0.3);
+  cylinder(ctx, ox, oy, 0, 0, 0.2, 0, 0.5, '#6a4a30');
+  isoBox(ctx, ox, oy, -0.3, -0.1, 0.55, 0.2, 0.5, 0.18, { top: '#4a4c52' });
+  const [hx, hy] = P(ox, oy, 0.25, 0, 0.62);
+  poly(ctx, [[hx, hy - 4], [hx + 10, hy - 1], [hx, hy + 2]], '#3a3c42');
+  return out;
+};
+
+const flowers: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(60, 24, 20);
+  const { ox, oy } = out;
+  const cols = ['#d84a4a', '#f2d24a', '#e88ad0', '#ffffff', '#8a6ae8', '#f29a3a'];
+  const c = cols[Math.floor(r() * cols.length)]!;
+  for (let i = 0; i < 14; i++) {
+    const [x, y] = P(ox, oy, (r() - 0.5) * 0.7, (r() - 0.5) * 0.7, 0);
+    ctx.strokeStyle = '#3e6a2e';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const h = 5 + r() * 6;
+    ctx.lineTo(x + (r() - 0.5) * 2, y - h);
+    ctx.stroke();
+    ctx.fillStyle = r() < 0.8 ? c : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y - h, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return out;
+};
+
+const stoneSmall: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(40, 16, 14);
+  const { ox, oy } = out;
+  for (let i = 0; i < 3; i++) {
+    const [x, y] = P(ox, oy, (r() - 0.5) * 0.6, (r() - 0.5) * 0.6, 0);
+    ctx.fillStyle = jitter('#8a867c', r, 0.12);
+    ctx.beginPath();
+    ctx.ellipse(x, y - 1.5, 3 + r() * 2, 2 + r(), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(INK, 0.35);
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+  return out;
+};
+
+const marketStall: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(120, 120, 34);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.9, 0.25);
+  const wood = '#7a5432';
+  const cloth = str(p, 'cloth', ['#a8483a', '#c49a3a', '#3a6a8a', '#5a8a4a'][Math.floor(r() * 4)]!);
+  for (const [x, y] of [[-0.7, -0.4], [0.7, -0.4], [-0.7, 0.4], [0.7, 0.4]] as const) isoBox(ctx, ox, oy, x - 0.04, y - 0.04, 0.08, 0.08, 0, 2.1, { top: wood });
+  // The counter with goods.
+  isoBox(ctx, ox, oy, -0.7, -0.2, 1.4, 0.6, 0, 0.85, { top: shade(wood, 0.1) });
+  const goods = ['#d84a3a', '#e8b83a', '#6a9a3a', '#c88a4a', '#e8dcc0'];
+  for (let i = 0; i < 9; i++) {
+    const [x, y] = P(ox, oy, -0.55 + (i % 5) * 0.27, -0.05 + Math.floor(i / 5) * 0.25, 0.85);
+    ctx.fillStyle = goods[Math.floor(r() * goods.length)]!;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 2, 4, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(INK, 0.4);
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+  // A striped awning.
+  const a = P(ox, oy, -0.8, -0.5, 2.25);
+  const b = P(ox, oy, 0.8, -0.5, 2.25);
+  const c = P(ox, oy, 0.8, 0.55, 1.9);
+  const d = P(ox, oy, -0.8, 0.55, 1.9);
+  poly(ctx, [a, b, c, d], cloth, rgba(INK, 0.6), 0.8);
+  for (let k = 1; k < 6; k += 2) {
+    const t0 = k / 6;
+    const t1 = (k + 1) / 6;
+    const lerp = (p0: [number, number], p1: [number, number], t: number): [number, number] => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+    poly(ctx, [lerp(a, b, t0), lerp(a, b, t1), lerp(d, c, t1), lerp(d, c, t0)], rgba('#f4ead4', 0.85));
+  }
+  return out;
+};
+
+const lampPost: PropPainter = (p) => {
+  const { ctx, out } = standing(50, 3.2 * PX_PER_M + 10, 22);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.2, 0.3);
+  const iron = str(p, 'iron', '#2e2c2a');
+  isoBox(ctx, ox, oy, -0.08, -0.08, 0.16, 0.16, 0, 0.3, { top: '#6a6660' });
+  isoBox(ctx, ox, oy, -0.035, -0.035, 0.07, 0.07, 0.3, 2.5, { top: iron });
+  const [lx, ly] = P(ox, oy, 0, 0, 2.95);
+  ctx.fillStyle = iron;
+  ctx.fillRect(lx - 6, ly - 16, 12, 3);
+  ctx.fillStyle = '#f0d088';
+  ctx.fillRect(lx - 4.5, ly - 13, 9, 11);
+  glow(ctx, lx, ly - 8, 9, '#ffd080', 0.25);
+  ctx.strokeStyle = iron;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(lx - 4.5, ly - 13, 9, 11);
+  ctx.beginPath();
+  ctx.moveTo(lx, ly - 13);
+  ctx.lineTo(lx, ly - 2);
+  ctx.stroke();
+  ctx.fillRect(lx - 5, ly - 2, 10, 2);
+  out.anchors = { light: { x: 0, y: ly - 8 - oy } };
+  return out;
+};
+
+export const YARD_PROPS: Record<string, PropPainter> = {
+  fenceX: fence('x'),
+  fenceY: fence('y'),
+  woodpile,
+  haystack,
+  cart,
+  trough,
+  anvil,
+  flowers,
+  stoneSmall,
+  marketStall,
+  lampPost,
+};

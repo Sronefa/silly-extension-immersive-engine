@@ -7,6 +7,9 @@ export interface Frame {
   ox: number;
   oy: number;
   anchors?: Painted['anchors'];
+  /** Canvas pixels per world pixel (S unless the painting says otherwise). */
+  scale?: number;
+  columns?: Painted['columns'];
 }
 
 const PAGE = 2048;
@@ -62,7 +65,7 @@ export class Atlas {
     for (const e of this.pending) {
       const page = this.pages[e.page]!;
       const texture = new Texture({ source: page.texture!.source, frame: new Rectangle(e.x, e.y, e.painted.canvas.width, e.painted.canvas.height) });
-      this.frames.set(e.key, { texture, ox: e.painted.ox, oy: e.painted.oy, anchors: e.painted.anchors });
+      this.frames.set(e.key, { texture, ox: e.painted.ox, oy: e.painted.oy, anchors: e.painted.anchors, scale: e.painted.scale, columns: e.painted.columns });
     }
     this.pending = [];
     // The painted canvases are in the pages now; drop them to free memory.

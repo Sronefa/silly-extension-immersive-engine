@@ -401,14 +401,12 @@ function pick2(r: () => number, xs: string[]): string {
 function dirt(ctx: Ctx, p: Params, r: () => number): void {
   const base = str(p, 'base', '#8a6a44');
   speckle(ctx, r, base, shade(base, 0.18), shade(base, -0.25), 140, 1.4);
-  // Wheel ruts and pebbles.
-  ctx.strokeStyle = rgba(shade(base, -0.3), 0.45);
-  ctx.lineWidth = 2;
-  for (const y of [20, 44]) {
+  // Trodden patches, darker and lighter, that run on across tiles without lines.
+  for (let k = 0; k < 5; k++) {
+    ctx.fillStyle = rgba(r() < 0.5 ? shade(base, -0.22) : shade(base, 0.14), 0.18 + r() * 0.12);
     ctx.beginPath();
-    ctx.moveTo(0, y + (r() - 0.5) * 3);
-    ctx.lineTo(64, y + (r() - 0.5) * 3);
-    ctx.stroke();
+    ctx.ellipse(r() * 64, r() * 64, 8 + r() * 14, 5 + r() * 8, r() * 3, 0, Math.PI * 2);
+    ctx.fill();
   }
   for (let k = 0; k < 6; k++) {
     ctx.fillStyle = rgba('#b8b0a0', 0.8);
@@ -565,7 +563,30 @@ function plasterSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   }
 }
 
-export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat, stairHole, grass, dirt, cobble, sand, snow, mud, field, water, roof };
+/** A kitchen garden: dark soil in rows of cabbages, leeks and beans. */
+function garden(ctx: Ctx, p: Params, r: () => number): void {
+  const soil = str(p, 'soil', '#5a4028');
+  speckle(ctx, r, soil, shade(soil, 0.18), shade(soil, -0.25), 90, 1.6);
+  const greens = ['#4e7a32', '#6a9a3e', '#3e6a3a', '#7aa04a'];
+  for (let y = 6; y < 64; y += 13) {
+    const g = greens[Math.floor(r() * greens.length)]!;
+    for (let x = 5; x < 64; x += 9) {
+      ctx.fillStyle = jitter(g, r, 0.1);
+      ctx.beginPath();
+      ctx.arc(x + (r() - 0.5) * 2, y + (r() - 0.5) * 2, 3.2 + r() * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rgba('#ffffff', 0.15);
+      ctx.beginPath();
+      ctx.arc(x - 1, y - 1, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** Nothing: a building's footprint (the building is painted over it). */
+function none(): void {}
+
+export const FLOORS: Record<string, FlatPainter> = { planks, flagstone, rug, doormat, stairHole, grass, dirt, cobble, sand, snow, mud, field, water, roof, garden, none };
 /** Floors that draw their own borders from the edge mask (others get one painting per variant). */
 export const EDGE_FLOORS = new Set(['rug', 'doormat']);
 

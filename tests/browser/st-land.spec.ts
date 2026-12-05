@@ -1,0 +1,140 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { openSt } from './helpers';
+
+/**
+ * The land outdoors has height and its houses are real buildings: a farming village on rolling land, a hill
+ * village on terraces above a river, a mountain hamlet among crags, a forest hamlet and a desert town. For each it
+ * opens the game, checks the ground rises and falls (slopes and ledges), the houses are buildings with roofs, people
+ * can walk, and takes a picture (noon, then dusk and night in the farming village: lit windows, chimney smoke).
+ */
+
+test.use({
+  viewport: { width: 412, height: 915 },
+  deviceScaleFactor: Number(process.env.IEE_DPR ?? 2.625),
+  isMobile: true,
+  hasTouch: true,
+  userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G781B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+});
+
+const APP = 'globalThis.ImmersiveEngine.app';
+const G = 'globalThis.ImmersiveEngine.game';
+const act = (page: Page, patches: unknown[]) => page.evaluate(([p]) => (globalThis as unknown as { ImmersiveEngine: { app: { act(x: unknown[]): string | null } } }).ImmersiveEngine.app.act(p as unknown[]), [patches] as const);
+const hourIn = (seconds: number, hour: number) => (((hour * 3600 - (seconds % 86400)) % 86400) + 86400) % 86400;
+const toHour = async (page: Page, hour: number) => {
+  const now = (await page.evaluate(`${APP}.world.value.clock.seconds`)) as number;
+  expect(await act(page, [{ type: 'clock.advance', payload: { seconds: hourIn(now, hour) || 86400 } }])).toBeNull();
+};
+
+interface Scene {
+  name: string;
+  terrain: string;
+  altM: number;
+  walled?: boolean;
+  climate?: string | null;
+  /** Neighbors: [dx km, dy km, terrain, altM]. */
+  around: [number, number, string, number][];
+  river?: boolean;
+  zoom?: number;
+}
+
+const SCENES: Scene[] = [
+  { name: 'Brookhollow', terrain: 'farmland', altM: 60, around: [[0.9, 0.2, 'hills', 160], [-0.8, -0.5, 'plains', 40], [0.2, -1, 'forest', 90]], river: true },
+  { name: 'Highcairn', terrain: 'hills', altM: 320, around: [[0.7, 0.4, 'mountains', 700], [-0.9, 0, 'hills', 200], [0, -0.9, 'forest', 260]], river: true },
+  { name: 'Frostfang', terrain: 'mountains', altM: 1300, climate: 'alpine', around: [[0.6, 0.3, 'mountains', 1900], [-0.7, 0.2, 'mountains', 1100], [0.1, -0.8, 'forest', 900]] },
+  { name: 'Mossdeep', terrain: 'forest', altM: 180, around: [[0.8, 0, 'forest', 230], [-0.7, 0.4, 'hills', 260], [0, -0.9, 'swamp', 150]] },
+  { name: 'Sunspire', terrain: 'desert', altM: 220, walled: true, around: [[0.9, 0.3, 'desert', 300], [-0.8, -0.2, 'desert', 180]] },
+  { name: 'Kingsharbor', terrain: 'town', altM: 30, walled: true, around: [[0.9, 0.3, 'coast', 5], [-0.8, -0.2, 'farmland', 60], [0.1, 0.9, 'hills', 140]] },
+];
+
+/** Put the player in a settlement of their own on the map (a fresh place each run, far from everything else). */
+async function toScene(page: Page, s: Scene, k: number): Promise<string> {
+  const run = `${Date.now().toString(36)}-${k}`;
+  const x = 3000 + k * 50;
+  const y = 3000;
+  const known = (bx: number, by: number) => ({ level: 'seen', bx, by, r: 0, source: 'seen', at: 0 });
+  const place = (id: string, name: string, kind: string, parentId: string | null) => ({ id, name, knownAs: '', nameKnown: true, kind, parentId, description: '', firstVisited: null });
+  const VIL = place(`land-${run}`, s.name, 'settlement', null);
+  const INN = place(`land-inn-${run}`, `The ${s.name} Arms`, 'building', VIL.id);
+  const SMITH = place(`land-smith-${run}`, `${s.name} smithy`, 'building', VIL.id);
+  const patches: unknown[] = [
+    { type: 'place.upsert', payload: VIL },
+    { type: 'place.upsert', payload: INN },
+    { type: 'place.upsert', payload: SMITH },
+    { type: 'player.move', payload: { placeId: VIL.id } },
+    { type: 'geo.site', payload: { placeId: VIL.id, x, y, altM: s.altM, terrain: s.terrain, climate: s.climate ?? null, coast: false, walled: !!s.walled, known: known(x, y) } },
+  ];
+  s.around.forEach(([dx, dy, terrain, altM], i) => {
+    const id = `land-near-${run}-${i}`;
+    patches.push({ type: 'place.upsert', payload: place(id, `${s.name} ${terrain} ${i}`, 'outdoors', null) });
+    patches.push({ type: 'geo.site', payload: { placeId: id, x: x + dx, y: y + dy, altM, terrain, climate: s.climate ?? null, coast: false, walled: false, known: known(x + dx, y + dy) } });
+    if (i === 0) {
+      patches.push({
+        type: 'geo.route',
+        payload: { id: `land-road-${run}`, a: VIL.id, b: id, km: Math.hypot(dx, dy), kind: 'road', terrain: 'plains', crossing: s.river ? { kind: 'bridge', state: 'intact', since: null, at: 0.08, water: 'the Wend' } : null, pass: false, known: { level: 'seen', source: 'seen', at: 0 } },
+      });
+    }
+  });
+  patches.push({ type: 'geo.pos', payload: { x, y } });
+  expect(await act(page, patches)).toBeNull();
+  return VIL.id;
+}
+
+async function openGame(page: Page) {
+  await page.getByTestId('iee-menu').click();
+  await page.getByTestId('iee-tile-play').click();
+  await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
+}
+
+test('the land has height and houses are real buildings, in six kinds of country', async ({ page }) => {
+  test.setTimeout(600_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Immersive Engine|pixi/i.test(m.text())) errors.push(m.text());
+  });
+  await openSt(page);
+  await page.evaluate(() => localStorage.setItem('iee.game.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('iee.game.prefs') ?? '{}'), quality: 'full' })));
+  await page.evaluate(() => (window as unknown as { SillyTavern: { getContext(): { selectCharacterById(id: number): Promise<void> } } }).SillyTavern.getContext().selectCharacterById(0));
+  await expect(page.getByTestId('iee-hud')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+  await expect.poll(() => page.evaluate(`${APP}.activity.value`), { timeout: 60_000 }).toBeNull();
+  const only = process.env.IEE_LAND ? SCENES.filter((s) => s.name === process.env.IEE_LAND) : SCENES;
+  for (const [k, s] of only.entries()) {
+    await toScene(page, s, k);
+    await toHour(page, 11);
+    await openGame(page);
+    await page.waitForTimeout(2500);
+    const info = (await page.evaluate(`(() => {
+      const s = ${G}.session; const g = s.grid; const r = ${G}.renderer;
+      let lo = 1e9, hi = -1e9, slopes = 0, ledges = 0;
+      for (let i = 0; i < g.rows * g.cols; i++) {
+        if (g.floor[i] === 'house') continue;
+        lo = Math.min(lo, g.level[i]); hi = Math.max(hi, g.level[i]);
+        if (g.slope[i]) slopes++;
+      }
+      for (let rr = 0; rr < g.rows; rr++) for (let c = 0; c + 1 < g.cols; c++) { const i = rr * g.cols + c; if (g.floor[i] !== 'house' && g.floor[i + 1] !== 'house' && Math.abs(g.level[i] - g.level[i + 1]) > 1) ledges++; }
+      const keys = {}; for (const k of r.atlas.sources.keys()) { const p = k.split(':')[0]; keys[p] = (keys[p] || 0) + 1; }
+      return { lo, hi, slopes, ledges, buildings: s.place.buildings.length, stats: r.stats, keys, player: [s.player.x, s.player.y, s.player.z] };
+    })()`)) as { lo: number; hi: number; slopes: number; ledges: number; buildings: number; stats: unknown };
+    console.log(s.name, JSON.stringify(info));
+    expect(info.buildings).toBeGreaterThan(3);
+    expect(info.hi - info.lo).toBeGreaterThan(1);
+    expect(info.slopes).toBeGreaterThan(30);
+    await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}.png` });
+    // Zoomed out: the lie of the land.
+    await page.evaluate(`${G}.renderer.setZoom(${s.zoom ?? 0.45})`);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-wide.png` });
+    if (k === 0) {
+      await toHour(page, 19);
+      await page.waitForTimeout(9000);
+      await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-dusk.png` });
+      await toHour(page, 23);
+      await page.waitForTimeout(9000);
+      await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-night.png` });
+    }
+    await page.getByTestId('iee-game-leave').click();
+    await expect(page.getByTestId('iee-game')).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});

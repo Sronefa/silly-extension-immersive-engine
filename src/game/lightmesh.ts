@@ -1,6 +1,7 @@
 import { MeshSimple } from 'pixi.js';
 import type { Texture } from 'pixi.js';
 import type { Grid } from './grid';
+import { corners } from './grid';
 import { LEVEL_M, toScreen } from './iso';
 import type { PlaceDef } from './pack';
 
@@ -15,6 +16,11 @@ export function lightMesh(g: Grid, place: PlaceDef, texture: Texture): MeshSimpl
   const quads: { key: number; p: [number, number, number][]; uv: [number, number][] }[] = [];
   const { rows, cols } = g;
   const lv = (r: number, c: number) => (r < 0 || c < 0 || r >= rows || c >= cols || g.floor[r * cols + c] === null ? -1 : g.level[r * cols + c]!);
+  const cornersOf = (r: number, c: number): [number, number, number, number] => {
+    const L = g.level[r * cols + c]!;
+    const [n, e, s, w] = corners(g.slope[r * cols + c]!);
+    return [L + n, L + e, L + s, L + w];
+  };
   const clampX = (x: number) => Math.max(0.01, Math.min(cols - 0.01, x));
   const clampY = (y: number) => Math.max(0.01, Math.min(rows - 0.01, y));
   const uvOf = (x: number, y: number): [number, number] => [clampX(x) / cols, clampY(y) / rows];
@@ -23,38 +29,44 @@ export function lightMesh(g: Grid, place: PlaceDef, texture: Texture): MeshSimpl
       const L = lv(r, c);
       if (L < 0) continue;
       const d = r + c;
+      // Corner heights (sloped ground outdoors): north, east, south, west.
+      const [n, e, so, w] = cornersOf(r, c);
       quads.push({
         key: d,
         p: [
-          [c, r, L],
-          [c + 1, r, L],
-          [c + 1, r + 1, L],
-          [c, r + 1, L],
+          [c, r, n],
+          [c + 1, r, e],
+          [c + 1, r + 1, so],
+          [c, r + 1, w],
         ],
         uv: [uvOf(c, r), uvOf(c + 1, r), uvOf(c + 1, r + 1), uvOf(c, r + 1)],
       });
       // Faces toward the viewer where the ground drops: lit like the ground in front of them.
-      const ex = Math.max(0, lv(r, c + 1));
-      if (ex < L)
+      const right = lv(r, c + 1) < 0 ? null : cornersOf(r, c + 1);
+      const ex0 = right ? right[0] : 0;
+      const ex1 = right ? right[3] : 0;
+      if (ex0 < e || ex1 < so)
         quads.push({
           key: d + 0.9,
           p: [
-            [c + 1, r, L],
-            [c + 1, r + 1, L],
-            [c + 1, r + 1, ex],
-            [c + 1, r, ex],
+            [c + 1, r, e],
+            [c + 1, r + 1, so],
+            [c + 1, r + 1, Math.min(so, ex1)],
+            [c + 1, r, Math.min(e, ex0)],
           ],
           uv: [uvOf(c + 1.2, r), uvOf(c + 1.2, r + 1), uvOf(c + 1.2, r + 1), uvOf(c + 1.2, r)],
         });
-      const ey = Math.max(0, lv(r + 1, c));
-      if (ey < L)
+      const front = lv(r + 1, c) < 0 ? null : cornersOf(r + 1, c);
+      const ey0 = front ? front[0] : 0;
+      const ey1 = front ? front[1] : 0;
+      if (ey0 < w || ey1 < so)
         quads.push({
           key: d + 0.9,
           p: [
-            [c, r + 1, L],
-            [c + 1, r + 1, L],
-            [c + 1, r + 1, ey],
-            [c, r + 1, ey],
+            [c, r + 1, w],
+            [c + 1, r + 1, so],
+            [c + 1, r + 1, Math.min(so, ey1)],
+            [c, r + 1, Math.min(w, ey0)],
           ],
           uv: [uvOf(c, r + 1.2), uvOf(c + 1, r + 1.2), uvOf(c + 1, r + 1.2), uvOf(c, r + 1.2)],
         });

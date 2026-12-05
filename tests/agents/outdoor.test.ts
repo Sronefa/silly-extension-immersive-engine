@@ -45,7 +45,9 @@ describe('outdoors', () => {
     const owned = doors.filter((d) => d.params?.building);
     expect(owned.map((d) => d.params!.building).sort()).toEqual(['inn', 'smithy']);
     expect(doors.filter((d) => d.locked).length).toBe(doors.length - 2);
-    expect(win.place.floor.join('')).toMatch(/[tlo]/);
+    expect(win.place.floor.join('')).toMatch(/h/);
+    // Houses are whole buildings now, each with a pitched roof (or a flat one in the desert).
+    expect(win.place.buildings!.length).toBeGreaterThan(6);
     // The door of the inn, on the map, is where you step out.
     const inn = owned.find((d) => d.params!.building === 'inn')!;
     const out = o.doorOf(w, 'inn')!;

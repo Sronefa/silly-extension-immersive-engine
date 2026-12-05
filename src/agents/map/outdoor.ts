@@ -2,7 +2,7 @@ import type { BulkPort } from '../../core/ports';
 import type { Place, World } from '../../core/world';
 import { siteOf } from '../../systems/travel/geo';
 import type { Route, Site, Terrain } from '../../systems/travel/schema';
-import type { PlaceInput } from './build';
+import type { BuildingInput, PlaceInput } from './build';
 import { hashSeed } from './build';
 
 /**
@@ -11,22 +11,31 @@ import { hashSeed } from './build';
  *
  * - 1 tile = 1 m. Map km become tiles: col = x km * 1000 (east), row = -y km * 1000 (north is up the map).
  * - The game shows a window of 3 x 3 chunks around the player and moves it as the player walks.
+ * - The land has real height: the sites' altitudes blend into a slow rise and fall, and each terrain adds its
+ *   own relief on top (gentle swells on farmland, rolling hills, terraced crags in the mountains). Ground is
+ *   sloped where it rises less than a level (0.4 m) per meter and breaks into banks and cliffs where it rises
+ *   faster. Rivers cut valleys and lie below their banks; roads smooth the ground along them; settlements sit on
+ *   gentler land, each house on its own levelled pad with its foundation showing where the ground falls away.
  * - Ground follows the nearest sites' terrain with soft borders: grass and copses on plains, fields on
- *   farmland, thick woods that thin near villages, hills and mountains with real height, mud and pools in a
- *   swamp, sand, snow, jungle.
+ *   farmland, thick woods that thin near villages, rock on crags, snow up high, mud and pools in a swamp.
  * - Roads run between their sites and wind a little; cobbles near towns, packed earth elsewhere. A river
  *   crosses a road where the map says, with the crossing it has: a bridge, a ford, or a ferry landing.
- * - Settlements are streets, a square with a well, and houses. The story's buildings in a settlement get a
- *   house each (nearest the square first); their doors lead inside. Other houses are locked.
+ * - Settlements are streets, a square with a well, and houses built in the local way (timber and thatch in a
+ *   farming village, logs and shingles in the woods, stone and slate up high, adobe in the desert), each with a
+ *   use (home, tavern, smithy...). The story's buildings get a house each (nearest the square first); their
+ *   doors lead inside. Other houses are locked.
  */
 
 export const CHUNK = 24;
 /** Chunks per side of the window the game shows. */
 const SPAN = 3;
 const SIZE = CHUNK * SPAN;
-/** A house's roof, in levels (2.8 m). */
-const ROOF = 7;
-const LEVEL_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
+const LEVEL_M = 0.4;
+/** A storey's wall height in levels (2.8 m), and the plinth under the first. */
+const STOREY = 7;
+const LEVEL_CHARS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const MAX_LEVEL = LEVEL_CHARS.length - 1;
+const CHUNK_V = 2;
 
 const LEGEND: Record<string, string> = {
   g: 'grass',
@@ -42,20 +51,23 @@ const LEGEND: Record<string, string> = {
   w: 'water-shallow',
   W: 'water-deep',
   b: 'bridge',
-  t: 'roof-thatch',
-  l: 'roof-slate',
-  o: 'roof-stone',
+  h: 'house',
+  e: 'garden',
 };
-const ROOFS = new Set(['t', 'l', 'o']);
-const SOLID = new Set(['W', ...ROOFS]);
+const SOLID = new Set(['W', 'h']);
 
-/** One saved chunk: floor and height per tile (row-major strings), wild things, and house doors. */
+/** One saved chunk: floor, height and slope per tile (row-major), wild things, house doors and houses. */
 interface Chunk {
-  v: 1;
+  v: typeof CHUNK_V;
   floor: string;
-  level: string;
+  /** Height level per tile (absolute: the window subtracts its lowest). */
+  h: number[];
+  /** Slope corner bits per tile, one hex digit each. */
+  s: string;
   props: [number, number, string][];
   doors: Door[];
+  /** The houses that stand in this chunk (a house across a border is in both). */
+  houses: HouseRec[];
 }
 
 interface Door {
@@ -66,6 +78,28 @@ interface Door {
   house: number;
 }
 
+type Roof = BuildingInput['roof'];
+
+/** A house as saved: global tiles, its pad level and how it is built. */
+interface HouseRec {
+  town: string;
+  n: number;
+  r0: number;
+  c0: number;
+  r1: number;
+  c1: number;
+  pad: number;
+  low: number;
+  storeys: number;
+  roof: Roof;
+  roofMat: string;
+  walls: string;
+  use: string;
+  side: '-y' | '-x';
+  door: [number, number];
+  seed: number;
+}
+
 /** An outdoor window ready for the game view. */
 export interface GameOutdoor {
   kind: 'outdoor';
@@ -74,6 +108,25 @@ export interface GameOutdoor {
   origin: [number, number];
   /** Where the player stands, [x, y] in the window. */
   start: [number, number];
+  /** The absolute level the window's heights count from (level 0 in the window). */
+  base: number;
+}
+
+/** A settlement's layout, for the people who live there (read only). */
+export interface TownPlan {
+  /** The settlement's place id. */
+  id: string;
+  name: string;
+  /** Center of the square, global tiles. */
+  row: number;
+  col: number;
+  R: number;
+  big: boolean;
+  /** The square: center and radius (tiles). */
+  square: { row: number; col: number; r: number };
+  /** The well, global [row, col]. */
+  well: [number, number];
+  houses: { n: number; door: [number, number]; side: '-y' | '-x'; r0: number; c0: number; r1: number; c1: number; use: string; storeys: number; building: string | null }[];
 }
 
 /* ---------- noise ---------- */
@@ -153,7 +206,14 @@ interface House {
   c1: number;
   door: [number, number];
   side: '-y' | '-x';
-  roof: string;
+  roof: Roof;
+  roofMat: string;
+  walls: string;
+  storeys: number;
+  use: string;
+  seed: number;
+  /** Level of its pad (worked out when first needed). */
+  pad?: number;
 }
 
 interface Town {
@@ -166,6 +226,10 @@ interface Town {
   street: number;
   block: number;
   houses: House[];
+  /** Level of the square (worked out when first needed). */
+  level?: number;
+  /** The land it stands on (yards are sand in the desert, snow on the tundra). */
+  terrain: Terrain;
 }
 
 interface Lands {
@@ -177,7 +241,8 @@ interface Lands {
   signs: [number, number][];
 }
 
-const TERRAIN_AMP: Record<Terrain, number> = { plains: 0.6, farmland: 0.3, forest: 1.2, hills: 3.5, mountains: 7, swamp: 0, desert: 1.6, tundra: 1, jungle: 1, coast: 0.4, town: 0.3 };
+/** How much each terrain rises and falls around its slow altitude, in meters. */
+const RELIEF: Record<Terrain, number> = { plains: 2.6, farmland: 1.6, forest: 3.6, hills: 11, mountains: 24, swamp: 0.3, desert: 5, tundra: 3, jungle: 4, coast: 2, town: 1.5 };
 const HALF: Partial<Record<Route['kind'], number>> = { road: 1.6, track: 1.1, path: 0.6 };
 
 function lineBetween(ax: number, ay: number, bx: number, by: number, seed: number, river: boolean): Line {
@@ -216,6 +281,46 @@ function pointOn(l: Line, t: number): [number, number] {
 
 const isTown = (s: SiteAt) => s.place?.kind === 'settlement' || s.site.terrain === 'town';
 
+/* ---------- how a settlement builds ---------- */
+
+interface Style {
+  walls: string[];
+  mats: string[];
+  roofs: ('gable' | 'hip' | 'flat')[];
+  storeys: [number, number];
+}
+
+/** The local way of building, from the land, the climate and the size of the place. */
+function styleOf(s: SiteAt, big: boolean): Style {
+  const t = s.site.terrain;
+  const clim = (s.site.climate ?? '').toLowerCase();
+  const cold = t === 'tundra' || /cold|snow|arctic|subarctic|alpine|frozen/.test(clim) || s.site.altM > 1100;
+  const hot = t === 'desert' || /desert|arid|dry/.test(clim);
+  if (hot) return { walls: ['adobe'], mats: ['flat'], roofs: ['flat'], storeys: big ? [1, 3] : [1, 2] };
+  if (cold || t === 'mountains') return { walls: ['stone', 'stone', 'log'], mats: ['slate', 'stone', 'turf'], roofs: ['gable', 'gable', 'hip'], storeys: big ? [1, 2] : [1, 1] };
+  if (t === 'jungle' || /tropic|humid/.test(clim)) return { walls: ['timber', 'plaster'], mats: ['thatch'], roofs: ['hip', 'hip', 'gable'], storeys: [1, 1] };
+  if (t === 'swamp') return { walls: ['log', 'timber'], mats: ['thatch', 'shingle'], roofs: ['gable'], storeys: [1, 1] };
+  if (t === 'forest') return { walls: ['log', 'log', 'timber'], mats: ['shingle', 'shingle', 'thatch'], roofs: ['gable', 'gable', 'hip'], storeys: big ? [1, 2] : [1, 1] };
+  if (t === 'coast' || s.site.coast) return { walls: ['plaster', 'stone', 'timber'], mats: ['slate', 'tile', 'thatch'], roofs: ['gable', 'hip'], storeys: big ? [2, 3] : [1, 2] };
+  if (big) return { walls: ['timber', 'timber', 'stone', 'brick', 'plaster'], mats: ['slate', 'tile', 'tile', 'shingle'], roofs: ['gable', 'gable', 'gable', 'hip'], storeys: [2, 3] };
+  return { walls: ['timber', 'timber', 'stone', 'plaster'], mats: ['thatch', 'thatch', 'thatch', 'shingle', 'slate'], roofs: ['gable', 'gable', 'gable', 'hip'], storeys: [1, 2] };
+}
+
+/** What a story building is, from its name. */
+function useFromName(name: string): string | null {
+  const n = name.toLowerCase();
+  if (/\b(inn|tavern|alehouse|taproom|pub|gull|flagon|tankard)\b/.test(n)) return 'tavern';
+  if (/smith|forge|anvil/.test(n)) return 'smithy';
+  if (/bake|bread/.test(n)) return 'bakery';
+  if (/temple|church|chapel|shrine|abbey|priory|sanctum/.test(n)) return 'temple';
+  if (/stable|livery/.test(n)) return 'stable';
+  if (/shop|store|market|merchant|trader|emporium|apothec|herbal|tailor|cobbler/.test(n)) return 'shop';
+  if (/mill/.test(n)) return 'workshop';
+  if (/warehouse|granary|barn/.test(n)) return 'warehouse';
+  if (/hall|keep|manor|guild/.test(n)) return 'hall';
+  return null;
+}
+
 function townOf(s: SiteAt, seed: number): Town {
   const big = s.site.terrain === 'town' || s.site.walled;
   const R = big ? 64 : 40;
@@ -226,7 +331,7 @@ function townOf(s: SiteAt, seed: number): Town {
   const houses: House[] = [];
   const k = Math.ceil(R / block);
   const ts = hashSeed(`${seed}:${s.site.placeId}`);
-  const roofs = big ? ['l', 'l', 't', 'o'] : ['t', 't', 't', 'l'];
+  const style = styleOf(s, big);
   for (let bi = -k; bi < k; bi++) {
     for (let bj = -k; bj < k; bj++) {
       const r0 = row + bi * block + street;
@@ -234,13 +339,31 @@ function townOf(s: SiteAt, seed: number): Town {
       const c0 = col + bj * block + street;
       const c1 = col + (bj + 1) * block - 1;
       const rnd = (n: number) => hash2(ts, bi * 31 + n, bj * 17 - n);
-      const add = (h: Omit<House, 'n' | 'roof'>, n: number) => {
+      const add = (h: Omit<House, 'n' | 'roof' | 'roofMat' | 'walls' | 'storeys' | 'use' | 'seed'>, n: number) => {
         if (rnd(n + 40) < (big ? 0.08 : 0.2)) return;
         const corners = [[h.r0, h.c0], [h.r0, h.c1], [h.r1, h.c0], [h.r1, h.c1]] as const;
         // Inside the settlement and clear of the square.
         if (corners.some(([r, c]) => Math.hypot(r - row, c - col) > R - 1)) return;
         if (corners.some(([r, c]) => Math.hypot(r - row, c - col) < 8)) return;
-        houses.push({ ...h, n: 0, roof: roofs[Math.floor(rnd(n + 50) * roofs.length)]! });
+        const rows = h.r1 - h.r0 + 1;
+        const cols = h.c1 - h.c0 + 1;
+        const pick = <T>(xs: readonly T[], m: number) => xs[Math.floor(rnd(n + m) * xs.length)]!;
+        const kind = pick(style.roofs, 50);
+        const roof: Roof = kind === 'flat' || kind === 'hip' ? kind : cols >= rows ? 'gable-x' : 'gable-y';
+        const [s0, s1] = style.storeys;
+        const outskirts = Math.hypot((h.r0 + h.r1) / 2 - row, (h.c0 + h.c1) / 2 - col) > R * 0.62;
+        const u = rnd(n + 70);
+        const use = outskirts && !big && u < 0.22 ? 'farm' : u < 0.08 ? 'workshop' : u < 0.13 ? 'stable' : big && u < 0.25 ? 'shop' : big && u < 0.3 ? 'warehouse' : !big && u < 0.16 ? 'shop' : 'home';
+        houses.push({
+          ...h,
+          n: 0,
+          roof,
+          roofMat: pick(style.mats, 55),
+          walls: pick(style.walls, 60),
+          storeys: Math.min(s1, s0 + Math.floor(rnd(n + 65) * (s1 - s0 + 1))),
+          use,
+          seed: Math.floor(rnd(n + 75) * 1e9),
+        });
       };
       // Two houses along the block's south side, doors to the street; one in the north-east, door east.
       const wA = 4 + Math.floor(rnd(1) * 3);
@@ -259,7 +382,7 @@ function townOf(s: SiteAt, seed: number): Town {
   }
   houses.sort((a, b) => Math.hypot(a.door[0] - row, a.door[1] - col) - Math.hypot(b.door[0] - row, b.door[1] - col) || a.door[0] - b.door[0] || a.door[1] - b.door[1]);
   houses.forEach((h, i) => (h.n = i));
-  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, street, block, houses };
+  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, street, block, houses, terrain: s.site.terrain };
 }
 
 function lands(world: Readonly<World>): Lands {
@@ -306,22 +429,150 @@ function lands(world: Readonly<World>): Lands {
   return { seed, sites, ways, rivers, towns, signs };
 }
 
+/* ---------- the height of the land ---------- */
+
+/** The slow altitude between sites (meters), without local relief: what a river's surface follows. */
+function altAt(L: Lands, x: number, y: number): number {
+  let ws = 0;
+  let a = 0;
+  for (const s of L.sites) {
+    const d2 = (x - s.col) ** 2 + (y - s.row) ** 2 + 250 * 250;
+    const w = 1 / d2;
+    ws += w;
+    a += w * s.site.altM;
+  }
+  return ws > 0 ? a / ws : 100;
+}
+
+/** The land's height in meters at a point, before roads and rivers shape it. */
+function landM(L: Lands, x: number, y: number): number {
+  const warp = 1 + (fbm(L.seed + 3, x, y, 180) - 0.5) * 0.6;
+  let ws = 0;
+  let relief = 0;
+  for (const s of L.sites) {
+    const d = Math.hypot(x - s.col, y - s.row) * warp + 1;
+    const w = 1 / (d * d);
+    ws += w;
+    relief += w * RELIEF[s.site.terrain];
+  }
+  relief = ws > 0 ? relief / ws : 2;
+  // Settlements were built on gentler ground (and levelled over the years).
+  let tame = 1;
+  for (const t of L.towns) tame = Math.min(tame, smooth(t.R * 0.7, t.R + 90, Math.hypot(x - t.col, y - t.row)));
+  relief *= 0.35 + 0.65 * tame;
+  const n = fbm(L.seed, x, y, 64) - 0.5;
+  const fine = fbm(L.seed + 17, x, y, 17) - 0.5;
+  let local = (n * 1.6 + fine * 0.45) * relief;
+  if (relief > 7) {
+    // Crags: the higher relief breaks into shelves and steep risers (the cliffs of hills and mountains).
+    const step = 2.4 + relief * 0.08;
+    const v = local / step;
+    const f = v - Math.floor(v);
+    const crag = smooth(7, 16, relief) * smooth(0.35, 0.6, fbm(L.seed + 29, x, y, 120));
+    local = local * (1 - crag) + step * (Math.floor(v) + smooth(0.55, 0.95, f)) * crag;
+  }
+  return altAt(L, x, y) + local;
+}
+
+/** The nearest way to a point and the distance past its edge (negative on it). */
+function nearestWay(L: Lands, x: number, y: number): { way: Way | null; d: number; t: number } {
+  let way: Way | null = null;
+  let best = Infinity;
+  let bt = 0;
+  for (const w of L.ways) {
+    const { d, t } = distTo(w.line, x, y);
+    if (d - w.half < best) {
+      best = d - w.half;
+      way = w;
+      bt = t;
+    }
+  }
+  return { way, d: best, t: bt };
+}
+
+function nearestRiver(L: Lands, x: number, y: number): { river: River | null; d: number } {
+  let river: River | null = null;
+  let near = Infinity;
+  for (const rv of L.rivers) {
+    const { d } = distTo(rv.line, x, y);
+    if (d < near) {
+      near = d;
+      river = rv;
+    }
+  }
+  return { river, d: near };
+}
+
+/** A river's surface (meters): well below the slow altitude, so its valley shows. */
+function waterM(L: Lands, x: number, y: number): number {
+  return altAt(L, x, y) - 1.6;
+}
+
+/** The ground's height in meters with roads and rivers: roads ride the land smoothly, rivers cut their valleys. */
+function groundM(L: Lands, x: number, y: number): number {
+  let h = landM(L, x, y);
+  const { way, d: wd, t } = nearestWay(L, x, y);
+  let deck = false;
+  let ford = false;
+  if (way && wd < 7) {
+    // Along a road the ground follows the road's own line (no lurch from one side to the other).
+    const [cx, cy] = pointOn(way.line, t);
+    const hc = landM(L, cx, cy) * 0.7 + altAt(L, cx, cy) * 0.3;
+    h += (hc - h) * (1 - smooth(0.3, 7, wd));
+    const { river } = nearestRiver(L, x, y);
+    const cross = river?.crossing?.route === way.route.id ? river.crossing : null;
+    deck = wd < 0.8 && !!cross && cross.kind !== 'ford' && cross.intact;
+    // A ford: the road runs down into the water and up the other side.
+    ford = wd < 2.5 && (!cross || cross.kind === 'ford' || !cross.intact);
+  }
+  const { d: near } = nearestRiver(L, x, y);
+  if (near < 16 && !deck) {
+    const bank = waterM(L, x, y) + (ford ? 0 : 0.7);
+    const k = ford ? smooth(3.5, 16, near) : smooth(4.5, 16, near);
+    h = bank + (Math.max(h, bank) - bank) * k;
+  }
+  return h;
+}
+
+const q = (m: number) => Math.round(m / LEVEL_M);
+
+/** A house's pad: the level of the street at its door. */
+function padOf(L: Lands, h: House): number {
+  h.pad ??= q(groundM(L, h.door[1] + 0.5, h.door[0] + 0.5));
+  return h.pad;
+}
+
+function squareOf(L: Lands, t: Town): number {
+  t.level ??= q(groundM(L, t.col, t.row));
+  return t.level;
+}
+
+/** The level of a tile corner (global vertex row, col): settlements' pads and square first, then the land. */
+function vertexLevel(L: Lands, row: number, col: number): number {
+  for (const t of L.towns) {
+    const d = Math.hypot(row - t.row, col - t.col);
+    if (d > t.R + 3) continue;
+    if (d < 8) return squareOf(L, t);
+    for (const h of t.houses) if (row >= h.r0 - 1 && row <= h.r1 + 2 && col >= h.c0 - 1 && col <= h.c1 + 2) return padOf(L, h);
+  }
+  return q(groundM(L, col, row));
+}
+
 /* ---------- one tile ---------- */
 
 interface Tile {
   ch: string;
-  level: number;
   prop: string | null;
   door: Omit<Door, 'at'> | null;
+  /** A level the tile must have whatever its corners say (water, a bridge deck, a house). */
+  flat: number | null;
 }
 
-function wild(L: Lands, row: number, col: number): Tile {
+function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
   // The nearest sites, warped by noise so borders wander; their terrain blends by weight.
   const warp = 1 + (fbm(L.seed + 3, col, row, 180) - 0.5) * 0.6;
   let best: SiteAt | null = null;
   let bestD = Infinity;
-  let wsum = 0;
-  let amp = 0;
   let townD = Infinity;
   for (const s of L.sites) {
     const d = Math.hypot(col - s.col, row - s.row) * warp + 1;
@@ -329,16 +580,11 @@ function wild(L: Lands, row: number, col: number): Tile {
       bestD = d;
       best = s;
     }
-    const w = 1 / (d * d);
-    wsum += w;
-    amp += w * TERRAIN_AMP[s.site.terrain];
     if (isTown(s)) townD = Math.min(townD, d);
   }
   const terrain: Terrain = best?.site.terrain ?? 'plains';
-  amp = wsum > 0 ? amp / wsum : 0.6;
   const alt = best?.site.altM ?? 100;
   const n = fbm(L.seed, col, row, 42);
-  let level = Math.max(0, Math.round((n - 0.3) * 2 * amp));
   const r = hash2(L.seed + 11, col, row);
   const r2 = hash2(L.seed + 12, col, row);
   // Woods thin out toward villages (wood is cut, land is cleared).
@@ -357,6 +603,7 @@ function wild(L: Lands, row: number, col: number): Tile {
       const copse = fbm(L.seed + 5, col, row, 90);
       tree(copse > 0.62 ? 0.12 * cleared + 0.01 : 0.006);
       if (!prop && r > 0.997) prop = 'rock';
+      if (steep) ch = 'g';
       break;
     }
     case 'farmland': {
@@ -364,7 +611,7 @@ function wild(L: Lands, row: number, col: number): Tile {
       const pr = Math.floor((row + 1000003) / 22);
       const pc = Math.floor((col + 1000003) / 30);
       const inner = (row + 1000003) % 22 > 1 && (col + 1000003) % 30 > 1;
-      if (inner && hash2(L.seed + 21, pr, pc) < 0.7) ch = 'f';
+      if (inner && !steep && hash2(L.seed + 21, pr, pc) < 0.7) ch = 'f';
       else if (!inner && r < 0.25) prop = 'bush';
       break;
     }
@@ -377,26 +624,25 @@ function wild(L: Lands, row: number, col: number): Tile {
       else if (r < 0.3) prop = 'bush';
       break;
     case 'hills':
-      ch = level >= 3 && n > 0.75 ? 'k' : 'g';
-      tree(0.03);
+      ch = steep || n > 0.8 ? 'k' : 'g';
+      if (!steep) tree(0.03);
       if (!prop && r > 0.985) prop = 'rock';
       break;
     case 'mountains':
-      ch = level >= 4 || n > 0.7 ? 'k' : 'g';
+      ch = steep || n > 0.7 ? 'k' : 'g';
       if (ch === 'g') tree(0.06, true);
       if (!prop && r > 0.96) prop = 'rock';
-      if (level >= 7 && alt > 1800) ch = 'n';
+      if (alt > 1800 && n > 0.55) ch = 'n';
       break;
     case 'swamp': {
       const wet = fbm(L.seed + 9, col, row, 14);
       ch = wet > 0.62 ? (wet > 0.74 ? 'W' : 'w') : 'm';
-      level = 0;
       if (ch !== 'W' && r < 0.1) prop = 'reeds';
       else if (ch === 'm' && r < 0.13) prop = 'tree-oak';
       break;
     }
     case 'desert':
-      ch = 'a';
+      ch = steep ? 'k' : 'a';
       if (r > 0.995) prop = 'rock';
       break;
     case 'tundra':
@@ -409,69 +655,107 @@ function wild(L: Lands, row: number, col: number): Tile {
       if (r < 0.01) prop = 'bush';
       break;
   }
-  return { ch, level, prop, door: null };
+  if (steep && prop && prop !== 'rock') prop = null;
+  return { ch, prop, door: null, flat: null };
 }
 
-function tileAt(L: Lands, row: number, col: number): Tile {
+/** Yard things around houses: gardens, woodpiles, fences, a cart, flowers; more of them on farms. */
+function yard(L: Lands, t: Town, row: number, col: number): Tile {
+  const r = hash2(L.seed + 31, col, row);
+  // Yards: grass worn to earth in patches.
+  const worn = fbm(L.seed + 33, col, row, 6) > 0.68;
+  const ground = t.terrain === 'desert' ? 'a' : t.terrain === 'tundra' ? 'n' : t.terrain === 'jungle' ? 'j' : 'g';
+  let ch = worn ? 'd' : ground;
+  const treeKind = t.terrain === 'desert' || t.terrain === 'jungle' || t.terrain === 'coast' ? 'tree-palm' : t.terrain === 'mountains' || t.terrain === 'tundra' ? 'tree-pine' : 'tree-oak';
+  let prop: string | null = r > 0.985 ? (t.terrain === 'desert' && r < 0.992 ? null : treeKind) : r > 0.975 ? (t.terrain === 'desert' ? 'rock' : 'bush') : null;
+  // Kitchen gardens behind houses (north of a south-door house).
+  for (const h of t.houses) {
+    if (h.side === '-y' && row >= h.r0 - 3 && row <= h.r0 - 2 && col >= h.c0 && col <= h.c1) {
+      const gr = hash2(L.seed + 35, h.n, t.row);
+      if (gr < 0.55) return { ch: 'e', prop: null, door: null, flat: null };
+    }
+    // Beside the house: a woodpile, barrels, a bench, a cart.
+    const beside = (h.side === '-y' && row === h.r1 && (col === h.c0 - 1 || col === h.c1 + 1)) || (h.side === '-x' && col === h.c1 && (row === h.r0 - 1 || row === h.r1 + 1));
+    if (beside) {
+      const k = hash2(L.seed + 37, row, col);
+      const things = h.use === 'smithy' ? ['anvil', 'barrel', 'woodpile'] : h.use === 'farm' || h.use === 'stable' ? ['haystack', 'cart', 'woodpile', 'trough'] : h.use === 'tavern' ? ['barrel', 'bench', 'barrel'] : ['woodpile', 'barrel', 'bench', 'flowers', 'crate'];
+      if (k < 0.75) prop = things[Math.floor(k * 13) % things.length]!;
+      return { ch: 'd', prop, door: null, flat: null };
+    }
+    // Fences: a low fence around farm yards, a step out from the house.
+    if (h.use === 'farm') {
+      const fr0 = h.r0 - 3;
+      const fr1 = h.r1 + 2;
+      const fc0 = h.c0 - 2;
+      const fc1 = h.c1 + 2;
+      const onEdge = (row === fr0 || (row === fr1 && h.side !== '-y')) && col >= fc0 && col <= fc1 || ((col === fc0 || (col === fc1 && h.side !== '-x')) && row >= fr0 && row <= fr1);
+      const gate = (h.side === '-y' && row === fr1) || (h.side === '-x' && col === fc1);
+      if (onEdge && !gate) return { ch, prop: row === fr0 || row === fr1 ? 'fence-x' : 'fence-y', door: null, flat: null };
+    }
+  }
+  if (!prop && r < 0.012 && ground === 'g') prop = 'flowers';
+  if (worn && !prop && r < 0.03) prop = 'stone-small';
+  if (ch === 'd' && r > 0.6 && r < 0.62) ch = ground;
+  return { ch, prop, door: null, flat: null };
+}
+
+function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
   // Settlements first: streets, the square, houses, yards.
   for (const t of L.towns) {
     const d = Math.hypot(row - t.row, col - t.col);
     if (d > t.R + 2) continue;
     const pave = t.big ? 'c' : 'd';
-    if (d < 7) return { ch: pave, level: 0, prop: row === t.row + 3 && col === t.col + 3 ? 'well' : null, door: null };
+    if (d < 7) {
+      // The square: the well, and in a town a market stall or two.
+      let prop: string | null = row === t.row + 3 && col === t.col + 3 ? 'well' : null;
+      if (!prop && t.big && ((row === t.row - 3 && col === t.col - 2) || (row === t.row - 3 && col === t.col + 2))) prop = 'market-stall';
+      if (!prop && ((row === t.row - 5 && col === t.col + 4) || (row === t.row + 5 && col === t.col - 4))) prop = t.big ? 'lamp-post' : 'bench';
+      return { ch: pave, prop, door: null, flat: null };
+    }
     for (const h of t.houses) {
-      if (row >= h.r0 && row <= h.r1 && col >= h.c0 && col <= h.c1) return { ch: h.roof, level: ROOF, prop: null, door: null };
-      if (row === h.door[0] && col === h.door[1]) return { ch: 'd', level: 0, prop: 'house-door', door: { side: h.side, town: t.id, house: h.n } };
+      if (row >= h.r0 && row <= h.r1 && col >= h.c0 && col <= h.c1) return { ch: 'h', prop: null, door: null, flat: padOf(L, h) + STOREY * h.storeys + 1 };
+      if (row === h.door[0] && col === h.door[1]) return { ch: 'd', prop: 'house-door', door: { side: h.side, town: t.id, house: h.n }, flat: null };
     }
     const sr = (((row - t.row) % t.block) + t.block) % t.block;
     const sc = (((col - t.col) % t.block) + t.block) % t.block;
-    if (d <= t.R && (sr < t.street || sc < t.street)) return { ch: pave, level: 0, prop: null, door: null };
-    if (d <= t.R) {
-      const r = hash2(L.seed + 31, col, row);
-      // Yards: grass worn to earth in patches.
-      const worn = fbm(L.seed + 33, col, row, 6) > 0.68;
-      return { ch: worn ? 'd' : 'g', level: 0, prop: r > 0.985 ? 'tree-oak' : r > 0.975 ? 'bush' : null, door: null };
+    if (d <= t.R && (sr < t.street || sc < t.street)) {
+      // Lamp posts along the streets of a town, at the crossings.
+      const lamp = t.big && sr === 0 && sc === 0 && hash2(L.seed + 39, row, col) < 0.7;
+      return { ch: pave, prop: lamp ? 'lamp-post' : null, door: null, flat: null };
     }
+    if (d <= t.R) return yard(L, t, row, col);
   }
-  const tile = wild(L, row, col);
-  // Rivers: deep in the middle, shallow at the banks; the land runs flat down to them.
-  let near = Infinity;
-  let river: River | null = null;
-  for (const rv of L.rivers) {
-    const { d } = distTo(rv.line, col, row);
-    if (d < near) {
-      near = d;
-      river = rv;
-    }
-  }
-  let way: Way | null = null;
-  let wayD = Infinity;
-  for (const w of L.ways) {
-    const { d } = distTo(w.line, col, row);
-    if (d - w.half < wayD) {
-      wayD = d - w.half;
-      way = w;
-    }
-  }
-  const flat = Math.min(smooth(1, 14, wayD), smooth(4, 16, near));
-  tile.level = Math.round(tile.level * flat);
+  const tile = wild(L, row, col, steep);
+  // Rivers: deep in the middle, shallow at the banks, the water flat in its bed.
+  const { river, d: near } = nearestRiver(L, col + 0.5, row + 0.5);
+  const { way, d: wayD } = nearestWay(L, col + 0.5, row + 0.5);
+  const water = q(waterM(L, col + 0.5, row + 0.5));
   if (near < 6.5) {
     tile.prop = near > 4.5 && hash2(L.seed + 41, col, row) < 0.25 ? 'reeds' : null;
-    if (near < 4.5) tile.ch = near < 3 ? 'W' : 'w';
-    tile.level = 0;
+    if (near < 4.5) {
+      tile.ch = near < 3 ? 'W' : 'w';
+      tile.flat = water;
+    }
   }
   if (way && wayD < 0) {
-    tile.level = 0;
     tile.prop = null;
     const end = Math.min(Math.hypot(col - way.line.ax, row - way.line.ay), Math.hypot(col - (way.line.ax + way.line.ux * way.line.len), row - (way.line.ay + way.line.uy * way.line.len)));
     const cobbled = way.route.kind === 'road' && end < 140 && (way.townA || way.townB);
     if (near < 4.5) {
       const cross = river?.crossing?.route === way.route.id ? river.crossing : null;
+      const deck = Math.max(water + 3, q(groundM(L, col + 0.5, row + 0.5)));
       if (!cross) tile.ch = 'w';
-      else if (cross.kind === 'bridge') tile.ch = cross.intact ? 'b' : tile.ch;
-      else if (cross.kind === 'ford') tile.ch = 'w';
+      else if (cross.kind === 'bridge') {
+        if (cross.intact) {
+          tile.ch = 'b';
+          tile.flat = deck;
+        }
+      } else if (cross.kind === 'ford') tile.ch = 'w';
       // A ferry: a landing stage at each bank, deep water between.
-      else tile.ch = near >= 3 ? 'b' : 'W';
+      else if (near >= 3) {
+        tile.ch = 'b';
+        tile.flat = water + 1;
+      } else tile.ch = 'W';
     } else tile.ch = cobbled ? 'c' : 'd';
   } else if (way && wayD < 1.5) tile.prop = null;
   if (tile.ch === 'W' || tile.ch === 'w') tile.prop = tile.prop === 'reeds' && tile.ch === 'w' ? 'reeds' : null;
@@ -479,21 +763,53 @@ function tileAt(L: Lands, row: number, col: number): Tile {
   return tile;
 }
 
+/** A tile's level and slope from its corners: sloped where they differ by one level, a ledge where more. */
+function shapeOf(nw: number, ne: number, se: number, sw: number): { level: number; slope: number; steep: boolean } {
+  const lo = Math.min(nw, ne, se, sw);
+  const hi = Math.max(nw, ne, se, sw);
+  if (hi - lo <= 1) return { level: lo, slope: (nw > lo ? 1 : 0) | (ne > lo ? 2 : 0) | (se > lo ? 4 : 0) | (sw > lo ? 8 : 0), steep: false };
+  return { level: Math.round((nw + ne + se + sw) / 4), slope: 0, steep: true };
+}
+
 function makeChunk(L: Lands, cx: number, cy: number): Chunk {
   let floor = '';
-  let level = '';
+  let slopes = '';
+  const h: number[] = [];
   const props: Chunk['props'] = [];
   const doors: Door[] = [];
+  const R0 = cy * CHUNK;
+  const C0 = cx * CHUNK;
+  const V = CHUNK + 1;
+  const vert = new Array<number>(V * V);
+  for (let r = 0; r < V; r++) for (let c = 0; c < V; c++) vert[r * V + c] = vertexLevel(L, R0 + r, C0 + c);
   for (let r = 0; r < CHUNK; r++) {
     for (let c = 0; c < CHUNK; c++) {
-      const t = tileAt(L, cy * CHUNK + r, cx * CHUNK + c);
+      const shape = shapeOf(vert[r * V + c]!, vert[r * V + c + 1]!, vert[(r + 1) * V + c + 1]!, vert[(r + 1) * V + c]!);
+      const t = tileAt(L, R0 + r, C0 + c, shape.steep);
       floor += t.ch;
-      level += LEVEL_CHARS[Math.min(35, t.level)]!;
+      if (t.flat !== null) {
+        h.push(t.flat);
+        slopes += '0';
+      } else {
+        h.push(shape.level);
+        slopes += shape.slope.toString(16);
+      }
       if (t.door) doors.push({ at: [r, c], ...t.door });
       else if (t.prop) props.push([r, c, t.prop]);
     }
   }
-  return { v: 1, floor, level, props, doors };
+  const houses: HouseRec[] = [];
+  for (const t of L.towns) {
+    for (const hs of t.houses) {
+      if (hs.r1 < R0 || hs.r0 >= R0 + CHUNK || hs.c1 < C0 || hs.c0 >= C0 + CHUNK) continue;
+      // The lowest ground along its visible sides, for the foundation.
+      let low = padOf(L, hs);
+      for (let c = hs.c0 - 1; c <= hs.c1 + 2; c++) low = Math.min(low, vertexLevel(L, hs.r1 + 2, c));
+      for (let r = hs.r0 - 1; r <= hs.r1 + 2; r++) low = Math.min(low, vertexLevel(L, r, hs.c1 + 2));
+      houses.push({ town: t.id, n: hs.n, r0: hs.r0, c0: hs.c0, r1: hs.r1, c1: hs.c1, pad: padOf(L, hs), low, storeys: hs.storeys, roof: hs.roof, roofMat: hs.roofMat, walls: hs.walls, use: hs.use, side: hs.side, door: hs.door, seed: hs.seed });
+    }
+  }
+  return { v: CHUNK_V, floor, h, s: slopes, props, doors, houses };
 }
 
 /** The story's buildings in a settlement, in the order they get houses (oldest known first, then by name). */
@@ -520,7 +836,8 @@ export class OutdoorService {
   private async chunk(world: Readonly<World>, L: () => Lands, cx: number, cy: number): Promise<Chunk> {
     const k = this.key(world.id, cx, cy);
     const have = (await this.bulk.get(k)) as Chunk | undefined;
-    if (have && have.v === 1 && have.floor?.length === CHUNK * CHUNK && Array.isArray(have.props) && Array.isArray(have.doors)) return have;
+    // Chunks from before the land had height (v1) are built again.
+    if (have && have.v === CHUNK_V && have.floor?.length === CHUNK * CHUNK && Array.isArray(have.h) && Array.isArray(have.props) && Array.isArray(have.doors) && Array.isArray(have.houses)) return have;
     const made = makeChunk(L(), cx, cy);
     // Saved once built: the land the player has seen stays as it was.
     await this.bulk.set(k, made);
@@ -561,32 +878,72 @@ export class OutdoorService {
     const r0 = (ccy - 1) * CHUNK;
     const c0 = (ccx - 1) * CHUNK;
     const floor: string[][] = Array.from({ length: SIZE }, () => []);
-    const level: string[][] = Array.from({ length: SIZE }, () => []);
+    const slope: string[][] = Array.from({ length: SIZE }, () => []);
+    const abs = new Array<number>(SIZE * SIZE).fill(0);
     const props: PlaceInput['props'] = [];
     const doors: (Door & { gr: number; gc: number })[] = [];
+    const houses = new Map<string, HouseRec>();
     for (let j = 0; j < SPAN; j++) {
       for (let i = 0; i < SPAN; i++) {
         const ch = await this.chunk(world, L, ccx - 1 + i, ccy - 1 + j);
         for (let r = 0; r < CHUNK; r++) {
           floor[j * CHUNK + r]!.push(ch.floor.slice(r * CHUNK, (r + 1) * CHUNK));
-          level[j * CHUNK + r]!.push(ch.level.slice(r * CHUNK, (r + 1) * CHUNK));
+          slope[j * CHUNK + r]!.push(ch.s.slice(r * CHUNK, (r + 1) * CHUNK));
+          for (let c = 0; c < CHUNK; c++) abs[(j * CHUNK + r) * SIZE + i * CHUNK + c] = ch.h[r * CHUNK + c]!;
         }
         for (const [r, c, id] of ch.props) props.push({ id, at: [j * CHUNK + r, i * CHUNK + c] });
         for (const d of ch.doors) doors.push({ ...d, gr: j * CHUNK + d.at[0], gc: i * CHUNK + d.at[1] });
+        for (const h of ch.houses) houses.set(`${h.town}:${h.n}`, h);
       }
     }
+    // Heights count from the window's lowest ground (water included), so they fit the place format.
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const v of abs) {
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    const base = Math.max(lo, hi - MAX_LEVEL);
+    const rel = (v: number) => Math.max(0, Math.min(MAX_LEVEL, v - base));
+    const heights = Array.from({ length: SIZE }, (_, r) => {
+      let s = '';
+      for (let c = 0; c < SIZE; c++) s += LEVEL_CHARS[rel(abs[r * SIZE + c]!)]!;
+      return s;
+    });
     // House doors: the story's buildings get theirs, the rest are locked.
     const owners = new Map<string, Place[]>();
+    const ownerOf = (town: string, n: number) => {
+      if (!owners.has(town)) owners.set(town, buildingsOf(world, town));
+      return owners.get(town)![n];
+    };
     for (const d of doors) {
-      if (!owners.has(d.town)) owners.set(d.town, buildingsOf(world, d.town));
-      const b = owners.get(d.town)![d.house];
+      const b = ownerOf(d.town, d.house);
       props.push({ id: 'house-door', at: [d.gr, d.gc], params: b ? { side: d.side, building: b.id, label: `door of ${b.name}` } : { side: d.side }, locked: !b });
     }
+    const buildings: BuildingInput[] = [];
+    for (const h of houses.values()) {
+      const owner = ownerOf(h.town, h.n);
+      const use = (owner && useFromName(owner.name)) ?? h.use;
+      buildings.push({
+        at: [h.r0 - r0, h.c0 - c0],
+        size: [h.r1 - h.r0 + 1, h.c1 - h.c0 + 1],
+        base: rel(h.pad),
+        low: rel(h.low),
+        storeys: use === 'tavern' || use === 'hall' ? Math.max(2, h.storeys) : use === 'stable' || use === 'farm' || use === 'warehouse' ? 1 : h.storeys,
+        roof: h.roof,
+        roofMat: h.roofMat,
+        walls: h.walls,
+        use,
+        door: h.side === '-y' ? { side: '+y', u: h.door[1] - h.c0 + 0.5 } : { side: '+x', u: h.door[0] - h.r0 + 0.5 },
+        seed: h.seed,
+      });
+    }
     const rows = floor.map((r) => r.join(''));
-    const heights = level.map((r) => r.join(''));
+    const slopes = slope.map((r) => r.join(''));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
-      return !!ch && !SOLID.has(ch) && heights[r]![c] === '0' && !props.some((p) => p.at[0] === r && p.at[1] === c && p.id !== 'house-door' && p.id !== 'reeds');
+      return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);
     };
     // Stand on the spot, or the nearest free tile to it.
     let lx = at[1] - c0;
@@ -611,6 +968,7 @@ export class OutdoorService {
       kind: 'outdoor',
       origin: [r0, c0],
       start: [lx, ly],
+      base,
       place: {
         id: `outdoor:${ccx}:${ccy}`,
         name: this.nameAt(world, L(), at),
@@ -618,6 +976,8 @@ export class OutdoorService {
         legend,
         floor: rows,
         heights,
+        slopes,
+        buildings,
         stairs: [],
         walls: { top: new Array(SIZE).fill('-'), left: new Array(SIZE).fill('-'), inner: [] },
         props,
@@ -650,10 +1010,46 @@ export class OutdoorService {
   }
 }
 
-/** For tests: one tile of the land. */
+/** The settlements' layouts (squares, wells, houses with their doors and uses), for the people who live there. */
+export function townPlans(world: Readonly<World>): TownPlan[] {
+  const L = lands(world);
+  return L.towns.map((t) => {
+    const story = buildingsOf(world, t.id);
+    return {
+      id: t.id,
+      name: t.name,
+      row: t.row,
+      col: t.col,
+      R: t.R,
+      big: t.big,
+      square: { row: t.row, col: t.col, r: 7 },
+      well: [t.row + 3, t.col + 3] as [number, number],
+      houses: t.houses.map((h) => {
+        const b = story[h.n];
+        const use = (b && useFromName(b.name)) ?? h.use;
+        return {
+          n: h.n,
+          door: h.door,
+          side: h.side,
+          r0: h.r0,
+          c0: h.c0,
+          r1: h.r1,
+          c1: h.c1,
+          use,
+          storeys: use === 'tavern' || use === 'hall' ? Math.max(2, h.storeys) : h.storeys,
+          building: b?.id ?? null,
+        };
+      }),
+    };
+  });
+}
+
+/** For tests: one tile of the land (its level is absolute, in 0.4 m levels). */
 export function landTile(world: Readonly<World>, row: number, col: number): { floor: string; level: number; prop: string | null } {
-  const t = tileAt(lands(world), row, col);
-  return { floor: LEGEND[t.ch]!, level: t.level, prop: t.door ? 'house-door' : t.prop };
+  const L = lands(world);
+  const shape = shapeOf(vertexLevel(L, row, col), vertexLevel(L, row, col + 1), vertexLevel(L, row + 1, col + 1), vertexLevel(L, row + 1, col));
+  const t = tileAt(L, row, col, shape.steep);
+  return { floor: LEGEND[t.ch]!, level: t.flat ?? shape.level, prop: t.door ? 'house-door' : t.prop };
 }
 
 /** Where a road's crossing lies, global [row, col] in tiles (for tests and the travel view). */

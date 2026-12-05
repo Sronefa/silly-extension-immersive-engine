@@ -77,7 +77,8 @@ export class LightField {
     const g = this.grid;
     const n = g.rows * g.cols;
     for (let i = 0; i < n; i++) {
-      this.ground[i] = g.level[i]! * LEVEL_M;
+      // Sloped ground counts at its middle height.
+      this.ground[i] = (g.level[i]! + (g.slope[i] ? 0.5 : 0)) * LEVEL_M;
       this.top[i] = this.ground[i]!;
       this.bottom[i] = this.ground[i]!;
       this.tall[i] = 0;

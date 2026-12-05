@@ -28,7 +28,9 @@
     "roof-stone": { "kind": "floor", "material": "slate", "sound": "tap", "walk": false, "art": { "paint": "roof", "params": { "base": "#6a5048", "dark": "#40302a" } }, "sideArt": { "paint": "rockSide", "params": { "base": "#8a857c", "dark": "#57524b" } } },
     "wall-timber": { "kind": "wall", "material": "timber and plaster", "heightM": 3.4, "art": { "paint": "wallTimber", "params": { "plaster": "#d8c7a3", "timber": "#5b3a22", "wainscot": "#7a4e2d" } } },
     "wall-window": { "kind": "wall", "material": "timber and plaster", "heightM": 3.4, "verbs": ["look out"], "art": { "paint": "wallTimber", "params": { "plaster": "#d8c7a3", "timber": "#5b3a22", "wainscot": "#7a4e2d", "window": true } } },
-    "wall-stone": { "kind": "wall", "material": "fieldstone", "heightM": 3.4, "art": { "paint": "wallStone", "params": { "base": "#8a857c", "dark": "#57524b", "light": "#a8a297" } } }
+    "wall-stone": { "kind": "wall", "material": "fieldstone", "heightM": 3.4, "art": { "paint": "wallStone", "params": { "base": "#8a857c", "dark": "#57524b", "light": "#a8a297" } } },
+    "house": { "kind": "floor", "material": "a house", "walk": false, "art": { "paint": "none" }, "sideArt": { "paint": "stoneSide" } },
+    "garden": { "kind": "floor", "material": "garden soil", "sound": "soft", "art": { "paint": "garden" }, "sideArt": { "paint": "earthSide", "params": { "top": "#5a4028" } } }
   },
   "props": {
     "tree-oak": { "name": "oak tree", "material": "oak", "heightM": 5, "weightKg": 3000, "fade": true, "verbs": ["climb up", "hide behind", "rest under"], "art": { "paint": "treeOak" } },
@@ -67,6 +69,17 @@
     "helm": { "name": "ship's wheel", "material": "oak", "heightM": 1.1, "weightKg": 80, "verbs": ["steer"], "art": { "paint": "block", "params": { "w": 0.3, "d": 0.5, "h": 1.1, "color": "#7a4a2a" } } },
     "mast": { "name": "mast", "material": "pine", "heightM": 9, "weightKg": 2000, "fade": true, "verbs": ["set sail", "furl sail"], "art": { "paint": "block", "params": { "w": 0.35, "d": 0.35, "h": 9, "color": "#5a3a22" } } },
     "anchor": { "name": "anchor winch", "material": "oak and iron", "heightM": 0.8, "weightKg": 400, "verbs": ["drop anchor", "weigh anchor"], "art": { "paint": "block", "params": { "w": 0.8, "d": 0.5, "h": 0.7, "color": "#4a4a4a" } } },
-    "gangplank": { "name": "gangplank", "material": "planks", "heightM": 0.08, "block": false, "weightKg": 30, "verbs": ["go ashore"], "art": { "paint": "block", "params": { "w": 1, "d": 0.45, "h": 0.08, "color": "#9a7a50" } } }
+    "gangplank": { "name": "gangplank", "material": "planks", "heightM": 0.08, "block": false, "weightKg": 30, "verbs": ["go ashore"], "art": { "paint": "block", "params": { "w": 1, "d": 0.45, "h": 0.08, "color": "#9a7a50" } } },
+    "fence-x": { "name": "fence", "material": "split rails", "heightM": 0.9, "weightKg": 30, "verbs": ["climb over", "lean on"], "art": { "paint": "fenceX" } },
+    "fence-y": { "name": "fence", "material": "split rails", "heightM": 0.9, "weightKg": 30, "verbs": ["climb over", "lean on"], "art": { "paint": "fenceY" } },
+    "woodpile": { "name": "woodpile", "material": "split logs", "heightM": 0.7, "climb": true, "weightKg": 300, "verbs": ["take a log", "hide behind", "sit"], "seatM": 0.6, "art": { "paint": "woodpile" } },
+    "haystack": { "name": "haystack", "material": "hay", "heightM": 1.7, "weightKg": 400, "fade": true, "verbs": ["hide in", "lie in", "pull some hay"], "art": { "paint": "haystack" } },
+    "cart": { "name": "hand cart", "material": "oak", "heightM": 0.9, "climb": true, "weightKg": 120, "verbs": ["look in", "push", "climb"], "art": { "paint": "cart" } },
+    "trough": { "name": "water trough", "material": "pine", "heightM": 0.45, "weightKg": 150, "verbs": ["drink", "wash"], "art": { "paint": "trough" } },
+    "anvil": { "name": "anvil", "material": "iron", "heightM": 0.7, "weightKg": 120, "verbs": ["look at"], "art": { "paint": "anvil" } },
+    "flowers": { "name": "flowers", "material": "wildflowers", "heightM": 0.25, "block": false, "verbs": ["pick some", "smell"], "art": { "paint": "flowers" } },
+    "stone-small": { "name": "stones", "material": "stone", "heightM": 0.1, "block": false, "verbs": ["pick one up"], "art": { "paint": "stoneSmall" } },
+    "market-stall": { "name": "market stall", "material": "pine and canvas", "heightM": 2.3, "weightKg": 200, "fade": true, "verbs": ["look at the goods", "haggle"], "art": { "paint": "marketStall" } },
+    "lamp-post": { "name": "street lamp", "material": "iron", "heightM": 3, "weightKg": 80, "verbs": ["look at"], "art": { "paint": "lampPost" }, "light": { "radius": 5, "color": "#ffc070", "intensity": 0.9, "flicker": 0.04, "heightM": 2.9 } }
   }
 }
