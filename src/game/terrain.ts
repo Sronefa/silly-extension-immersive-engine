@@ -80,6 +80,7 @@ export function planGround(g: Grid, pack: Pack): GroundTile[] {
         let sideP = sideP0;
         let sideName = sideName0;
         if (id.startsWith('water') && below?.startsWith('water')) [sideP, sideName] = [SIDES.fallsSide!, 'fallsSide'];
+        else if (id === 'flagstone' && below?.startsWith('water')) [sideP, sideName] = [SIDES.archSide!, 'archSide'];
         else if (sideName0 === 'earthSide') {
           const drop = Math.max(d0, d1);
           if (drop >= 2 && SETTLED.has(id)) [sideP, sideName] = [SIDES.terraceSide!, 'terraceSide'];

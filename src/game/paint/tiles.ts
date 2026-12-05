@@ -393,7 +393,36 @@ function fallsSide(ctx: Ctx, _p: Params, r: () => number, h: number): void {
   }
 }
 
-export const SIDES: Record<string, SidePainter> = { planksSide, bridgeSide, stoneSide, earthSide, rockSide, plasterSide, terraceSide, cliffSide, fallsSide };
+/** The side of a stone bridge over water: coursed stone with an arch, the river seen under it. */
+function archSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
+  stoneSide(ctx, p, r, h);
+  const ry = Math.max(4, Math.min(h - 8, 30));
+  const g = ctx.createLinearGradient(0, h - ry, 0, h);
+  g.addColorStop(0, '#0e1a22');
+  g.addColorStop(1, '#2e5a74');
+  // The voussoir ring, then the dark under the arch.
+  ctx.fillStyle = shade(str(p, 'base', '#6a6660'), 0.12);
+  ctx.beginPath();
+  ctx.ellipse(32, h, 27, ry + 3, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(32, h, 23, ry, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.strokeStyle = rgba(INK, 0.5);
+  ctx.lineWidth = 0.8;
+  for (let k = 1; k < 9; k++) {
+    const a = Math.PI + (k / 9) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(32 + Math.cos(a) * 23, h + Math.sin(a) * ry);
+    ctx.lineTo(32 + Math.cos(a) * 27, h + Math.sin(a) * (ry + 3));
+    ctx.stroke();
+  }
+  ctx.fillStyle = rgba('#cfe6f2', 0.25);
+  for (let k = 0; k < 4; k++) ctx.fillRect(14 + r() * 30, h - 2 - r() * 6, 4 + r() * 5, 0.8);
+}
+
+export const SIDES: Record<string, SidePainter> = { planksSide, bridgeSide, stoneSide, earthSide, rockSide, plasterSide, terraceSide, cliffSide, fallsSide, archSide };
 
 function timberWall(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const plaster = str(p, 'plaster', '#d8c7a3');
