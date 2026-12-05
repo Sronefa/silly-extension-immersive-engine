@@ -205,29 +205,47 @@ function planksSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
 function bridgeSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const base = str(p, 'base', '#5e3e24');
   const dark = str(p, 'dark', '#36200f');
-  // The water seen in the shade under the deck.
+  // The river seen under the deck: darker in the shade near the beam, glints lower down.
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#0e1c28');
-  g.addColorStop(1, '#24465e');
+  g.addColorStop(0, '#16303f');
+  g.addColorStop(1, '#3a6a86');
   ctx.fillStyle = g;
   ctx.fillRect(0, 9, 64, h - 9);
+  for (let k = 0; k < h / 6; k++) {
+    ctx.fillStyle = rgba('#cfe6f2', 0.12 + r() * 0.12);
+    ctx.fillRect(r() * 60, 14 + r() * Math.max(1, h - 16), 3 + r() * 6, 0.8);
+  }
+  // Posts on the river bed, lit on one side, with a tide line of green near the water.
+  for (const u of [6 + r() * 4, 38 + r() * 4]) {
+    ctx.fillStyle = jitter(base, r, 0.08);
+    ctx.fillRect(u, 9, 7, h - 9);
+    ctx.fillStyle = rgba('#ffffff', 0.14);
+    ctx.fillRect(u, 9, 1.6, h - 9);
+    ctx.fillStyle = rgba('#000000', 0.35);
+    ctx.fillRect(u + 5, 9, 2, h - 9);
+    ctx.fillStyle = rgba('#4e6a2e', 0.5);
+    ctx.fillRect(u, h - Math.min(h - 9, 8), 7, Math.min(h - 9, 8));
+  }
+  // Cross braces between the posts.
+  ctx.strokeStyle = shade(base, -0.15);
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(13, 11);
+  ctx.lineTo(40, Math.min(h - 2, 30));
+  ctx.moveTo(40, 11);
+  ctx.lineTo(13, Math.min(h - 2, 30));
+  ctx.stroke();
+  // The deck beam with plank ends.
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 64, 9);
+  ctx.fillStyle = rgba('#ffffff', 0.12);
+  ctx.fillRect(0, 0, 64, 1.2);
+  for (let u = 2; u < 64; u += 6) {
+    ctx.fillStyle = rgba(dark, 0.6);
+    ctx.fillRect(u, 1.5, 0.8, 5.5);
+  }
   ctx.fillStyle = rgba(dark, 0.9);
   ctx.fillRect(0, 8, 64, 1.5);
-  for (const u of [8 + r() * 4, 40 + r() * 4]) {
-    ctx.fillStyle = jitter(dark, r, 0.08);
-    ctx.fillRect(u, 9, 6, h - 9);
-    ctx.fillStyle = rgba('#000000', 0.3);
-    ctx.fillRect(u + 4, 9, 2, h - 9);
-  }
-  // A brace between the posts.
-  ctx.strokeStyle = dark;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(14, 10);
-  ctx.lineTo(42, Math.min(h, 34));
-  ctx.stroke();
 }
 
 function stoneSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
