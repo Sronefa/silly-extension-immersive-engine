@@ -1599,6 +1599,8 @@ export class OutdoorService {
     const ccy = Math.floor(at[0] / CHUNK);
     const todo: [number, number][] = [];
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.max(Math.abs(i), Math.abs(j)) === 2) todo.push([ccx + i, ccy + j]);
+    // The middles of the four sides first (a straight step needs them), the corners last.
+    todo.sort((a, b) => (a[0] - ccx) ** 2 + (a[1] - ccy) ** 2 - ((b[0] - ccx) ** 2 + (b[1] - ccy) ** 2));
     const token = (this.warming = {});
     let cache: Lands | null = null;
     const L = () => (cache ??= lands(world));
