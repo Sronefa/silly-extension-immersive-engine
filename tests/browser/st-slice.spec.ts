@@ -64,6 +64,8 @@ test('the Tallow Candle: patrons, a soaked stranger noticed, plates for a bed, d
   const wid = (await page.evaluate(`${APP}.world.value.id`)) as string;
   await page.evaluate(`${APP}.host.bulk.remove('barks:${wid}:${ODO.id}')`);
 
+  // A fixed quality tier: on a slow runner the auto tier steps down and its toast would hide the slice's own toasts.
+  await page.evaluate(() => localStorage.setItem('iee.game.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('iee.game.prefs') ?? '{}'), quality: 'balanced' })));
   await page.getByTestId('iee-menu').click();
   await page.getByTestId('iee-tile-play').click();
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
