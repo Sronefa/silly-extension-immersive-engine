@@ -118,6 +118,29 @@ describe('townsfolk on the map', () => {
 });
 
 describe('town animals', () => {
+  it('on market day the sellers’ stalls stand around the square, and only then', async () => {
+    const life = new TownLife();
+    const w = landWorld();
+    const o = await service().window(w);
+    const size = o.place.floor.length;
+    const found: number[] = [];
+    for (let d = 200; d < 207; d++) {
+      w.clock.seconds = d * 86400 + 9 * 3600;
+      if (life.stalls(w, o.origin, size).length) found.push(d);
+    }
+    // One market day a week.
+    expect(found.length).toBe(1);
+    w.clock.seconds = found[0]! * 86400 + 9 * 3600;
+    const stalls = life.stalls(w, o.origin, size);
+    expect(stalls.every((s) => /^stall of /.test(s.label) && ['bread', 'produce', 'wares', 'cloth'].includes(s.goods))).toBe(true);
+    // The stalls are props the game can stand on the land.
+    const place = parsePlace({ ...o.place, props: [...o.place.props, ...stalls.map((s) => ({ id: 'market-stall', at: [s.at[0] - o.origin[0], s.at[1] - o.origin[1]] as [number, number], params: { goods: s.goods } }))] }, pack);
+    expect(place.props.filter((p) => p.id === 'market-stall').length).toBe(stalls.length);
+    // Packed away by evening.
+    w.clock.seconds = found[0]! * 86400 + 19 * 3600;
+    expect(life.stalls(w, o.origin, size)).toEqual([]);
+  });
+
   it('the same households keep the same animals, more at farms', async () => {
     const { crittersFor } = await import('../../src/game/critters');
     const homes = Array.from({ length: 30 }, (_, i) => ({ at: { x: 10 + i, y: 10 }, key: `w:t:${i}`, farm: i % 5 === 0 }));

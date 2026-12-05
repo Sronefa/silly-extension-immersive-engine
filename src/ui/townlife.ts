@@ -7,7 +7,7 @@ import { npcLabel } from '../systems/tracker/views';
 import { siteOf } from '../systems/travel/geo';
 import { accountOf, newsReached, reports, severityOf } from '../systems/law/engine';
 import { stableRoll } from '../core/rng';
-import { dayContext, describe, doorstep, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
+import { dayAgenda, dayContext, describe, doorstep, greetLine, insideHouse, jobTitle, knownAsOf, smallTalk, townView, whereabouts } from '../systems/townlife';
 import type { ChatLine, DayContext, HouseUse, JobId, Resident, TalkFacts, TownPlan, TownView } from '../systems/townlife';
 import type { CrowdPerson } from '../game/crowd';
 
@@ -204,6 +204,38 @@ export class TownLife {
       .sort((a, b) => a.d - b.d)
       .slice(0, cap)
       .map(({ d: _d, ...p }) => p);
+  }
+
+  /**
+   * Market stalls on the land on screen (origin and size in tiles): one behind each seller who keeps a stall
+   * today, standing from an hour before they come until they pack up. Global [row, col] tiles.
+   */
+  stalls(world: Readonly<World>, origin: [number, number], size: number): { at: [number, number]; goods: string; cloth: string; label: string }[] {
+    const mid: [number, number] = [origin[0] + size / 2, origin[1] + size / 2];
+    const h = this.here(world, mid);
+    if (!h || !h.day.marketDay) return [];
+    const { view, day } = h;
+    const sq = view.plan.square ?? { row: view.plan.row, col: view.plan.col, r: 7 };
+    const CLOTHS = ['#b8402c', '#2f5d8a', '#3d7a3a', '#a8862a', '#7a3a7a'];
+    const out: { at: [number, number]; goods: string; cloth: string; label: string }[] = [];
+    const seen = new Set<string>();
+    for (const r of view.people) {
+      const a = dayAgenda(view, r, day).find((x) => x.kind === 'stall' && x.spot);
+      if (!a || !a.spot || day.hour < a.from - 1 || day.hour > a.to) continue;
+      // The stall stands a step behind the seller, on the square's edge, its front to the middle.
+      const dr = a.spot[0] - (sq.row + 0.5);
+      const dc = a.spot[1] - (sq.col + 0.5);
+      const k = 1 / Math.max(1e-6, Math.hypot(dr, dc));
+      const at: [number, number] = [Math.floor(a.spot[0] + dr * k), Math.floor(a.spot[1] + dc * k)];
+      const key = `${at[0]},${at[1]}`;
+      if (seen.has(key)) continue;
+      if (at[0] < origin[0] || at[1] < origin[1] || at[0] >= origin[0] + size || at[1] >= origin[1] + size) continue;
+      seen.add(key);
+      const goods = r.job === 'baker' ? 'bread' : r.job === 'farmer' ? 'produce' : stableRoll(view.setting.worldId, 'goods', r.id) < 0.4 ? 'cloth' : 'wares';
+      const cloth = CLOTHS[Math.floor(stableRoll(view.setting.worldId, 'awning', r.id) * CLOTHS.length)]!;
+      out.push({ at, goods, cloth, label: `stall of ${knownAsOf(r)}` });
+    }
+    return out;
   }
 
   private facts(world: Readonly<World>, view: TownView): TalkFacts {

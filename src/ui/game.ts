@@ -121,6 +121,30 @@ function townOf(app: EngineApp): TownLife {
   return t;
 }
 
+/** On market day the sellers' stalls stand around the square of the land on screen. */
+async function withStalls(app: EngineApp, w: NonNullable<EngineApp['world']['value']>, win: Promise<GameOutdoorWin>): Promise<GameOutdoorWin> {
+  const out = await win;
+  try {
+    const place = out.place as { floor: string[]; legend: Record<string, string>; props: { id: string; at: [number, number]; params?: Record<string, unknown> }[] };
+    const size = place.floor.length;
+    const taken = new Set(place.props.map((p) => `${p.at[0]},${p.at[1]}`));
+    const list = townOf(app).stalls(w, out.origin, size);
+    for (const s of list) {
+      const r = s.at[0] - out.origin[0];
+      const c = s.at[1] - out.origin[1];
+      const ground = place.legend[place.floor[r]?.[c] ?? ''] ?? '';
+      if (!ground || /roof|water|house|bridge|rock/.test(ground) || taken.has(`${r},${c}`)) continue;
+      if (Math.abs(out.start[1] - (r + 0.5)) < 1 && Math.abs(out.start[0] - (c + 0.5)) < 1) continue;
+      taken.add(`${r},${c}`);
+      place.props.push({ id: 'market-stall', at: [r, c], params: { goods: s.goods, cloth: s.cloth, label: s.label } });
+    }
+  } catch (e) {
+    console.warn('[Immersive Engine] market stalls skipped:', e);
+  }
+  return out;
+}
+type GameOutdoorWin = Awaited<ReturnType<EngineApp['outdoor']['window']>>;
+
 /** How the player looks to people in the street (for their reactions). */
 function playerLooks(w: NonNullable<EngineApp['world']['value']>): string[] {
   const worn = Object.values(w.items).filter((i) => i.loc.at === 'worn');
@@ -538,7 +562,7 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       if (ship) return shipScene(w, ship);
       // The hand-made tavern on request (tests and demos of the G1-G3 features): localStorage iee:game:tavern = 1.
       if (tavernAsked()) return null;
-      if (OutdoorService.outdoors(w)) return app.outdoor.window(w);
+      if (OutdoorService.outdoors(w)) return withStalls(app, w, app.outdoor.window(w));
       return app.map.place(w);
     },
     async enter(buildingId) {
@@ -567,14 +591,14 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       ] as never);
       if (why) console.warn('[Immersive Engine] stepping out not tracked:', why);
       const now = world();
-      return now ? app.outdoor.window(now, door) : null;
+      return now ? withStalls(app, now, app.outdoor.window(now, door)) : null;
     },
     async walked(at) {
       const w = world();
       if (!w) return null;
       const why = app.act([{ type: 'geo.pos', payload: { x: at[1] / 1000, y: -at[0] / 1000 } }] as never);
       if (why) console.warn('[Immersive Engine] walking not tracked:', why);
-      return app.outdoor.window(world() ?? w, at);
+      return withStalls(app, world() ?? w, app.outdoor.window(world() ?? w, at));
     },
     seen(buildingId) {
       const w = world();
@@ -685,7 +709,7 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         return null;
       }
       const now = world();
-      return now && OutdoorService.outdoors(now) ? app.outdoor.window(now) : null;
+      return now && OutdoorService.outdoors(now) ? withStalls(app, now, app.outdoor.window(now)) : null;
     },
     fight: {
       combat: () => world()?.mechanics.combat ?? null,

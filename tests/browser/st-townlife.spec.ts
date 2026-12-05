@@ -163,6 +163,24 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   await page.screenshot({ path: `${SHOTS}/townlife-inn-phone.png` });
   await page.getByTestId('iee-game-leave').click();
 
+  // Market day: the sellers' stalls stand around the square in the morning (one day in seven).
+  let stalls = 0;
+  await act(page, [{ type: 'player.move', payload: { placeId: VIL.id } }, { type: 'geo.pos', payload: { x: 950, y: 950 } }]);
+  for (let d = 0; d < 7 && !stalls; d++) {
+    await toHour(page, 9);
+    await play(page);
+    stalls = (await page.evaluate(`${G}.session.grid.props.filter((p) => p.id === 'market-stall').length`)) as number;
+    if (stalls) {
+      const s = (await page.evaluate(`(() => { const p = ${G}.session.grid.props.find((p) => p.id === 'market-stall'); return { x: p.c + 0.5, y: p.r + 2.5 }; })()`)) as { x: number; y: number };
+      const stand = (await page.evaluate(`${G}.session.nearestFree(${G}.session.player, ${s.x}, ${s.y}, 4)`)) as { x: number; y: number } | null;
+      if (stand) await page.evaluate(`${G}.session.placePlayer(${stand.x}, ${stand.y})`);
+      await page.waitForTimeout(2500);
+      await page.screenshot({ path: `${SHOTS}/townlife-market-phone.png` });
+    }
+    await page.getByTestId('iee-game-leave').click();
+  }
+  expect(stalls).toBeGreaterThan(0);
+
   // Put the chat back as it was.
   await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
   await act(page, [{ type: 'geo.pos', payload: was.pos }, { type: 'clock.set', payload: { seconds: Math.max(was.clock, (await page.evaluate(`${APP_JS}.world.value.clock.seconds`)) as number) } }]);

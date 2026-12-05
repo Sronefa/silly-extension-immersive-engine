@@ -253,6 +253,52 @@ const counter: PropPainter = (p) => {
   return out;
 };
 
+/** A market stall: a trestle board under a striped awning on four poles, goods heaped on top. */
+const stall: PropPainter = (p, seed) => {
+  const { ctx, out } = standing(130, 2.3 * PX_PER_M + 20, 30);
+  const { ox, oy } = out;
+  const wood = str(p, 'wood', '#7a5230');
+  const cloth = str(p, 'cloth', '#b8402c');
+  const goods = str(p, 'goods', 'bread');
+  shadow(ctx, ox, oy, 0.75, 0.24);
+  const W = 0.7;
+  const D = 0.45;
+  // Poles at the corners, back ones first.
+  legs(ctx, ox, oy, [[-W, -D], [W, -D], [-W, D], [W, D]], 2.05, shade(wood, -0.15), 0.06);
+  // The board on trestles.
+  isoBox(ctx, ox, oy, -W + 0.08, -D + 0.08, (W - 0.08) * 2, (D - 0.08) * 2, 0.78, 0.06, { top: wood });
+  isoBox(ctx, ox, oy, -W + 0.12, -D + 0.12, 0.06, (D - 0.12) * 2, 0, 0.78, { top: shade(wood, -0.25) });
+  isoBox(ctx, ox, oy, W - 0.18, -D + 0.12, 0.06, (D - 0.12) * 2, 0, 0.78, { top: shade(wood, -0.25) });
+  // Goods heaped on the board.
+  const r = rng(seed + 7);
+  const colors: Record<string, string[]> = {
+    bread: ['#c8904a', '#b07838', '#d8a860'],
+    produce: ['#c83a2a', '#e0a030', '#5a8a2a', '#8a4a9a'],
+    wares: ['#8a8a90', '#6a5a4a', '#b0a070', '#5a6a8a'],
+    cloth: ['#3a5a9a', '#9a3a3a', '#d8c8a0', '#4a7a4a'],
+  };
+  const pal = colors[goods] ?? colors.wares!;
+  for (let i = 0; i < 9; i++) {
+    const x = -W + 0.2 + r() * (W - 0.2) * 2;
+    const y = -D + 0.15 + r() * (D - 0.15) * 2;
+    const c = pal[Math.floor(r() * pal.length)]!;
+    if (goods === 'bread' || goods === 'produce') cylinder(ctx, ox, oy, x, y, goods === 'bread' ? 0.09 : 0.06, 0.84, goods === 'bread' ? 0.07 : 0.06, c);
+    else isoBox(ctx, ox, oy, x - 0.07, y - 0.06, 0.14, 0.12, 0.84, 0.08 + r() * 0.1, { top: c });
+  }
+  // Striped awning, sloping toward the front.
+  const stripes = 6;
+  for (let i = 0; i < stripes; i++) {
+    const x0 = -W - 0.08 + ((W + 0.08) * 2 * i) / stripes;
+    const x1 = -W - 0.08 + ((W + 0.08) * 2 * (i + 1)) / stripes;
+    const a = P(ox, oy, x0, -D - 0.1, 2.25);
+    const b = P(ox, oy, x1, -D - 0.1, 2.25);
+    const c = P(ox, oy, x1, D + 0.25, 1.9);
+    const d = P(ox, oy, x0, D + 0.25, 1.9);
+    poly(ctx, [a, b, c, d], i % 2 ? cloth : '#efe6d2', rgba(INK, 0.45), 0.6);
+  }
+  return out;
+};
+
 const pillar: PropPainter = (p) => {
   const h = 3.4;
   const { ctx, out } = standing(50, h * PX_PER_M + 18, 22);
@@ -691,6 +737,7 @@ export const PROPS: Record<string, PropPainter> = {
   barrel,
   crate,
   counter,
+  stall,
   pillar,
   railing,
   hearth,
