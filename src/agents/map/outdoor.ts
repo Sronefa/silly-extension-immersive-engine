@@ -233,6 +233,8 @@ interface Town {
   wet: boolean;
   /** A town wall rings it (gates where the roads come in). */
   walled?: boolean;
+  /** A harbour town: the way to the sea (its pier runs out that way). */
+  sea?: [number, number];
   /** A lone farmstead out in the country (no square, no lanes, not a place on the world map). */
   farm?: boolean;
   /** Level of the square (worked out when first needed). */
@@ -248,6 +250,18 @@ interface Lands {
   rivers: River[];
   towns: Town[];
   signs: [number, number][];
+  /** The sea off coastal places. */
+  seas: Sea[];
+}
+
+/** The sea off a coastal place: seaward direction (cols, rows), and how far out from its centre the shore runs. */
+interface Sea {
+  id: string;
+  col: number;
+  row: number;
+  nx: number;
+  ny: number;
+  d: number;
 }
 
 /** How much each terrain rises and falls around its slow altitude, in meters. */
@@ -334,7 +348,7 @@ function townR(s: SiteAt): number {
   return s.site.terrain === 'town' || s.site.walled ? 64 : 40;
 }
 
-function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: number, y: number) => number = () => Infinity): Town {
+function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: number, y: number) => number = () => Infinity, sea: Sea | null = null, seaAt: (x: number, y: number) => number = () => -Infinity): Town {
   const big = s.site.terrain === 'town' || s.site.walled;
   const R = townR(s);
   const row = Math.round(s.row);
@@ -357,6 +371,10 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
   const lanes: [number, number][][] = [];
   const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
   const dirs: { a: number; road: boolean }[] = [];
+  // A harbour town's main street runs down to the water (its pier carries on from there).
+  // (Straight along the grid, the way nearest the sea's, so the pier runs out square.)
+  const harbour: [number, number] | null = sea ? (Math.abs(sea.nx) >= Math.abs(sea.ny) ? [Math.sign(sea.nx), 0] : [0, Math.sign(sea.ny)]) : null;
+  if (harbour) dirs.push({ a: Math.atan2(harbour[1], harbour[0]), road: true });
   for (const a of roads) if (dirs.every((d) => angDiff(d.a, a) > 0.35)) dirs.push({ a, road: true });
   const want = big ? 6 : 4 + (rnd() < 0.5 ? 1 : 0);
   for (let tries = 0; dirs.length < want && tries < 60; tries++) {
@@ -471,6 +489,7 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
     for (const [r, c] of [[r0, c0], [r0, c1], [r1, c0], [r1, c1]] as const) {
       const d = Math.hypot(r - row, c - col);
       if (d > R - 1 || d < (big ? 8.5 : 10)) return false;
+      if (sea && seaAt(c, r) > -6) return false;
     }
     // Room between neighbours: a passage in a town, a yard's width in a village.
     // In the heart of a town the houses stand wall to wall along the streets.
@@ -589,7 +608,7 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
       }
     }
   }
-  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet, walled: !!s.site.walled };
+  return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet, walled: !!s.site.walled, ...(harbour ? { sea: harbour } : {}) };
 }
 
 /** Farming country is lived in: lone farmsteads on a loose grid near the farming and grazing sites, away from
@@ -750,9 +769,66 @@ function lands(world: Readonly<World>): Lands {
     }
   }
   const riverD = (x: number, y: number) => rivers.reduce((m, rv) => Math.min(m, distTo(rv.line, x, y).d), Infinity);
-  const towns = [...townSites.values()].map((s) => townOf(s, seed, roadDirs.get(s.site.placeId), riverD));
+  const seas = seasOf(seed, sites);
+  const seaAt = (x: number, y: number) => seaS({ seed, sites, ways, rivers, towns: [], signs, seas }, x, y);
+  const towns = [...townSites.values()].map((s) => townOf(s, seed, roadDirs.get(s.site.placeId), riverD, seas.find((q) => q.id === s.site.placeId) ?? null, seaAt));
   towns.push(...farmsteads(seed, sites, towns, ways, riverD));
-  return { seed, sites, ways, rivers, towns, signs };
+  return { seed, sites, ways, rivers, towns, signs, seas };
+}
+
+/* ---------- the sea ---------- */
+
+/**
+ * The sea off each coastal place (the world map marks a place coastal but draws no coastline): it lies away
+ * from the land, on the side away from the places inland. A town's shore runs through its outer edge, so its
+ * main street runs down to a harbour; a stretch of coast has its shore a little way out.
+ */
+function seasOf(seed: number, sites: SiteAt[]): Sea[] {
+  const seas: Sea[] = [];
+  for (const s of sites) {
+    if (!s.site.coast && s.site.terrain !== 'coast') continue;
+    let vx = 0;
+    let vy = 0;
+    for (const o of sites) {
+      if (o === s || o.site.coast || o.site.terrain === 'coast') continue;
+      const d = Math.hypot(o.col - s.col, o.row - s.row);
+      if (d > 6000 || d < 1) continue;
+      vx += (s.col - o.col) / (d * d);
+      vy += (s.row - o.row) / (d * d);
+    }
+    let n = Math.hypot(vx, vy);
+    if (n < 1e-12) {
+      const a = hash2(seed + 61, Math.round(s.col), Math.round(s.row)) * Math.PI * 2;
+      vx = Math.cos(a);
+      vy = Math.sin(a);
+      n = 1;
+    }
+    seas.push({ id: s.site.placeId, col: s.col, row: s.row, nx: vx / n, ny: vy / n, d: isTown(s) ? townR(s) * 0.8 : 70 });
+  }
+  return seas;
+}
+
+/**
+ * How far out to sea a point is (meters; negative inland). The shore wobbles, bends back into headlands away
+ * from its place, and gives way to the land near any other place.
+ */
+function seaS(L: Lands, x: number, y: number): number {
+  if (!L.seas.length) return -Infinity;
+  let best = -Infinity;
+  let dmin = Infinity;
+  for (const s of L.sites) dmin = Math.min(dmin, Math.hypot(x - s.col, y - s.row));
+  for (const sea of L.seas) {
+    const px = x - sea.col;
+    const py = y - sea.row;
+    const ds = Math.hypot(px, py);
+    if (ds > 5000) continue;
+    const along = px * sea.nx + py * sea.ny;
+    const lat = Math.abs(px * -sea.ny + py * sea.nx);
+    const wob = (fbm(L.seed + 63, x, y, 40) - 0.5) * 14 + (fbm(L.seed + 65, x, y, 220) - 0.5) * 50;
+    const v = along - sea.d + wob - Math.max(0, lat - 700) * 0.5 - (ds - dmin) * 0.6;
+    if (v > best) best = v;
+  }
+  return best;
 }
 
 /* ---------- the height of the land ---------- */
@@ -856,6 +932,12 @@ function groundM(L: Lands, x: number, y: number): number {
     const bank = waterM(L, x, y) + (ford ? 0 : 0.7);
     const k = ford ? smooth(3.5, 16, near) : smooth(4.5, 16, near);
     h = bank + (Math.max(h, bank) - bank) * k;
+  }
+  // Down to the sea: the land slopes to the shore over a hundred and fifty meters, then under the water.
+  const sea = seaS(L, x, y);
+  if (sea > -160) {
+    h += (0.6 - h) * smooth(-160, -1, sea);
+    if (sea > 0) h = 0.6 - Math.min(3, sea * 0.4);
   }
   return h;
 }
@@ -1127,6 +1209,24 @@ function townWall(L: Lands, t: Town, row: number, col: number): Tile | null {
 }
 
 function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
+  // The sea: shallows by the shore, deep water out; a harbour town's pier runs out with boats moored along it.
+  const sea = seaS(L, col + 0.5, row + 0.5);
+  if (sea > -3.5) {
+    let harbour: Town | null = null;
+    for (const t of L.towns) if (t.sea && Math.hypot(row - t.row, col - t.col) < t.R + 40) harbour = t;
+    if (harbour) {
+      const [nx, ny] = harbour.sea!;
+      const px = col + 0.5 - harbour.col;
+      const py = row + 0.5 - harbour.row;
+      const lat = Math.abs(px * -ny + py * nx);
+      const along = px * nx + py * ny;
+      if (lat < 1.6 && sea < 26) return { ch: 'b', prop: lat > 1 && Math.floor(along) % 5 === 0 ? 'bollard' : null, door: null, flat: 3 };
+      if (lat > 2.2 && lat < 3.4 && sea > 4 && sea < 24 && Math.floor(along) % 7 === 0) return { ch: sea < 6 ? 'w' : 'W', prop: 'boat', door: null, flat: 0 };
+    }
+    if (sea > 0) return { ch: sea < 6 ? 'w' : 'W', prop: null, door: null, flat: 0 };
+    // The beach (not in a town's streets and yards).
+    if (!L.towns.some((t) => Math.hypot(row - t.row, col - t.col) < t.R + 2 && planAt(t, row, col) !== 0)) return { ch: 'a', prop: hash2(L.seed + 67, row, col) < 0.03 ? 'stone-small' : null, door: null, flat: null };
+  }
   // Settlements first: streets, the square, houses, yards.
   for (const t of L.towns) {
     const d = Math.hypot(row - t.row, col - t.col);
@@ -1243,6 +1343,7 @@ function localLands(L: Lands, cx: number, cy: number): Lands {
     ways: L.ways.filter((w) => distTo(w.line, mx, my).d < far + 40),
     rivers: L.rivers.filter((rv) => distTo(rv.line, mx, my).d < far + 40),
     signs: L.signs.filter(([r, c]) => Math.hypot(c - mx, r - my) < far + 4),
+    seas: L.seas.filter((q) => Math.hypot(q.col - mx, q.row - my) < 5200),
   };
 }
 
@@ -1525,6 +1626,20 @@ export class OutdoorService {
       .towns.filter((t) => t.farm && Math.hypot(t.row - at[0], t.col - at[1]) <= r)
       .sort((a, b) => Math.hypot(a.row - at[0], a.col - at[1]) - Math.hypot(b.row - at[0], b.col - at[1]))
       .map((t) => [t.row, t.col]);
+  }
+
+  /** Harbour towns near a point: where each one's shore meets its main street [row, col], and the way out to sea. */
+  harboursNear(world: Readonly<World>, at: [number, number], r: number): { at: [number, number]; sea: [number, number] }[] {
+    const L = lands(world);
+    return L.towns
+      .filter((t) => t.sea && Math.hypot(t.row - at[0], t.col - at[1]) <= r)
+      .map((t) => {
+        // Walk out from the square along the main street to the water's edge.
+        const [nx, ny] = t.sea!;
+        let k = 0;
+        while (k < t.R * 3 && seaS(L, t.col + 0.5 + nx * k, t.row + 0.5 + ny * k) < 0) k++;
+        return { at: [Math.round(t.row + ny * k), Math.round(t.col + nx * k)] as [number, number], sea: t.sea! };
+      });
   }
 
   /** What to call where the player stands: the settlement they are in, or the country near a place. */

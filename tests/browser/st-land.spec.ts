@@ -31,6 +31,8 @@ interface Scene {
   terrain: string;
   altM: number;
   walled?: boolean;
+  /** On the sea (a harbour town: its pier and boats get a close look). */
+  coast?: boolean;
   climate?: string | null;
   /** Neighbors: [dx km, dy km, terrain, altM]. */
   around: [number, number, string, number][];
@@ -53,7 +55,7 @@ const SCENES: Scene[] = [
   { name: 'Millbrook', terrain: 'farmland', altM: 80, around: [[0.9, -0.3, 'plains', 50], [-0.9, 0.4, 'hills', 150], [0.1, 0.9, 'farmland', 70]], riverTo: 1 },
   { name: 'Greenacre', terrain: 'farmland', altM: 90, wild: true, farm: true, around: [[0.9, 0.2, 'plains', 70], [-0.8, 0.5, 'farmland', 110], [0.2, -0.9, 'hills', 160]], zoom: 0.55 },
   { name: 'Wildwood', terrain: 'forest', altM: 140, wild: true, around: [[0.6, 0.1, 'swamp', 120], [-0.8, 0.3, 'hills', 240], [0.1, -0.9, 'forest', 180]], river: true, zoom: 0.6 },
-  { name: 'Kingsharbor', terrain: 'town', altM: 30, walled: true, around: [[0.9, 0.3, 'coast', 5], [-0.8, -0.2, 'farmland', 60], [0.1, 0.9, 'hills', 140]] },
+  { name: 'Kingsharbor', terrain: 'town', altM: 30, walled: true, coast: true, around: [[0.9, 0.3, 'coast', 5], [-0.8, -0.2, 'farmland', 60], [0.1, 0.9, 'hills', 140]] },
 ];
 
 /** Put the player in a settlement of their own on the map (a fresh place each run, far from everything else). */
@@ -70,7 +72,7 @@ async function toScene(page: Page, s: Scene, k: number): Promise<string> {
     { type: 'place.upsert', payload: VIL },
     ...(s.wild ? [] : [{ type: 'place.upsert', payload: INN }, { type: 'place.upsert', payload: SMITH }]),
     { type: 'player.move', payload: { placeId: VIL.id } },
-    { type: 'geo.site', payload: { placeId: VIL.id, x, y, altM: s.altM, terrain: s.terrain, climate: s.climate ?? null, coast: false, walled: !!s.walled, known: known(x, y) } },
+    { type: 'geo.site', payload: { placeId: VIL.id, x, y, altM: s.altM, terrain: s.terrain, climate: s.climate ?? null, coast: !!s.coast, walled: !!s.walled, known: known(x, y) } },
   ];
   s.around.forEach(([dx, dy, terrain, altM], i) => {
     const id = `land-near-${run}-${i}`;
@@ -171,6 +173,29 @@ test('the land has height and houses are real buildings, in nine kinds of countr
     }
     await page.getByTestId('iee-game-leave').click();
     await expect(page.getByTestId('iee-game')).toHaveCount(0);
+    if (s.coast) {
+      // Down to the harbour: the shore, the pier running out, boats moored along it.
+      const h = (await page.evaluate(`(() => { const a = ${APP}; const w = a.world.value; return a.outdoor.harboursNear(w, [-w.geo.pos.y * 1000, w.geo.pos.x * 1000], 300)[0] ?? null; })()`)) as { at: [number, number]; sea: [number, number] } | null;
+      expect(h).not.toBeNull();
+      const [hr, hc] = [h!.at[0] - h!.sea[1] * 6, h!.at[1] - h!.sea[0] * 6];
+      expect(await act(page, [{ type: 'geo.pos', payload: { x: hc / 1000, y: -hr / 1000 } }])).toBeNull();
+      await toHour(page, 11);
+      await openGame(page);
+      await page.waitForTimeout(2500);
+      const sea = (await page.evaluate(`(() => {
+        const s = ${G}.session; const g = s.grid; let water = 0, pier = 0, sand = 0;
+        for (let i = 0; i < g.rows * g.cols; i++) { const f = g.floor[i]; if (f === 'water-deep' || f === 'water-shallow') water++; else if (f === 'bridge') pier++; else if (f === 'sand') sand++; }
+        return { water, pier, sand, boats: s.place.props.filter((p) => p.id === 'boat').length };
+      })()`)) as { water: number; pier: number; sand: number; boats: number };
+      console.log(s.name, 'harbour', JSON.stringify(sea));
+      expect(sea.water).toBeGreaterThan(300);
+      expect(sea.pier).toBeGreaterThan(20);
+      await page.evaluate(`${G}.renderer.setZoom(0.5)`);
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-harbour.png` });
+      await page.getByTestId('iee-game-leave').click();
+      await expect(page.getByTestId('iee-game')).toHaveCount(0);
+    }
     if (s.walled) {
       // Out along the road to the town gate: the wall stands high on both sides, with towers by the gate.
       const [dx, dy] = s.around[0]!;

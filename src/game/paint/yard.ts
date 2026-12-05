@@ -385,6 +385,79 @@ const merlons: PropPainter = (p, seed) => {
   return out;
 };
 
+/** A mooring bollard on a pier: a short thick post with a rope round it. */
+const bollard: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(50, 34, 22);
+  const { ox, oy } = out;
+  const wood = jitter(str(p, 'wood', '#4e3a2a'), r, 0.06);
+  cylinder(ctx, ox, oy, 0, 0, 0.12, 0, 0.5, wood);
+  const [cx, cy] = P(ox, oy, 0, 0, 0.32);
+  ctx.strokeStyle = '#c8b48a';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 5.5, 2.6, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  return out;
+};
+
+/** A rowing boat moored on the water: a planked hull, thwarts, oars shipped, a rope to the pier. */
+const boat: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(150, 50, 44);
+  const { ox, oy } = out;
+  const hull = jitter(str(p, 'hull', r() < 0.5 ? '#6a4a30' : '#3e5a6a'), r, 0.06);
+  const along = r() < 0.5;
+  const L = 1.25;
+  const B = 0.5;
+  // Outline points round the hull at gunwale height, bow pointed.
+  const pts: [number, number][] = [];
+  const pt = (u: number, v: number, z: number) => (along ? P(ox, oy, u, v, z) : P(ox, oy, v, u, z));
+  for (let i = 0; i <= 12; i++) {
+    const u = -L + (2 * L * i) / 12;
+    const w = B * Math.sqrt(Math.max(0, 1 - (u / L) ** 2)) * (u > 0 ? 1 - (u / L) * 0.3 : 1);
+    pts.push(pt(u, w, 0.25));
+  }
+  for (let i = 12; i >= 0; i--) {
+    const u = -L + (2 * L * i) / 12;
+    const w = B * Math.sqrt(Math.max(0, 1 - (u / L) ** 2)) * (u > 0 ? 1 - (u / L) * 0.3 : 1);
+    pts.push(pt(u, -w, 0.25));
+  }
+  // Ripples and the hull's reflection.
+  ctx.fillStyle = rgba('#ffffff', 0.12);
+  ctx.beginPath();
+  const [cx, cy] = P(ox, oy, 0, 0, 0);
+  ctx.ellipse(cx, cy + 2, 46, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // The hull side (lower, darker), then the inside.
+  const low = pts.map(([x, y]) => [x, y + 7] as [number, number]);
+  poly(ctx, [...pts.slice(0, 13), ...low.slice(0, 13).reverse()], shade(hull, -0.25), rgba(INK, 0.6), 0.8);
+  poly(ctx, pts, shade(hull, 0.1), rgba(INK, 0.7), 0.9);
+  const inner = pts.map(([x, y]) => [cx + (x - cx) * 0.82, cy - 10 + (y - cy + 10) * 0.82 + 1] as [number, number]);
+  poly(ctx, inner, shade(hull, -0.35));
+  // Thwarts.
+  for (const u of [-0.5, 0.25]) {
+    const a = pt(u, -B * 0.8, 0.22);
+    const b = pt(u, B * 0.8, 0.22);
+    ctx.strokeStyle = shade(hull, 0.2);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+  }
+  // An oar shipped along the side.
+  const o0 = pt(-1.1, B * 0.5, 0.3);
+  const o1 = pt(1.0, B * 0.7, 0.3);
+  ctx.strokeStyle = '#b8945a';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(o0[0], o0[1]);
+  ctx.lineTo(o1[0], o1[1]);
+  ctx.stroke();
+  return out;
+};
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -743,6 +816,8 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   picketX: picket('x'),
   picketY: picket('y'),
   veg,
+  bollard,
+  boat,
   merlons,
   milestone,
   shrine,
