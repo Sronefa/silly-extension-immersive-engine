@@ -1433,7 +1433,7 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
       const { d: near } = nearestRiver(L, col + 0.5, row + 0.5);
       if (near < 4.5) {
         const water = q(waterM(L, col + 0.5, row + 0.5));
-        if (plan === 5) return { ch: 'b', prop: null, door: null, flat: water + 3 };
+        if (plan === 5) return { ch: t.big ? 'F' : 'b', prop: null, door: null, flat: water + 3 };
         const h = hash2(L.seed + 59, col, row);
         const prop = near >= 3 ? (h < 0.16 ? 'reeds' : h < 0.26 ? 'lilies' : null) : null;
         return { ch: near < 3 ? 'W' : 'w', prop, door: null, flat: water };
@@ -1491,7 +1491,8 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
       if (!cross) tile.ch = 'w';
       else if (cross.kind === 'bridge') {
         if (cross.intact) {
-          tile.ch = 'b';
+          // A cobbled road near a town crosses on a stone bridge, a country road on a timber one.
+          tile.ch = cobbled ? 'F' : 'b';
           tile.flat = deck;
         }
       } else if (cross.kind === 'ford') tile.ch = 'w';
