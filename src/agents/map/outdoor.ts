@@ -329,10 +329,10 @@ function styleOf(s: SiteAt, big: boolean): Style {
   const cold = t === 'tundra' || /cold|snow|arctic|subarctic|alpine|frozen/.test(clim) || s.site.altM > 1100;
   const hot = t === 'desert' || /desert|arid|dry/.test(clim);
   if (hot) return { walls: ['adobe'], mats: ['flat'], roofs: ['flat'], storeys: big ? [1, 3] : [1, 2] };
-  if (cold || t === 'mountains') return { walls: ['stone', 'stone', 'log'], mats: ['slate', 'stone', 'turf'], roofs: ['gable', 'gable', 'hip'], storeys: big ? [1, 2] : [1, 1] };
+  if (cold || t === 'mountains') return { walls: ['stone', 'stone', 'log'], mats: ['slate', 'stone', 'turf'], roofs: ['gable', 'gable', 'hip'], storeys: big ? [1, 3] : [1, 2] };
   if (t === 'jungle' || /tropic|humid/.test(clim)) return { walls: ['timber', 'plaster'], mats: ['thatch'], roofs: ['hip', 'hip', 'gable'], storeys: [1, 1] };
   if (t === 'swamp') return { walls: ['log', 'timber'], mats: ['thatch', 'shingle'], roofs: ['gable'], storeys: [1, 1] };
-  if (t === 'forest') return { walls: ['log', 'log', 'timber'], mats: ['shingle', 'shingle', 'thatch'], roofs: ['gable', 'gable', 'hip'], storeys: big ? [1, 2] : [1, 1] };
+  if (t === 'forest') return { walls: ['log', 'log', 'timber'], mats: ['shingle', 'shingle', 'thatch'], roofs: ['gable', 'gable', 'hip'], storeys: big ? [1, 3] : [1, 2] };
   if (t === 'coast' || s.site.coast) return { walls: ['plaster', 'stone', 'timber'], mats: ['slate', 'tile', 'thatch'], roofs: ['gable', 'hip'], storeys: big ? [2, 3] : [1, 2] };
   if (big) return { walls: ['timber', 'timber', 'stone', 'brick', 'plaster'], mats: ['slate', 'tile', 'tile', 'shingle'], roofs: ['gable', 'gable', 'gable', 'hip'], storeys: [2, 3] };
   return { walls: ['timber', 'timber', 'stone', 'plaster'], mats: ['thatch', 'thatch', 'thatch', 'shingle', 'slate'], roofs: ['gable', 'gable', 'gable', 'hip'], storeys: [1, 2] };

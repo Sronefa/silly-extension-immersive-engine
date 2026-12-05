@@ -82,7 +82,9 @@ function paintL(b: BuildingDef, wing: { dn: number; w1: number }, scale: number)
   const door = b.door ? (b.door.side === '+x' ? { side: '+x' as const, u: b.door.u - dn } : b.door) : null;
   const main = paintBlock({ ...b, size: [D - dn, W], door }, scale, true);
   const wingRoof = b.roof === 'hip' ? 'hip' : b.roof === 'gable-x' ? 'gable-y' : 'gable-x';
-  const back = paintBlock({ ...b, size: [dn, w1], door: null, roof: wingRoof, storeys: Math.max(1, b.storeys - (rng(b.seed * 17 + 1)() < 0.6 ? 1 : 0)), use: b.use === 'tavern' || b.use === 'shop' ? 'home' : b.use, seed: b.seed + 7919 }, scale, true);
+  const wingStoreys = Math.max(1, b.storeys - (rng(b.seed * 17 + 1)() < 0.6 ? 1 : 0));
+  // A lower wing's chimney would stand alone above the main roof, its foot hidden: it has none.
+  const back = paintBlock({ ...b, size: [dn, w1], door: null, roof: wingRoof, storeys: wingStoreys, use: b.use === 'tavern' || b.use === 'shop' ? 'home' : b.use, seed: b.seed + 7919 }, scale, true, wingStoreys >= b.storeys);
   // The main block stands dn meters south of the origin, the wing (W - w1) meters east: their origins on screen.
   const mx = -dn * 32;
   const my = dn * 16;
@@ -116,7 +118,7 @@ function paintL(b: BuildingDef, wing: { dn: number; w1: number }, scale: number)
   return finish(ctx, out, scale);
 }
 
-function paintBlock(b: BuildingDef, scale: number, part = false): Painted {
+function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = true): Painted {
   const r = rng(b.seed * 7 + 13);
   const W = b.size[1];
   const D = b.size[0];
@@ -134,7 +136,7 @@ function paintBlock(b: BuildingDef, scale: number, part = false): Painted {
   const tower = b.use === 'temple' && !flat && Math.min(W, D) >= 4 ? Math.min(3, Math.max(2, Math.min(W, D) * 0.5)) : 0;
   const towerTop = E + rise + 2.6;
   const spire = tower * 1.7;
-  const chimney = tower || b.walls === 'adobe' ? false : b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
+  const chimney = tower || !chimneyOk || b.walls === 'adobe' ? false : b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
   // Canvas: from the west corner (overhang) to the east corner, from the chimney top to the south corner.
   const top = Math.max(E + rise + (chimney ? 1.4 : 0.6) + 0.6, tower ? towerTop + spire + 0.8 : 0);
   const left = Math.ceil(((D + o + 0.6) * 32) / 4) * 4;
@@ -383,6 +385,61 @@ function paintBlock(b: BuildingDef, scale: number, part = false): Painted {
     ctx.lineWidth = 0.8;
     pathOf(ctx, outline);
     ctx.stroke();
+  }
+
+  // 2b. A chalet balcony on an upper log storey: a plank deck on brackets, a railing of cut boards, flower boxes.
+  if (b.walls === 'log' && b.storeys >= 2 && !flat && rng(b.seed * 17 + 9)() < 0.7) {
+    const f: 'S' | 'E' = W >= D ? 'S' : 'E';
+    const len = f === 'S' ? W : D;
+    const at = (a: number, out: number, z: number): Pt => (f === 'S' ? p3([a, D + out, z]) : p3([W + out, a, z]));
+    const a0 = Math.max(0.4, len * 0.18);
+    const a1 = Math.min(len - 0.4, len * 0.82);
+    const dp = 0.75;
+    const rail = 0.95;
+    const wood = shade(timber, 0.32);
+    for (let s2 = 1; s2 < b.storeys; s2++) {
+      const z = s2 * STOREY_M;
+      // Brackets under the deck.
+      ctx.strokeStyle = shade(timber, -0.2);
+      ctx.lineWidth = 1.6;
+      for (const a of [a0 + 0.15, (a0 + a1) / 2, a1 - 0.15]) {
+        const [x0, y0] = at(a, 0, z - 0.7);
+        const [x1, y1] = at(a, dp - 0.08, z - 0.08);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+      // Shadow on the wall under the deck, then the deck and its front edge.
+      poly(ctx, [at(a0, 0, z - 0.05), at(a1, 0, z - 0.05), at(a1, 0, z - 0.75), at(a0, 0, z - 0.75)], rgba('#000000', 0.25));
+      poly(ctx, [at(a0, 0, z), at(a1, 0, z), at(a1, dp, z), at(a0, dp, z)], shade(wood, 0.15), rgba(INK, 0.5), 0.6);
+      poly(ctx, [at(a0, dp, z), at(a1, dp, z), at(a1, dp, z - 0.14), at(a0, dp, z - 0.14)], shade(wood, -0.15), rgba(INK, 0.6), 0.6);
+      // The far end's railing, then the front railing of flat boards with a heart cut now and then.
+      const board = (a: number, out: number, w: number, side: boolean) => {
+        const q = side
+          ? [at(a, out, z), at(a, out + w, z), at(a, out + w, z + rail - 0.1), at(a, out, z + rail - 0.1)]
+          : [at(a, out, z), at(a + w, out, z), at(a + w, out, z + rail - 0.1), at(a, out, z + rail - 0.1)];
+        poly(ctx, q, jitter(wood, r, 0.06), rgba(INK, 0.55), 0.5);
+      };
+      for (let o2 = 0.05; o2 < dp - 0.05; o2 += 0.16) board(a0, o2, 0.11, true);
+      for (let a = a0 + 0.03; a < a1 - 0.08; a += 0.16) board(a, dp, 0.12, false);
+      for (let o2 = 0.05; o2 < dp - 0.05; o2 += 0.16) board(a1, o2, 0.11, true);
+      // Hand rail.
+      poly(ctx, [at(a0, dp, z + rail - 0.12), at(a1, dp, z + rail - 0.12), at(a1, dp, z + rail), at(a0, dp, z + rail)], shade(wood, 0.2), rgba(INK, 0.6), 0.6);
+      poly(ctx, [at(a1, 0, z + rail - 0.12), at(a1, dp, z + rail - 0.12), at(a1, dp, z + rail), at(a1, 0, z + rail)], shade(wood, 0.05), rgba(INK, 0.6), 0.6);
+      // Flower boxes hung on the rail, spilling red and pink.
+      const blooms = ['#d8343c', '#e86a9a', '#f0f0f0', '#e84a5a'];
+      for (let a = a0 + 0.3; a < a1 - 0.7; a += 1.4) {
+        poly(ctx, [at(a, dp + 0.02, z + rail - 0.3), at(a + 0.8, dp + 0.02, z + rail - 0.3), at(a + 0.8, dp + 0.02, z + rail - 0.05), at(a, dp + 0.02, z + rail - 0.05)], '#6a4226', rgba(INK, 0.6), 0.5);
+        for (let k = 0; k < 14; k++) {
+          const [x, y] = at(a + r() * 0.8, dp + 0.05, z + rail - 0.05 + r() * 0.22 - (k > 10 ? 0.35 : 0));
+          ctx.fillStyle = k % 3 === 0 ? '#3e6a2a' : blooms[Math.floor(r() * blooms.length)]!;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.8 + r() * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
   }
 
   // 3. Flat roofs: the roof top inside the parapet, beam ends, a ladder or an awning.
