@@ -298,8 +298,9 @@ export class TownLife {
     const r = h ? this.personIn(h.view, h.day, id) : undefined;
     if (!h || !r) return null;
     const w = whereabouts(h.view, r, h.day);
-    const met = !!world.npcs[r.npcId ?? npcIdOf(r.id)];
-    return greetLine(r, w.activity, h.day, { ...this.facts(world, h.view), met }, this.roll);
+    const npcId = r.npcId ?? npcIdOf(r.id);
+    const met = !!world.npcs[npcId];
+    return greetLine(r, w.activity, h.day, { ...this.facts(world, h.view), met, feel: met ? feelOf(world, npcId) : null }, this.roll);
   }
 
   chat(world: Readonly<World>, a: string, b: string, at: [number, number]): ChatLine[] {
@@ -558,4 +559,25 @@ function hashOf(s: string): number {
   let h = 7;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return h;
+}
+
+/** How a story person feels about the player: their bond first, then the mood of what they remember last. */
+function feelOf(world: Readonly<World>, npcId: string): TalkFacts['feel'] {
+  const b = world.people.bonds[`${npcId}>${PLAYER}`]?.axes;
+  if (b) {
+    if (b.fear >= 40) return 'afraid';
+    if (b.trust <= -35 || b.affection <= -35) return b.respect <= -20 ? 'angry' : 'cold';
+    if (b.obligation >= 30) return 'grateful';
+    if (b.affection >= 30 || b.trust >= 40) return 'warm';
+  }
+  const eps = world.people.minds[npcId]?.episodes ?? [];
+  const last = [...eps].reverse().find((e) => (e.about === PLAYER || e.who.includes(PLAYER)) && e.importance >= 3);
+  if (!last) return null;
+  const e = last.emotion.toLowerCase();
+  if (/grateful|thankful|relieved/.test(e)) return 'grateful';
+  if (/afraid|scared|terrified|fear/.test(e)) return 'afraid';
+  if (/angry|furious|insulted|betrayed|resent/.test(e)) return 'angry';
+  if (/happy|fond|charmed|pleased|warm/.test(e)) return 'warm';
+  if (/wary|suspicious|annoyed|cold/.test(e)) return 'cold';
+  return null;
 }

@@ -142,6 +142,9 @@ describe('known faces', () => {
     expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, fame: 50, standing: -70 }, () => 0)).toMatch(/spits|walking|did|welcome/i);
     expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, wanted: true }, () => 0)).toMatch(/notice|poster/i);
     expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, met: true }, () => 0)).toMatch(/again|back|you/i);
+    // Someone who remembers what passed between you greets you by how they feel.
+    expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, met: true, feel: 'grateful' }, () => 0)).toMatch(/forgotten|owe|welcome/i);
+    expect(greetLine(r, { ...a, kind: 'home' }, day(9), { ...base, met: true, feel: 'afraid' }, () => 0)).toMatch(/trouble|eyes|good day/i);
     const [x, y] = v.people.filter((p) => p.stage === 'adult');
     const lines = smallTalk(x!, y!, day(15), { ...base, fame: 40, standing: -30, said: ['the stranger burned the mill'] }, () => 0);
     expect(lines.length).toBe(2);

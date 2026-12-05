@@ -27,6 +27,8 @@ export interface TalkFacts {
   wanted?: boolean;
   /** This person has met the player before (a story person now). */
   met?: boolean;
+  /** How this person feels about the player, from their bond and what they remember of them. */
+  feel?: 'warm' | 'cold' | 'afraid' | 'grateful' | 'angry' | null;
 }
 
 /** A chance source in [0, 1). */
@@ -68,6 +70,15 @@ const WORK_LINES: Partial<Record<Activity['kind'], string[]>> = {
   festival: ['Isn’t it grand?', 'Have you tried the honey cakes?', 'Dance with me!'],
 };
 
+/** A greeting from someone who met the player before, by how they feel about them. */
+const FEEL: Record<NonNullable<TalkFacts['feel']>, string[]> = {
+  warm: ['There you are! Good to see you again.', 'Ah, my friend! Well met.', '*waves* Come by later, will you?'],
+  grateful: ['I haven’t forgotten what you did for me.', 'Bless you, truly. I still owe you.', 'You’re always welcome under my roof.'],
+  cold: ['Hm. You.', '*nods stiffly*', 'Keep to your business and I’ll keep to mine.'],
+  afraid: ['*flinches* Please, I don’t want any trouble.', '*hurries past without meeting your eyes*', 'G-good day...'],
+  angry: ['You’ve a nerve, showing your face here.', 'I remember you. Walk on.', '*glares and says nothing*'],
+};
+
 /** A word or two to the player as they pass. Null when they say nothing (most people, most of the time). */
 export function greetLine(r: Resident, a: Activity, c: DayContext, f: TalkFacts, p: Pick): string | null {
   const child = r.stage === 'child';
@@ -90,6 +101,7 @@ export function greetLine(r: Resident, a: Activity, c: DayContext, f: TalkFacts,
   const standing = f.standing ?? 0;
   if (fame >= 25 && standing <= -40 && !child) return one(['*spits on the ground*', 'Keep walking.', 'We know what you did.', 'Not welcome here.'], p);
   if (fame >= 25 && standing >= 40) return one(child ? ['It’s you! Mama talks about you!', 'Are you a hero?'] : ['Good to see you again, friend!', 'Bless you.', 'There’s the one everyone’s talking about!'], p);
+  if (f.met && f.feel && p() < 0.75) return one(FEEL[f.feel], p);
   if (f.met && !child && p() < 0.5) return one(['You again! Good day.', 'Back, are you?', 'Ah, it’s you.'], p);
   const bank: string[] = [];
   if (a.kind === 'stall' && f.cheap.length) bank.push(`${cap(f.cheap[0]!)} is cheap today, come and see!`);
