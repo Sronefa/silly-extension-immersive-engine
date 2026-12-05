@@ -53,6 +53,8 @@ const LEGEND: Record<string, string> = {
   b: 'bridge',
   h: 'house',
   e: 'garden',
+  v: 'field-green',
+  o: 'field-fallow',
 };
 const SOLID = new Set(['W', 'h']);
 
@@ -866,7 +868,14 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
       const pr = Math.floor((row + 1000003) / 22);
       const pc = Math.floor((col + 1000003) / 30);
       const inner = (row + 1000003) % 22 > 1 && (col + 1000003) % 30 > 1;
-      if (inner && !steep && hash2(L.seed + 21, pr, pc) < 0.7) ch = 'f';
+      const crop = hash2(L.seed + 21, pr, pc);
+      if (inner && !steep && crop < 0.75) {
+        // Wheat, greens or a field left to rest; a scarecrow stands in some wheat.
+        ch = crop < 0.4 ? 'f' : crop < 0.6 ? 'v' : 'o';
+        const mr = (row + 1000003) % 22;
+        const mc = (col + 1000003) % 30;
+        if (ch === 'f' && mr === 11 && mc === 15 && hash2(L.seed + 23, pr, pc) < 0.5) prop = 'scarecrow';
+      }
       else if (!inner && r < 0.25) prop = 'bush';
       else if (!inner && r < 0.3) prop = 'grass-tuft';
       break;
@@ -941,6 +950,15 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
   let prop: string | null = r > (t.big ? 0.996 : 0.985) ? (t.terrain === 'desert' && r < 0.992 ? null : treeKind) : r > 0.975 ? (t.terrain === 'desert' ? 'rock' : 'bush') : null;
   // Kitchen gardens behind houses (north of a south-door house).
   for (const h of t.houses) {
+    // The churchyard: rows of graves behind the church and along its far side.
+    if (h.use === 'temple') {
+      const behind = row >= h.r0 - 5 && row <= h.r0 - 2 && col >= h.c0 - 1 && col <= h.c1;
+      const beside = col >= h.c0 - 5 && col <= h.c0 - 2 && row >= h.r0 - 1 && row <= h.r1;
+      if (behind || beside) {
+        const grave = ((row + col) & 1) === 0 && hash2(L.seed + 45, row, col) < 0.85;
+        return { ch: yardGround(t), prop: grave ? 'gravestone' : null, door: null, flat: null };
+      }
+    }
     if (h.side === '-y' && row >= h.r0 - 3 && row <= h.r0 - 2 && col >= h.c0 && col <= h.c1) {
       const gr = hash2(L.seed + 35, h.n, t.row);
       if (gr < 0.55) return { ch: 'e', prop: null, door: null, flat: null };

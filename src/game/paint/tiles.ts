@@ -493,6 +493,36 @@ function mud(ctx: Ctx, p: Params, r: () => number): void {
 function field(ctx: Ctx, p: Params, r: () => number): void {
   const soil = str(p, 'soil', '#6e5034');
   const crop = str(p, 'crop', '#b8a040');
+  if (str(p, 'kind', 'rows') === 'fallow') {
+    // Ploughed and resting: furrows of turned earth, a few weeds.
+    ctx.fillStyle = soil;
+    ctx.fillRect(0, 0, 64, 64);
+    for (let x = 0; x < 64; x += 6) {
+      ctx.fillStyle = shade(soil, -0.18);
+      ctx.fillRect(x, 0, 2, 64);
+      ctx.fillStyle = shade(soil, 0.1);
+      ctx.fillRect(x + 3, 0, 1.5, 64);
+    }
+    ctx.fillStyle = rgba('#5a7a34', 0.8);
+    for (let k = 0; k < 6; k++) ctx.fillRect(r() * 62, r() * 62, 2, 2);
+    return;
+  }
+  if (str(p, 'kind', 'rows') === 'heads') {
+    // Cabbages and greens: rows of round heads on dark soil.
+    ctx.fillStyle = soil;
+    ctx.fillRect(0, 0, 64, 64);
+    for (let x = 5; x < 64; x += 10) {
+      for (let y = 4; y < 64; y += 9) {
+        ctx.fillStyle = jitter(crop, r, 0.12);
+        ctx.beginPath();
+        ctx.arc(x + (r() - 0.5) * 2, y, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rgba(shade(crop, 0.3), 0.8);
+        ctx.fillRect(x - 1, y - 2, 2, 2);
+      }
+    }
+    return;
+  }
   ctx.fillStyle = soil;
   ctx.fillRect(0, 0, 64, 64);
   for (let x = 4; x < 64; x += 8) {

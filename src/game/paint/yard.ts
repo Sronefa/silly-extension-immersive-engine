@@ -315,6 +315,97 @@ const lampPost: PropPainter = (p) => {
   return out;
 };
 
+/** A headstone: weathered stone, rounded or a cross, leaning a little, moss at the foot. */
+const gravestone: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(40, 50, 16);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.3, 0.2);
+  const stone = jitter('#9a968c', r, 0.1);
+  const lean = (r() - 0.5) * 0.25;
+  const cross = r() < 0.3;
+  ctx.save();
+  const [bx, by] = P(ox, oy, 0, 0, 0);
+  ctx.translate(bx, by);
+  ctx.rotate(lean);
+  if (cross) {
+    ctx.fillStyle = stone;
+    ctx.fillRect(-2.5, -36, 5, 36);
+    ctx.fillRect(-10, -28, 20, 5);
+    ctx.fillStyle = rgba('#000000', 0.25);
+    ctx.fillRect(1.5, -36, 1, 36);
+  } else {
+    const w = 13 + r() * 4;
+    const h = 21 + r() * 8;
+    ctx.fillStyle = shade(stone, -0.28);
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 0);
+    ctx.lineTo(w / 2 + 3, -2);
+    ctx.lineTo(w / 2 + 3, -h - 1);
+    ctx.lineTo(w / 2, -h + 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = stone;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2, 0);
+    ctx.lineTo(-w / 2, -h + w / 2);
+    ctx.arc(0, -h + w / 2, w / 2, Math.PI, 0);
+    ctx.lineTo(w / 2, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rgba(INK, 0.5);
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(INK, 0.3);
+    for (let k = 0; k < 3; k++) {
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 2.5, -h + w / 2 + 3 + k * 3);
+      ctx.lineTo(w / 2 - 2.5, -h + w / 2 + 3 + k * 3);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = rgba('#4e6e30', 0.7);
+  ctx.fillRect(-7, -2, 14, 2);
+  ctx.restore();
+  return out;
+};
+
+/** A scarecrow on a pole in a field: straw hat, patched coat, arms out. */
+const scarecrow: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(50, 80, 16);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.25, 0.2);
+  const [x, y] = P(ox, oy, 0, 0, 0);
+  ctx.strokeStyle = '#5a3c22';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y - 66);
+  ctx.moveTo(x - 18, y - 50);
+  ctx.lineTo(x + 18, y - 50);
+  ctx.stroke();
+  const coat = ['#6a4a3a', '#4a5a3a', '#5a4a6a'][Math.floor(r() * 3)]!;
+  poly(ctx, [[x - 16, y - 52], [x + 16, y - 52], [x + 8, y - 30], [x + 9, y - 22], [x - 9, y - 22], [x - 8, y - 30]], coat, rgba(INK, 0.6), 0.6);
+  ctx.fillStyle = shade(coat, 0.25);
+  ctx.fillRect(x - 4, y - 40, 6, 5);
+  ctx.fillStyle = '#d8b860';
+  for (const sx of [-17, 15]) ctx.fillRect(x + sx, y - 51, 3, 5);
+  ctx.fillStyle = '#e0cfa0';
+  ctx.beginPath();
+  ctx.arc(x, y - 58, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c8a050';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 62, 11, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(x - 5, y - 70, 10, 8);
+  ctx.fillStyle = INK;
+  ctx.fillRect(x - 3, y - 59, 1.5, 1.5);
+  ctx.fillRect(x + 1.5, y - 59, 1.5, 1.5);
+  return out;
+};
+
 export const YARD_PROPS: Record<string, PropPainter> = {
   fenceX: fence('x'),
   fenceY: fence('y'),
@@ -327,4 +418,6 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   stoneSmall,
   marketStall,
   lampPost,
+  gravestone,
+  scarecrow,
 };
