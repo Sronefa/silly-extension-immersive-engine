@@ -237,7 +237,9 @@ export class LightField {
           if (x < 0 || y < 0 || x >= g.cols || y >= g.rows) break;
           const t = Math.floor(y) * g.cols + Math.floor(x);
           const hRay = base + s * tan;
-          if (this.surf[Math.floor(y * SUB) * this.w + Math.floor(x * SUB)]! > hRay + 0.05) lit = 0;
+          // The ground itself: a low step only dims (soft edge), a real bank or ledge shades fully.
+          const over = this.surf[Math.floor(y * SUB) * this.w + Math.floor(x * SUB)]! - hRay - 0.05;
+          if (over > 0) lit = Math.min(lit, Math.max(0, 1 - over / 0.8));
           else if (this.top[t]! > hRay && this.bottom[t]! <= hRay) lit = this.bottom[t]! > this.ground[t]! ? 0.25 : 0;
         }
         vis[v * this.w + u] = lit;
