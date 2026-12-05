@@ -186,7 +186,7 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
         const w = s === 0 ? 0.66 : 0.58;
         const h = s === 0 ? 0.86 : 0.78;
         if (openings.some((q) => q.face === face && q.z < z + h && q.z + q.h > z && Math.abs(q.u + q.w / 2 - u) < q.w / 2 + w / 2 + 0.25)) continue;
-        if (s === 0 && b.use === 'smithy' && face !== doorFace && k === 0) continue;
+        if (s === 0 && b.use === 'smithy' && face !== doorFace && (len < 3 ? k === 0 : Math.abs(u - len / 2) < 0.85 + w / 2 + 0.2)) continue;
         if (hall && s === 0) continue;
         if (hall && s === 1 && face === doorFace && Math.abs(u - doorU) < 1.2) continue;
         openings.push({ face, u: u - w / 2, z, w, h, kind: 'window' });
@@ -342,6 +342,41 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
         ctx.fillRect(a, 0.02, 0.025, PLINTH_M - 0.05);
       }
       for (const q of openings.filter((o2) => o2.face === f)) opening(ctx, q, { timber, shutter, stone, wall: wallBase, walls: b.walls, use: b.use }, r);
+      // A smithy's forge opens on its other visible side: a wide doorway, the hearth glowing inside, an anvil.
+      if (b.use === 'smithy' && f !== doorFace && len >= 3) {
+        const u0 = len / 2 - 0.85;
+        const fw = 1.7;
+        const fh = 2.0;
+        const g = linear(ctx, 0, 0, 0, fh);
+        g.addColorStop(0, '#3a1a0a');
+        g.addColorStop(1, '#120c08');
+        ctx.fillStyle = g;
+        ctx.fillRect(u0, 0, fw, fh);
+        const glow = ctx.createRadialGradient(u0 + fw * 0.35, 0.5, 0.05, u0 + fw * 0.35, 0.5, 1.1);
+        glow.addColorStop(0, rgba('#ffc060', 0.95));
+        glow.addColorStop(0.4, rgba('#e06a1a', 0.6));
+        glow.addColorStop(1, rgba('#e06a1a', 0));
+        ctx.fillStyle = glow;
+        ctx.fillRect(u0, 0, fw, fh);
+        // The hearth's coals and the anvil's dark shape in front of them.
+        ctx.fillStyle = '#ffdd88';
+        ctx.fillRect(u0 + fw * 0.2, 0.35, fw * 0.3, 0.06);
+        ctx.fillStyle = '#1a1410';
+        ctx.fillRect(u0 + fw * 0.55, 0.42, 0.42, 0.12);
+        ctx.fillRect(u0 + fw * 0.66, 0.12, 0.16, 0.3);
+        ctx.fillRect(u0 + fw * 0.6, 0.02, 0.3, 0.1);
+        // A heavy timber lintel and posts.
+        ctx.fillStyle = shade(timber, -0.05);
+        ctx.fillRect(u0 - 0.12, fh, fw + 0.24, 0.2);
+        ctx.fillRect(u0 - 0.12, 0, 0.12, fh);
+        ctx.fillRect(u0 + fw, 0, 0.12, fh);
+        // Soot above it.
+        const soot = linear(ctx, 0, fh, 0, fh + 1.2);
+        soot.addColorStop(0, rgba('#000000', 0.35));
+        soot.addColorStop(1, rgba('#000000', 0));
+        ctx.fillStyle = soot;
+        ctx.fillRect(u0, fh + 0.2, fw, 1.2);
+      }
       // A town hall: an open arcade on the ground floor where the market goes on in the rain, a clock over the door.
       if (hall) {
         const n = Math.max(1, Math.floor(len / 1.6));
@@ -1003,6 +1038,11 @@ function paintBlock(b: BuildingDef, scale: number, part = false, chimneyOk = tru
     anchor(`win${k++}${q.face}`, v);
   }
   for (const d of dormerWins) anchor(`win${k++}${d.face}`, d.v);
+  if (b.use === 'smithy') {
+    const ff: 'S' | 'E' = doorFace === 'S' ? 'E' : 'S';
+    const fl = ff === 'S' ? W : D;
+    if (fl >= 3) anchor(`win${k}${ff}`, ff === 'S' ? [fl / 2, D + 0.02, 0.8] : [W + 0.02, fl / 2, 0.8]);
+  }
   out.anchors = anchors;
   return part ? out : finish(ctx, out, scale);
 }
