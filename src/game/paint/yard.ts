@@ -1226,7 +1226,44 @@ const maypole: PropPainter = (_p, seed) => {
   return out;
 };
 
+/** Straw bee skeps on a low wooden stand, a few bees about them. */
+const beehive: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(80, 50, 26);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.45, 0.25);
+  isoBox(ctx, ox, oy, -0.4, -0.15, 0.8, 0.3, 0.3, 0.06, { top: '#7a5634' });
+  for (const x of [-0.36, 0.3]) isoBox(ctx, ox, oy, x, -0.1, 0.06, 0.06, 0, 0.3, { top: '#5e4028' });
+  const n = 1 + Math.floor(r() * 2);
+  for (let i = 0; i < n; i++) {
+    const [cx, cy] = P(ox, oy, n === 1 ? 0 : i === 0 ? -0.2 : 0.2, 0, 0.36);
+    const w = 11;
+    const h = 16;
+    // Coiled straw: a dome in bands.
+    for (let b = 0; b < 5; b++) {
+      const y = cy - (b * h) / 5;
+      const ww = w * Math.cos((b / 5) * Math.PI * 0.45);
+      ctx.fillStyle = shade('#c8a050', b % 2 ? -0.08 : 0.04);
+      ctx.beginPath();
+      ctx.ellipse(cx, y - 2, ww, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#d8b462';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - h + 1, 4.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2a1c10';
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, cy - 1, 2.2, 1.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#2a2010';
+  for (let k = 0; k < 5; k++) ctx.fillRect(ox + (r() - 0.5) * 50, oy - 20 - r() * 24, 1.6, 1.2);
+  return out;
+};
+
 export const YARD_PROPS: Record<string, PropPainter> = {
+  beehive,
   maypole,
   horse,
   ducks,

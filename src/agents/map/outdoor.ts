@@ -1207,6 +1207,7 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
       } else if (inner && !steep && crop < 0.86 && townD < 1200) {
         // An orchard near the village: apple trees in rows in the grass.
         if (mr % 5 === 3 && mc % 5 === 3) prop = 'tree-apple';
+        else if (mr === 2 && mc === 2 && hash2(L.seed + 69, pr, pc) < 0.6) prop = 'beehive';
         else if (r < 0.04) prop = 'grass-tuft';
       }
       else if (!inner && !steep && (mr === 0 || mc === 0) && !(mr === 0 && mc >= 14 && mc <= 15) && !(mc === 0 && mr >= 10 && mr <= 11)) {
@@ -1319,7 +1320,10 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
     }
     if (h.side === '-y' && row >= h.r0 - 3 && row <= h.r0 - 2 && col >= h.c0 && col <= h.c1) {
       const gr = hash2(L.seed + 35, h.n, t.row);
-      if (gr < 0.55) return { ch: 'e', prop: hash2(L.seed + 47, row, col) < 0.7 ? 'veg' : null, door: null, flat: null };
+      if (gr < 0.55) {
+        const v = hash2(L.seed + 47, row, col);
+        return { ch: 'e', prop: v < 0.7 ? 'veg' : v > 0.985 ? 'beehive' : null, door: null, flat: null };
+      }
       // Or the washing hung out behind.
       if (gr > 0.7 && row === h.r0 - 2 && col === h.c0 + 1 && (h.use === 'home' || h.use === 'tavern')) return { ch, prop: 'laundry-x', door: null, flat: null };
     }
