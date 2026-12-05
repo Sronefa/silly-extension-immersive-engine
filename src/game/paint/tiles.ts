@@ -667,8 +667,21 @@ function earthSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
   const base = str(p, 'base', '#6e5034');
   const top = str(p, 'top', '#5f8a3a');
   speckle(ctx, r, base, shade(base, 0.15), shade(base, -0.25), Math.ceil(h * 2), 2);
+  // The turf hangs over the bank in a ragged fringe, with a shadow under it.
+  const fringe = Math.min(h, 4);
+  ctx.fillStyle = rgba(INK, 0.22);
+  ctx.fillRect(0, fringe, 64, Math.min(3, h - fringe));
   ctx.fillStyle = top;
-  ctx.fillRect(0, 0, 64, Math.min(4, h));
+  ctx.fillRect(0, 0, 64, fringe);
+  for (let x = 0; x < 64; x += 1.5 + r() * 2.5) {
+    const len = Math.min(h, fringe + 1 + r() * (h > 12 ? 7 : 3));
+    ctx.fillStyle = jitter(top, r, 0.12);
+    ctx.beginPath();
+    ctx.moveTo(x - 1.2, 0);
+    ctx.lineTo(x + 1.2, 0);
+    ctx.lineTo(x + (r() - 0.5) * 1.5, len);
+    ctx.fill();
+  }
 }
 
 function rockSide(ctx: Ctx, p: Params, r: () => number, h: number): void {
