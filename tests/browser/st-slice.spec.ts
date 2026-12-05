@@ -91,19 +91,29 @@ test('the Tallow Candle: patrons, a soaked stranger noticed, plates for a bed, d
   // The player was put beside Odo, wherever his round had taken him (behind the counter at times, where the
   // hearth cannot be reached from); walk over from the middle of the room, as a player would.
   // (A spot in front of the hearth that has a way to it: the nearest free tile can be a pocket behind the bar.)
-  await page.evaluate(`(() => {
+  // Every open tile of the room, nearest the hearth first (the hearth can stand on any wall, so no one direction).
+  const placed = await page.evaluate(`(() => {
     const s = ${G}.session;
-    const pr = s.grid.props.find((p) => /hearth/.test(p.id));
-    for (let d = 2; d <= 6; d++)
-      for (const dc of [0, -1, 1, -2, 2]) {
-        const f = s.nearestFree(s.player, pr.c + 0.5 + dc, pr.r + 0.5 + d, 1);
-        if (!f) continue;
-        s.placePlayer(f.x, f.y);
-        // The same test the verb makes: a spot beside the hearth with a way to it.
-        const spot = s.approach({ kind: 'prop', index: pr.index });
-        if (spot && s.goTo(spot.x, spot.y)) { s.stop(); return; }
+    const g = s.grid;
+    const pr = g.props.find((p) => /hearth/.test(p.id));
+    const tiles = [];
+    for (let r = 0; r < g.rows; r++)
+      for (let c = 0; c < g.cols; c++) {
+        const d = Math.hypot(c - pr.c, r - pr.r);
+        if (g.walk[r * g.cols + c] && d >= 1.5) tiles.push([d, c + 0.5, r + 0.5]);
       }
+    tiles.sort((a, b) => a[0] - b[0]);
+    for (const [, x, y] of tiles) {
+      const f = s.nearestFree(s.player, x, y, 0);
+      if (!f) continue;
+      s.placePlayer(f.x, f.y);
+      // The same test the verb makes: a spot beside the hearth with a way to it.
+      const spot = s.approach({ kind: 'prop', index: pr.index });
+      if (spot && s.goTo(spot.x, spot.y)) { s.stop(); return true; }
+    }
+    return false;
   })()`);
+  expect(placed).toBe(true);
   await onProp(page, 'hearth', 'x:log');
   await expect(toast(page)).toContainText('set a log on the fire', { timeout: 15_000 });
   await expect.poll(() => page.evaluate(`${G}.renderer.lightLevels.fire`), { timeout: 5_000 }).toBeGreaterThan(0.95);
