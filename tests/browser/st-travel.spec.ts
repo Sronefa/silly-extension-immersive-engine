@@ -75,6 +75,8 @@ test('a journey is walked in engine beats, shown on the strip and the map', asyn
   await strip.locator('summary').first().click();
 
   // A beat on the road: the engine walks one hour; the narrator's five hours are dropped.
+  // Mild weather: a live rain front could stop the beat early (seed-dependent).
+  await page.evaluate(() => (window as unknown as { ImmersiveEngine: { app: { act(p: unknown[]): unknown } } }).ImmersiveEngine.app.act([{ type: 'weather.set', payload: { mode: 'mild' } }]));
   const before = (await world(page)).clock.seconds;
   await send(page, 'I walk on. road 3', 9);
   let log = await stubLog();
