@@ -86,6 +86,8 @@
     "merlons": { "name": "battlements", "material": "dressed stone", "heightM": 0.55, "block": true, "verbs": ["look out"], "art": { "paint": "merlons" } },
     "bollard": { "name": "bollard", "material": "tarred oak", "heightM": 0.5, "block": true, "verbs": ["sit on"], "art": { "paint": "bollard" } },
     "boat": { "name": "rowing boat", "material": "planks", "heightM": 0.6, "block": true, "verbs": ["look in", "climb in"], "art": { "paint": "boat" } },
+    "standing-stone": { "name": "standing stone", "material": "weathered granite", "heightM": 2.4, "block": true, "verbs": ["touch it", "look at the carvings"], "art": { "paint": "standingStone" } },
+    "campfire": { "name": "old fire ring", "material": "blackened stones", "heightM": 0.2, "block": false, "verbs": ["feel the ashes"], "art": { "paint": "campfire" } },
     "veg": { "name": "vegetable rows", "material": "cabbages and leeks", "heightM": 0.3, "block": false, "verbs": ["pull one up", "weed"], "art": { "paint": "veg" } },
     "woodpile": { "name": "woodpile", "material": "split logs", "heightM": 0.7, "climb": true, "weightKg": 300, "verbs": ["take a log", "hide behind", "sit"], "seatM": 0.6, "art": { "paint": "woodpile" } },
     "haystack": { "name": "haystack", "material": "hay", "heightM": 1.7, "weightKg": 400, "fade": true, "verbs": ["hide in", "lie in", "pull some hay"], "art": { "paint": "haystack" } },

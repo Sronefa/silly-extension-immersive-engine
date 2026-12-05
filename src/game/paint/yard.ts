@@ -458,6 +458,82 @@ const boat: PropPainter = (p, seed) => {
   return out;
 };
 
+/** A standing stone: a tall weathered slab leaning a little, lichen on it, grass worn at its foot. */
+const standingStone: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(70, 110, 26);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.4, 0.3);
+  const base = jitter(str(p, 'stone', '#8e8a80'), r, 0.06);
+  const H = 1.9 + r() * 0.8;
+  const lean = (r() - 0.5) * 0.25;
+  const w = 0.32 + r() * 0.12;
+  const t = 0.22;
+  const pt = (x: number, y: number, z: number) => P(ox, oy, x + lean * z, y, z);
+  // Front (south) face, east face, a rounded top.
+  const fs: [number, number][] = [pt(-w, t, 0), pt(w, t, 0), pt(w * 0.8, t * 0.8, H * 0.95), pt(0, t * 0.7, H), pt(-w * 0.85, t * 0.8, H * 0.9)];
+  poly(ctx, fs, base, rgba(INK, 0.6), 0.9);
+  const es: [number, number][] = [pt(w, t, 0), pt(w, -t, 0), pt(w * 0.8, -t * 0.8, H * 0.92), pt(w * 0.8, t * 0.8, H * 0.95)];
+  poly(ctx, es, shade(base, -0.25), rgba(INK, 0.6), 0.9);
+  poly(ctx, [pt(-w * 0.85, t * 0.8, H * 0.9), pt(0, t * 0.7, H), pt(w * 0.8, t * 0.8, H * 0.95), pt(w * 0.8, -t * 0.8, H * 0.92), pt(0, -t * 0.7, H * 0.98)], shade(base, 0.12), rgba(INK, 0.5), 0.8);
+  // Weathering streaks and lichen.
+  for (let i = 0; i < 5; i++) {
+    const a = pt(-w + r() * w * 1.6, t, H * (0.2 + r() * 0.7));
+    ctx.strokeStyle = rgba('#000000', 0.12);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(a[0] + (r() - 0.5) * 2, a[1] + 8 + r() * 10);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = pt(-w + r() * w * 1.7, t, H * r() * 0.9);
+    ctx.fillStyle = rgba(r() < 0.6 ? '#b8b860' : '#d8d0a0', 0.45);
+    ctx.beginPath();
+    ctx.arc(a[0], a[1], 1.5 + r() * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return out;
+};
+
+/** An old fire ring: a circle of blackened stones, ash and a few charred ends. */
+const campfire: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(70, 26, 26);
+  const { ox, oy } = out;
+  const [cx, cy] = P(ox, oy, 0, 0, 0);
+  ctx.fillStyle = rgba('#2a2420', 0.7);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 16, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = rgba('#9a948a', 0.5);
+  ctx.beginPath();
+  ctx.ellipse(cx + 1, cy, 9, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#2a1a10';
+  ctx.lineWidth = 2.2;
+  for (let i = 0; i < 3; i++) {
+    const a = r() * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(a) * 8, cy - Math.sin(a) * 3);
+    ctx.lineTo(cx + Math.cos(a) * 8, cy + Math.sin(a) * 3);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const x = cx + Math.cos(a) * 17;
+    const y = cy + Math.sin(a) * 8.5;
+    ctx.fillStyle = jitter('#6a6660', r, 0.1);
+    ctx.beginPath();
+    ctx.ellipse(x, y - 1.5, 3.6, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(INK, 0.4);
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+  }
+  return out;
+};
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -816,6 +892,8 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   picketX: picket('x'),
   picketY: picket('y'),
   veg,
+  standingStone,
+  campfire,
   bollard,
   boat,
   merlons,

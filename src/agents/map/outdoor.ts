@@ -252,6 +252,15 @@ interface Lands {
   signs: [number, number][];
   /** The sea off coastal places. */
   seas: Sea[];
+  /** Things to find out in the wild: standing stones, a ruined tower, a woodcutters' camp. */
+  marks: Mark[];
+}
+
+interface Mark {
+  kind: 'stones' | 'ruin' | 'camp';
+  row: number;
+  col: number;
+  R: number;
 }
 
 /** The sea off a coastal place: seaward direction (cols, rows), and how far out from its centre the shore runs. */
@@ -653,6 +662,105 @@ function farmsteads(seed: number, sites: SiteAt[], towns: Town[], ways: Way[], r
   return out;
 }
 
+const MARK_CELL = 520;
+
+/**
+ * Things to come upon out in the wild, a few in every few square kilometers, away from villages, roads and
+ * water: a ring of standing stones on open ground, the broken walls of an old tower in the hills and mountains,
+ * a woodcutters' clearing in the forest. The land they are in decides which.
+ */
+function landmarks(seed: number, sites: SiteAt[], towns: Town[], ways: Way[], riverD: (x: number, y: number) => number, seaAt: (x: number, y: number) => number): Mark[] {
+  const out: Mark[] = [];
+  const seen = new Set<string>();
+  for (const s of sites) {
+    if (isTown(s)) continue;
+    const local = sites.filter((o) => Math.abs(o.col - s.col) < 2600 && Math.abs(o.row - s.row) < 2600);
+    const localTowns = towns.filter((t) => Math.abs(t.col - s.col) < 1600 && Math.abs(t.row - s.row) < 1600);
+    const localWays = ways.filter((w) => distTo(w.line, s.col, s.row).d < 1700);
+    const g0x = Math.floor((s.col - 1100) / MARK_CELL);
+    const g0y = Math.floor((s.row - 1100) / MARK_CELL);
+    for (let gy = g0y; gy <= g0y + Math.ceil(2200 / MARK_CELL); gy++) {
+      for (let gx = g0x; gx <= g0x + Math.ceil(2200 / MARK_CELL); gx++) {
+        const key = `${gx}:${gy}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const col = Math.round((gx + 0.2 + hash2(seed + 71, gx, gy) * 0.6) * MARK_CELL);
+        const row = Math.round((gy + 0.2 + hash2(seed + 72, gx, gy) * 0.6) * MARK_CELL);
+        let near = s;
+        let nd = Infinity;
+        for (const o of local) {
+          const d = Math.hypot(o.col - col, o.row - row);
+          if (d < nd) {
+            nd = d;
+            near = o;
+          }
+        }
+        if (nd > 1400 || isTown(near)) continue;
+        const t = near.site.terrain;
+        const k = hash2(seed + 73, gx, gy);
+        const kind: Mark['kind'] | null =
+          t === 'forest' || t === 'jungle' ? (k < 0.4 ? 'camp' : k < 0.52 ? 'stones' : null)
+          : t === 'hills' || t === 'mountains' ? (k < 0.3 ? 'ruin' : k < 0.5 ? 'stones' : null)
+          : t === 'plains' || t === 'farmland' || t === 'tundra' || t === 'coast' ? (k < 0.22 ? 'stones' : k < 0.36 ? 'ruin' : null)
+          : t === 'desert' || t === 'swamp' ? (k < 0.2 ? 'ruin' : null)
+          : null;
+        if (!kind) continue;
+        const R = kind === 'stones' ? 8 : kind === 'ruin' ? 7 : 10;
+        if (localTowns.some((tw) => Math.hypot(tw.col - col, tw.row - row) < tw.R + R + 40)) continue;
+        if (localWays.some((w) => distTo(w.line, col, row).d < R + 12) || riverD(col, row) < R + 14 || seaAt(col, row) > -R - 10) continue;
+        out.push({ kind, row, col, R });
+      }
+    }
+  }
+  return out;
+}
+
+/** What a landmark puts on one tile of the wild (changes the tile in place). */
+function markTile(L: Lands, m: Mark, row: number, col: number, tile: Tile): void {
+  const dx = col + 0.5 - m.col;
+  const dy = row + 0.5 - m.row;
+  const d = Math.hypot(dx, dy);
+  const h = hash2(L.seed + 75, row, col);
+  if (d > m.R) return;
+  if (m.kind === 'stones') {
+    // A ring of nine stones on short grass, one fallen; a flat stone in the middle.
+    tile.prop = null;
+    if (tile.ch !== 'n' && tile.ch !== 'a') tile.ch = d < m.R - 1 ? 'y' : tile.ch;
+    if (Math.round(dx) === 0 && Math.round(dy) === 0) tile.prop = 'rock';
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + hash2(L.seed + 76, m.row, m.col);
+      if (Math.floor(m.col + Math.cos(a) * 5.5) === col && Math.floor(m.row + Math.sin(a) * 5.5) === row) tile.prop = i === 4 ? 'stone-small' : 'standing-stone';
+    }
+    return;
+  }
+  if (m.kind === 'ruin') {
+    // The stump of a round tower: broken walls standing to different heights, a gap where the door was, rubble.
+    const ground = q(groundM(L, m.col, m.row));
+    if (d >= 2.4 && d < 3.6) {
+      const a = Math.atan2(dy, dx);
+      const door = Math.abs(((a - 1.2 + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.45;
+      const tall = Math.round(fbm(L.seed + 77, Math.cos(a) * 9, Math.sin(a) * 9, 3) * 16) - 3;
+      if (!door && tall > 0) {
+        tile.ch = 'F';
+        tile.flat = ground + tall;
+        tile.prop = null;
+        return;
+      }
+    }
+    tile.prop = d < 6 && h < 0.18 ? 'stone-small' : d < 6.5 && h > 0.94 ? 'rock' : tile.prop && /^tree/.test(tile.prop) && d < 5 ? null : tile.prop;
+    if (d < 2.4) tile.ch = h < 0.5 ? 'd' : tile.ch;
+    return;
+  }
+  // The woodcutters' clearing: trees felled to stumps, logs and a woodpile, a cart, a fire ring.
+  tile.prop = null;
+  tile.ch = h < 0.25 ? 'd' : 'g';
+  if (Math.round(dx) === 0 && Math.round(dy) === 0) tile.prop = 'campfire';
+  else if (Math.round(dx) === 3 && Math.round(dy) === -2) tile.prop = 'woodpile';
+  else if (Math.round(dx) === -3 && Math.round(dy) === 2) tile.prop = 'cart';
+  else if (Math.round(dx) === -2 && Math.round(dy) === -3) tile.prop = 'log';
+  else if (d > 3 && h > 0.8) tile.prop = h > 0.93 ? 'log' : 'stump';
+}
+
 function farmOf(seed: number, gx: number, gy: number, row: number, col: number, s: SiteAt): Town {
   const R = 16;
   const ts = hashSeed(`${seed}:farm:${gx}:${gy}`);
@@ -770,10 +878,11 @@ function lands(world: Readonly<World>): Lands {
   }
   const riverD = (x: number, y: number) => rivers.reduce((m, rv) => Math.min(m, distTo(rv.line, x, y).d), Infinity);
   const seas = seasOf(seed, sites);
-  const seaAt = (x: number, y: number) => seaS({ seed, sites, ways, rivers, towns: [], signs, seas }, x, y);
+  const seaAt = (x: number, y: number) => seaS({ seed, sites, ways, rivers, towns: [], signs, seas, marks: [] }, x, y);
   const towns = [...townSites.values()].map((s) => townOf(s, seed, roadDirs.get(s.site.placeId), riverD, seas.find((q) => q.id === s.site.placeId) ?? null, seaAt));
   towns.push(...farmsteads(seed, sites, towns, ways, riverD));
-  return { seed, sites, ways, rivers, towns, signs, seas };
+  const marks = landmarks(seed, sites, towns, ways, riverD, seaAt);
+  return { seed, sites, ways, rivers, towns, signs, seas, marks };
 }
 
 /* ---------- the sea ---------- */
@@ -1267,6 +1376,7 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
     }
   }
   const tile = wild(L, row, col, steep);
+  for (const m of L.marks) if (Math.abs(row - m.row) <= m.R && Math.abs(col - m.col) <= m.R) markTile(L, m, row, col, tile);
   // Rivers: deep in the middle, shallow at the banks, the water flat in its bed.
   const { river, d: near } = nearestRiver(L, col + 0.5, row + 0.5);
   const { way, d: wayD } = nearestWay(L, col + 0.5, row + 0.5);
@@ -1344,6 +1454,7 @@ function localLands(L: Lands, cx: number, cy: number): Lands {
     rivers: L.rivers.filter((rv) => distTo(rv.line, mx, my).d < far + 40),
     signs: L.signs.filter(([r, c]) => Math.hypot(c - mx, r - my) < far + 4),
     seas: L.seas.filter((q) => Math.hypot(q.col - mx, q.row - my) < 5200),
+    marks: L.marks.filter((m) => Math.hypot(m.col - mx, m.row - my) < m.R + far + 2),
   };
 }
 
@@ -1568,7 +1679,7 @@ export class OutdoorService {
     }
     const rows = floor.map((r) => r.join(''));
     const slopes = slope.map((r) => r.join(''));
-    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep').map((p) => `${p.at[0]},${p.at[1]}`));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep' && p.id !== 'campfire').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
       return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);
@@ -1626,6 +1737,14 @@ export class OutdoorService {
       .towns.filter((t) => t.farm && Math.hypot(t.row - at[0], t.col - at[1]) <= r)
       .sort((a, b) => Math.hypot(a.row - at[0], a.col - at[1]) - Math.hypot(b.row - at[0], b.col - at[1]))
       .map((t) => [t.row, t.col]);
+  }
+
+  /** Landmarks in the wild near a point (standing stones, ruins, camps), nearest first. */
+  marksNear(world: Readonly<World>, at: [number, number], r: number): { kind: string; at: [number, number] }[] {
+    return lands(world)
+      .marks.filter((m) => Math.hypot(m.row - at[0], m.col - at[1]) <= r)
+      .sort((a, b) => Math.hypot(a.row - at[0], a.col - at[1]) - Math.hypot(b.row - at[0], b.col - at[1]))
+      .map((m) => ({ kind: m.kind, at: [m.row, m.col] as [number, number] }));
   }
 
   /** Harbour towns near a point: where each one's shore meets its main street [row, col], and the way out to sea. */
