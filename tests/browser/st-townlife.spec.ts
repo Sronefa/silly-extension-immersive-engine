@@ -232,7 +232,8 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
     await play(page);
     await expect(page.getByTestId('iee-game-place')).toContainText('The Anvil', { timeout: 30_000 });
     await page.waitForTimeout(3000);
-    inForge = await townsfolk(page);
+    // Townsfolk, or one met earlier in the street (a story person now, `npc:tl-…`).
+    inForge = (await page.evaluate(`${G}.session.actors.filter((a) => a.id.startsWith('town:') || a.id.startsWith('npc:tl-')).length`)) as number;
     if (inForge) await page.screenshot({ path: `${SHOTS}/townlife-smithy-phone.png` });
     await page.getByTestId('iee-game-leave').click();
   }

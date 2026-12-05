@@ -934,9 +934,9 @@ export class PlaceSession {
       this.walkTo(at.x, at.y);
       return;
     }
-    if (Math.hypot(at.x - p.x, at.y - p.y) <= this.reach(t) && !p.air) return this.perform(t, verb);
+    if (Math.hypot(at.x - p.x, at.y - p.y) <= this.reachFor(t, verb) && !p.air) return this.perform(t, verb);
     const spot = this.approach(t);
-    if ((!spot || !this.goTo(spot.x, spot.y)) && !(t.kind === 'actor' && this.goAcross(at))) return this.onEvent({ type: 'say', text: `You can't get to the ${this.nameOf(t)} from here.` });
+    if ((!spot || !this.goTo(spot.x, spot.y)) && !(t.kind === 'actor' && this.goAcross(at, this.reachFor(t, verb)))) return this.onEvent({ type: 'say', text: `You can't get to the ${this.nameOf(t)} from here.` });
     this.pending = { target: t, verb };
   }
 
@@ -1045,6 +1045,12 @@ export class PlaceSession {
   }
 
   /** How close the player must be to act on a target, in meters. */
+  /** How near you must be to do it: words carry across a counter or a rail, hands do not. */
+  private reachFor(t: Target, verb: string): number {
+    if (t.kind === 'actor' && (verb === 'talk' || verb.startsWith('x:') || verb.startsWith('m:'))) return Math.max(this.reach(t), 2.4);
+    return this.reach(t);
+  }
+
   private reach(t: Target): number {
     const arm = Math.max(0.25, this.player.heightM * 0.55);
     if (t.kind === 'prop') return 0.5 + arm;
@@ -1061,14 +1067,14 @@ export class PlaceSession {
    * Someone out of reach where they stand (behind a counter, across a rail): walk to the nearest spot the player
    * can get to within arm's length of them, so they can be spoken to across it. False when there is none.
    */
-  private goAcross(at: Vec2): boolean {
+  private goAcross(at: Vec2, reach: number): boolean {
     const p = this.player;
     const r = radiusOf(p);
-    const max = this.reach({ kind: 'actor', id: '' }) + 0.55;
+    const max = reach + 0.5;
     const [r0, c0] = tileOf(at.x, at.y);
     const spots: { x: number; y: number; d: number }[] = [];
-    for (let dr = -2; dr <= 2; dr++)
-      for (let dc = -2; dc <= 2; dc++) {
+    for (let dr = -3; dr <= 3; dr++)
+      for (let dc = -3; dc <= 3; dc++) {
         // The point of that tile nearest them, kept off its edges.
         const c = c0 + dc;
         const rr = r0 + dr;
@@ -1130,7 +1136,7 @@ export class PlaceSession {
     if (!job) return;
     const at = this.pointOf(job.target);
     if (!at) return;
-    if (Math.hypot(at.x - this.player.x, at.y - this.player.y) > this.reach(job.target) + 0.6) {
+    if (Math.hypot(at.x - this.player.x, at.y - this.player.y) > this.reachFor(job.target, job.verb) + 0.6) {
       this.onEvent({ type: 'say', text: `You can't reach the ${this.nameOf(job.target)}.` });
       return;
     }
