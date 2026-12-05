@@ -38,6 +38,8 @@ interface Scene {
   zoom?: number;
   /** Out in the wild instead of in a settlement (no houses). */
   wild?: boolean;
+  /** Stand at the nearest lone farmstead (open country only). */
+  farm?: boolean;
   /** A river runs from the settlement to this neighbor (through the village, crossed on bridges). */
   riverTo?: number;
 }
@@ -49,6 +51,7 @@ const SCENES: Scene[] = [
   { name: 'Mossdeep', terrain: 'forest', altM: 180, around: [[0.8, 0, 'forest', 230], [-0.7, 0.4, 'hills', 260], [0, -0.9, 'swamp', 150]] },
   { name: 'Sunspire', terrain: 'desert', altM: 220, walled: true, around: [[0.9, 0.3, 'desert', 300], [-0.8, -0.2, 'desert', 180]] },
   { name: 'Millbrook', terrain: 'farmland', altM: 80, around: [[0.9, -0.3, 'plains', 50], [-0.9, 0.4, 'hills', 150], [0.1, 0.9, 'farmland', 70]], riverTo: 1 },
+  { name: 'Greenacre', terrain: 'farmland', altM: 90, wild: true, farm: true, around: [[0.9, 0.2, 'plains', 70], [-0.8, 0.5, 'farmland', 110], [0.2, -0.9, 'hills', 160]], zoom: 0.55 },
   { name: 'Wildwood', terrain: 'forest', altM: 140, wild: true, around: [[0.6, 0.1, 'swamp', 120], [-0.8, 0.3, 'hills', 240], [0.1, -0.9, 'forest', 180]], river: true, zoom: 0.6 },
   { name: 'Kingsharbor', terrain: 'town', altM: 30, walled: true, around: [[0.9, 0.3, 'coast', 5], [-0.8, -0.2, 'farmland', 60], [0.1, 0.9, 'hills', 140]] },
 ];
@@ -88,6 +91,12 @@ async function toScene(page: Page, s: Scene, k: number): Promise<string> {
   });
   patches.push({ type: 'geo.pos', payload: { x, y } });
   expect(await act(page, patches)).toBeNull();
+  if (s.farm) {
+    // To the nearest farmstead's yard (a little south of it, to see the house and the barn).
+    const farm = (await page.evaluate(`(() => { const a = ${APP}; const w = a.world.value; return a.outdoor.farmsNear(w, [-w.geo.pos.y * 1000, w.geo.pos.x * 1000], 900)[0] ?? null; })()`)) as [number, number] | null;
+    expect(farm).not.toBeNull();
+    expect(await act(page, [{ type: 'geo.pos', payload: { x: farm![1] / 1000, y: -(farm![0] + 6) / 1000 } }])).toBeNull();
+  }
   return VIL.id;
 }
 
@@ -97,7 +106,7 @@ async function openGame(page: Page) {
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
 }
 
-test('the land has height and houses are real buildings, in eight kinds of country', async ({ page }) => {
+test('the land has height and houses are real buildings, in nine kinds of country', async ({ page }) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -129,7 +138,7 @@ test('the land has height and houses are real buildings, in eight kinds of count
       return { lo, hi, slopes, ledges, uses, buildings: s.place.buildings.length, stats: r.stats, keys, player: [s.player.x, s.player.y, s.player.z] };
     })()`)) as { lo: number; hi: number; slopes: number; ledges: number; buildings: number; stats: unknown };
     console.log(s.name, JSON.stringify(info));
-    if (s.wild) expect(info.buildings).toBe(0);
+    if (s.wild) expect(info.buildings).toBe(s.farm ? 2 : 0);
     else expect(info.buildings).toBeGreaterThan(3);
     expect(info.hi - info.lo).toBeGreaterThan(1);
     expect(info.slopes).toBeGreaterThan(30);

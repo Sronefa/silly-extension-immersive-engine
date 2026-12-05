@@ -230,6 +230,8 @@ interface Town {
   plan: { grid: Uint8Array; N0: number; SZ: number };
   /** A river runs through it. */
   wet: boolean;
+  /** A lone farmstead out in the country (no square, no lanes, not a place on the world map). */
+  farm?: boolean;
   /** Level of the square (worked out when first needed). */
   level?: number;
   /** The land it stands on (yards are sand in the desert, snow on the tundra). */
@@ -586,6 +588,80 @@ function townOf(s: SiteAt, seed: number, roads: number[] = [], riverD: (x: numbe
   return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet };
 }
 
+/** Farming country is lived in: lone farmsteads on a loose grid near the farming and grazing sites, away from
+ *  villages, roads and rivers. Each is a farmhouse and a barn round a trodden yard. */
+const FARM_CELL = 230;
+function farmsteads(seed: number, sites: SiteAt[], towns: Town[], ways: Way[], riverD: (x: number, y: number) => number): Town[] {
+  const out: Town[] = [];
+  const seen = new Set<string>();
+  for (const s of sites) {
+    if (isTown(s) || !['farmland', 'plains', 'hills'].includes(s.site.terrain)) continue;
+    const share = s.site.terrain === 'farmland' ? 0.55 : s.site.terrain === 'plains' ? 0.3 : 0.18;
+    const local = sites.filter((o) => Math.abs(o.col - s.col) < 2600 && Math.abs(o.row - s.row) < 2600);
+    const localTowns = towns.filter((t) => Math.abs(t.col - s.col) < 1500 && Math.abs(t.row - s.row) < 1500);
+    const localWays = ways.filter((w) => distTo(w.line, s.col, s.row).d < 1700);
+    const g0x = Math.floor((s.col - 1100) / FARM_CELL);
+    const g0y = Math.floor((s.row - 1100) / FARM_CELL);
+    for (let gy = g0y; gy <= g0y + Math.ceil(2200 / FARM_CELL); gy++) {
+      for (let gx = g0x; gx <= g0x + Math.ceil(2200 / FARM_CELL); gx++) {
+        const key = `${gx}:${gy}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (hash2(seed + 61, gx, gy) > share) continue;
+        const col = Math.round((gx + 0.2 + hash2(seed + 62, gx, gy) * 0.6) * FARM_CELL);
+        const row = Math.round((gy + 0.2 + hash2(seed + 63, gx, gy) * 0.6) * FARM_CELL);
+        // Its own land: the nearest site decides what it is.
+        let near = s;
+        let nd = Infinity;
+        for (const o of local) {
+          const d = Math.hypot(o.col - col, o.row - row);
+          if (d < nd) {
+            nd = d;
+            near = o;
+          }
+        }
+        if (nd > 1300 || isTown(near) || !['farmland', 'plains', 'hills'].includes(near.site.terrain)) continue;
+        if (localTowns.some((t) => Math.hypot(t.col - col, t.row - row) < t.R + 140)) continue;
+        if (localWays.some((w) => distTo(w.line, col, row).d < 26) || riverD(col, row) < 30) continue;
+        out.push(farmOf(seed, gx, gy, row, col, near));
+      }
+    }
+  }
+  return out;
+}
+
+function farmOf(seed: number, gx: number, gy: number, row: number, col: number, s: SiteAt): Town {
+  const R = 16;
+  const ts = hashSeed(`${seed}:farm:${gx}:${gy}`);
+  let rn = 0;
+  const rnd = () => hash2(ts, rn++, 4241);
+  const style = styleOf(s, false);
+  const N0 = R + 4;
+  const SZ = N0 * 2 + 1;
+  const grid = new Uint8Array(SZ * SZ);
+  const at = (r: number, c: number) => (r - row + N0) * SZ + (c - col + N0);
+  // The farmhouse north-west of the yard, door to the yard; the barn east of it, its doors to the yard too.
+  const w1 = 5 + Math.floor(rnd() * 2);
+  const h1 = 4 + Math.floor(rnd() * 2);
+  const house = newHouse({ r0: row - h1 - 2, c0: col - w1 - 1, r1: row - 3, c1: col - 2, door: [row - 2, col - 2 - Math.floor(w1 / 2)], side: '-y' }, rnd, style, true, false);
+  house.use = 'farm';
+  house.storeys = Math.min(house.storeys, 2);
+  const w2 = 4 + Math.floor(rnd() * 2);
+  const h2 = 6 + Math.floor(rnd() * 2);
+  const barn = newHouse({ r0: row - 2, c0: col + 3, r1: row - 3 + h2, c1: col + 2 + w2, door: [row - 3 + h2 + 1, col + 3 + Math.floor(w2 / 2)], side: '-y' }, rnd, style, true, false);
+  barn.use = rnd() < 0.5 ? 'stable' : 'warehouse';
+  barn.storeys = 1;
+  barn.roof = barn.roof === 'flat' ? 'flat' : barn.c1 - barn.c0 >= barn.r1 - barn.r0 ? 'gable-x' : 'gable-y';
+  const houses = [house, barn];
+  houses.forEach((h, i) => {
+    h.n = i;
+    for (let r = h.r0; r <= h.r1; r++) for (let c = h.c0; c <= h.c1; c++) grid[at(r, c)] = 2;
+  });
+  // The trodden yard between them.
+  for (let r = row - 2; r <= row + 4; r++) for (let c = col - 6; c <= col + 2; c++) if (grid[at(r, c)] === 0) grid[at(r, c)] = 3;
+  return { id: `farm:${gx}:${gy}`, name: 'a farmstead', row, col, R, big: false, houses, terrain: s.site.terrain, plan: { grid, N0, SZ }, wet: false, farm: true };
+}
+
 /** A house's build: roof from the local style along its longer side, its use, storeys and seed. */
 function newHouse(h: Pick<House, 'r0' | 'c0' | 'r1' | 'c1' | 'door' | 'side'>, rnd: () => number, style: Style, outskirts: boolean, big: boolean): House {
   const rows = h.r1 - h.r0 + 1;
@@ -671,6 +747,7 @@ function lands(world: Readonly<World>): Lands {
   }
   const riverD = (x: number, y: number) => rivers.reduce((m, rv) => Math.min(m, distTo(rv.line, x, y).d), Infinity);
   const towns = [...townSites.values()].map((s) => townOf(s, seed, roadDirs.get(s.site.placeId), riverD));
+  towns.push(...farmsteads(seed, sites, towns, ways, riverD));
   return { seed, sites, ways, rivers, towns, signs };
 }
 
@@ -797,7 +874,7 @@ function vertexLevel(L: Lands, row: number, col: number): number {
   for (const t of L.towns) {
     const d = Math.hypot(row - t.row, col - t.col);
     if (d > t.R + 3) continue;
-    if (d < 8) return squareOf(L, t);
+    if (d < 8 && !t.farm) return squareOf(L, t);
     // A house's own corners first, then the margin round it (neighbours can stand close in a town).
     for (const h of t.houses) if (row >= h.r0 && row <= h.r1 + 1 && col >= h.c0 && col <= h.c1 + 1) return padOf(L, h);
     for (const h of t.houses) if (row >= h.r0 - 1 && row <= h.r1 + 2 && col >= h.c0 - 1 && col <= h.c1 + 2) return padOf(L, h);
@@ -865,15 +942,16 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
     }
     case 'farmland': {
       // Fields in parcels with grass and hedges between.
-      const pr = Math.floor((row + 1000003) / 22);
-      const pc = Math.floor((col + 1000003) / 30);
-      const inner = (row + 1000003) % 22 > 1 && (col + 1000003) % 30 > 1;
+      // Parcels 22 by 30 m (true modulo: rows are negative north of the map's origin).
+      const pr = Math.floor(row / 22);
+      const pc = Math.floor(col / 30);
+      const mr = row - pr * 22;
+      const mc = col - pc * 30;
+      const inner = mr > 1 && mc > 1;
       const crop = hash2(L.seed + 21, pr, pc);
       if (inner && !steep && crop < 0.75) {
         // Wheat, greens or a field left to rest; a scarecrow stands in some wheat.
         ch = crop < 0.4 ? 'f' : crop < 0.6 ? 'v' : 'o';
-        const mr = (row + 1000003) % 22;
-        const mc = (col + 1000003) % 30;
         if (ch === 'f' && mr === 11 && mc === 15 && hash2(L.seed + 23, pr, pc) < 0.5) prop = 'scarecrow';
       }
       else if (!inner && r < 0.25) prop = 'bush';
@@ -994,7 +1072,7 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
     const d = Math.hypot(row - t.row, col - t.col);
     if (d > t.R + 2) continue;
     const pave = t.big && t.terrain !== 'desert' ? 'c' : 'd';
-    if (d < 7) {
+    if (d < 7 && !t.farm) {
       // The square: the well, and in a town a market stall or two.
       let prop: string | null = row === t.row + 3 && col === t.col + 3 ? 'well' : null;
       if (!prop && t.big && ((row === t.row - 3 && col === t.col - 2) || (row === t.row - 3 && col === t.col + 2))) prop = 'market-stall';
@@ -1370,9 +1448,17 @@ export class OutdoorService {
     };
   }
 
+  /** Lone farmsteads within r tiles of a spot, nearest first: their yards' middles, global [row, col]. */
+  farmsNear(world: Readonly<World>, at: [number, number], r: number): [number, number][] {
+    return lands(world)
+      .towns.filter((t) => t.farm && Math.hypot(t.row - at[0], t.col - at[1]) <= r)
+      .sort((a, b) => Math.hypot(a.row - at[0], a.col - at[1]) - Math.hypot(b.row - at[0], b.col - at[1]))
+      .map((t) => [t.row, t.col]);
+  }
+
   /** What to call where the player stands: the settlement they are in, or the country near a place. */
   private nameAt(world: Readonly<World>, L: Lands, at: [number, number]): string {
-    const town = L.towns.find((t) => Math.hypot(at[0] - t.row, at[1] - t.col) <= t.R + 4);
+    const town = L.towns.find((t) => !t.farm && Math.hypot(at[0] - t.row, at[1] - t.col) <= t.R + 4);
     if (town) return town.name;
     let best: SiteAt | null = null;
     let d = Infinity;
@@ -1391,7 +1477,7 @@ export class OutdoorService {
 /** The settlements' layouts (squares, wells, houses with their doors and uses), for the people who live there. */
 export function townPlans(world: Readonly<World>): TownPlan[] {
   const L = lands(world);
-  return L.towns.map((t) => {
+  return L.towns.filter((t) => !t.farm).map((t) => {
     const story = buildingsOf(world, t.id);
     return {
       id: t.id,
