@@ -4,3 +4,4 @@ playwright-report/
 coverage/
 *.log
 .DS_Store
+.prev/

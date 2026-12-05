@@ -309,7 +309,7 @@ function styleOf(s: SiteAt, big: boolean): Style {
 /** What a story building is, from its name. */
 function useFromName(name: string): string | null {
   const n = name.toLowerCase();
-  if (/\b(inn|tavern|alehouse|taproom|pub|gull|flagon|tankard)\b/.test(n)) return 'tavern';
+  if (/\b(inn|tavern|alehouse|taproom|pub|gull|flagon|tankard)\b/.test(n) || /^the .+ arms$/.test(n)) return 'tavern';
   if (/smith|forge|anvil/.test(n)) return 'smithy';
   if (/bake|bread/.test(n)) return 'bakery';
   if (/temple|church|chapel|shrine|abbey|priory|sanctum/.test(n)) return 'temple';
@@ -382,6 +382,26 @@ function townOf(s: SiteAt, seed: number): Town {
   }
   houses.sort((a, b) => Math.hypot(a.door[0] - row, a.door[1] - col) - Math.hypot(b.door[0] - row, b.door[1] - col) || a.door[0] - b.door[0] || a.door[1] - b.door[1]);
   houses.forEach((h, i) => (h.n = i));
+  // A village has its church a little way from the square (the biggest house there), and farming villages a
+  // windmill out on the edge; a town has a church too.
+  if (houses.length >= 8) {
+    const area = (h: House) => (h.r1 - h.r0 + 1) * (h.c1 - h.c0 + 1);
+    const near = houses.slice(3, Math.max(6, Math.floor(houses.length * 0.45)));
+    const church = near.reduce((a, b) => (area(b) > area(a) ? b : a), near[0]!);
+    church.use = 'temple';
+    church.storeys = 1;
+    church.walls = style.walls.includes('stone') ? 'stone' : church.walls;
+    if (church.roof === 'flat' && style.roofs.some((k) => k !== 'flat')) church.roof = 'hip';
+    const farming = !big && ['farmland', 'plains', 'hills', 'coast', 'town'].includes(s.site.terrain);
+    if (farming) {
+      const edge = houses.slice(Math.floor(houses.length * 0.6)).filter((h) => h.use !== 'temple' && h.r1 - h.r0 >= 3 && h.c1 - h.c0 >= 3);
+      const mill = edge[Math.floor(hash2(ts, 7, 7) * edge.length)];
+      if (mill) {
+        mill.use = 'mill';
+        mill.storeys = 2;
+      }
+    }
+  }
   return { id: s.site.placeId, name: s.place?.name ?? 'a village', row, col, R, big, street, block, houses, terrain: s.site.terrain };
 }
 
@@ -841,6 +861,15 @@ function makeChunk(L: Lands, cx: number, cy: number): Chunk {
 }
 
 /** The story's buildings in a settlement, in the order they get houses (oldest known first, then by name). */
+/** What a house is in the end: the story's building there decides (a plain home when its name says nothing), and
+ *  the village's own church gives way when the story has a temple of its own. */
+function useOf(story: Place[], h: { n: number; use: string }): string {
+  const owner = story[h.n];
+  if (owner) return useFromName(owner.name) ?? (h.use === 'temple' || h.use === 'mill' ? 'home' : h.use);
+  if (h.use === 'temple' && story.some((p) => useFromName(p.name) === 'temple')) return 'home';
+  return h.use;
+}
+
 function buildingsOf(world: Readonly<World>, townId: string): Place[] {
   return Object.values(world.places)
     .filter((p) => p.kind === 'building' && siteOf(world, p.id)?.placeId === townId && p.id !== townId)
@@ -950,8 +979,8 @@ export class OutdoorService {
     }
     const buildings: BuildingInput[] = [];
     for (const h of houses.values()) {
-      const owner = ownerOf(h.town, h.n);
-      const use = (owner && useFromName(owner.name)) ?? h.use;
+      ownerOf(h.town, h.n);
+      const use = useOf(owners.get(h.town)!, h);
       buildings.push({
         at: [h.r0 - r0, h.c0 - c0],
         size: [h.r1 - h.r0 + 1, h.c1 - h.c0 + 1],
@@ -968,7 +997,7 @@ export class OutdoorService {
     }
     const rows = floor.map((r) => r.join(''));
     const slopes = slope.map((r) => r.join(''));
-    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small').map((p) => `${p.at[0]},${p.at[1]}`));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
       return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);
@@ -1054,7 +1083,7 @@ export function townPlans(world: Readonly<World>): TownPlan[] {
       well: [t.row + 3, t.col + 3] as [number, number],
       houses: t.houses.map((h) => {
         const b = story[h.n];
-        const use = (b && useFromName(b.name)) ?? h.use;
+        const use = useOf(story, h);
         return {
           n: h.n,
           door: h.door,

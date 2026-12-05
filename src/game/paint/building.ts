@@ -53,6 +53,7 @@ interface Opening {
 
 /** Paint a building. The result's origin is the north corner of the footprint at the building's floor level. */
 export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
+  if (b.use === 'mill') return paintMill(b, scale);
   const r = rng(b.seed * 7 + 13);
   const W = b.size[1];
   const D = b.size[0];
@@ -66,9 +67,13 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
   // Ridge height above the eave.
   const span = roofKind === 'gable-y' ? W : roofKind === 'hip' ? Math.min(W, D) : D;
   const rise = flat ? 0 : (span / 2) * tanp;
-  const chimney = b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
+  // A church has a bell tower at its front corner (a square stone tower with a spire) instead of a chimney.
+  const tower = b.use === 'temple' && !flat && Math.min(W, D) >= 4 ? Math.min(3, Math.max(2, Math.min(W, D) * 0.5)) : 0;
+  const towerTop = E + rise + 2.6;
+  const spire = tower * 1.7;
+  const chimney = tower ? false : b.use !== 'stable' && b.use !== 'warehouse' && b.use !== 'farm' ? true : r() < 0.3;
   // Canvas: from the west corner (overhang) to the east corner, from the chimney top to the south corner.
-  const top = E + rise + (chimney ? 1.4 : 0.6) + 0.6;
+  const top = Math.max(E + rise + (chimney ? 1.4 : 0.6) + 0.6, tower ? towerTop + spire + 0.8 : 0);
   const left = Math.ceil(((D + o + 0.6) * 32) / 4) * 4;
   const right = (W + o + 0.6) * 32;
   const up = Math.ceil((top * 40 + o * 16 + 8) / 4) * 4;
@@ -346,8 +351,72 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
     }
   }
 
-  // 4. The front slopes, then the verge (the gable's edge) and the ridge.
+  // 3b. A little pitched hood over the street door of a plain house (inns and shops have their porch board).
+  if (b.door && !flat && b.walls !== 'adobe' && !['tavern', 'shop', 'temple', 'hall', 'stable', 'warehouse', 'farm'].includes(b.use) && r() < 0.6) {
+    const pa = doorFace === 'S' ? (a: number, y: number, z: number): Pt => p3([a, D + y, z]) : (a: number, y: number, z: number): Pt => p3([W + y, a, z]);
+    const u = doorU;
+    const hw = 0.7;
+    const zt = 2.62;
+    const zb = 2.32;
+    const out = 0.55;
+    // Two brackets, then the two slopes of the hood (the one toward the light lighter), then its gable.
+    ctx.strokeStyle = timber;
+    ctx.lineWidth = 1.2;
+    for (const k of [-hw + 0.08, hw - 0.08]) {
+      ctx.beginPath();
+      ctx.moveTo(...pa(u + k, 0, zb - 0.45));
+      ctx.lineTo(...pa(u + k, out - 0.08, zb));
+      ctx.stroke();
+    }
+    const hood = jitter(roofBase, r, 0.04);
+    poly(ctx, [pa(u - hw, 0, zb), pa(u - hw, out, zb), pa(u, out, zt), pa(u, 0, zt)], shade(hood, doorFace === 'S' ? 0.08 : -0.1), rgba(INK, 0.7), 0.6);
+    poly(ctx, [pa(u + hw, 0, zb), pa(u + hw, out, zb), pa(u, out, zt), pa(u, 0, zt)], shade(hood, doorFace === 'S' ? -0.12 : -0.28), rgba(INK, 0.7), 0.6);
+    poly(ctx, [pa(u - hw, out, zb), pa(u + hw, out, zb), pa(u, out, zt)], shade(timber, 0.15), rgba(INK, 0.7), 0.6);
+  }
+
+  // 3c. The front slopes.
   for (const pl of planes.front) drawRoof(pl);
+
+  // 3d. Dormers: little gabled windows out of a steep attic roof, on the slope toward the street.
+  const dormerWins: { v: V3; face: 'S' | 'E' }[] = [];
+  if (!flat && (roofKind === 'gable-x' || roofKind === 'gable-y') && rise >= 1.7 && b.storeys <= 2 && ['home', 'tavern', 'shop', 'hall', 'bakery'].includes(b.use) && r() < 0.7) {
+    const along = roofKind === 'gable-x' ? W : D;
+    const half = roofKind === 'gable-x' ? D / 2 : W / 2;
+    const L3 = (u: number, d: number, z: number): V3 => (roofKind === 'gable-x' ? [u, D / 2 + d, z] : [W / 2 + d, u, z]);
+    const roofZ = (d: number) => zr - d * tanp;
+    const dFace = half * 0.62;
+    const z0 = roofZ(dFace);
+    const hgt = 1.05;
+    const n = Math.max(1, Math.min(3, Math.floor(along / 3.2)));
+    const dw = 1.2;
+    const fface: 'S' | 'E' = roofKind === 'gable-x' ? 'S' : 'E';
+    const lit = fface === 'S' ? 0.04 : -0.24;
+    for (let i = 0; i < n; i++) {
+      const a = (along / n) * (i + 0.5) - dw / 2;
+      if (chimney && Math.abs(a + dw / 2 - (roofKind === 'gable-x' ? W * 0.5 : D * 0.5)) < 0.1) continue;
+      const zt = z0 + hgt;
+      const zp = zt + dw * 0.55;
+      if (zp > zr - 0.1) continue;
+      const dBack = (zr - zt) / tanp;
+      const dRidge = (zr - zp) / tanp;
+      const pf = (u: number, z: number) => p3(L3(a + u, dFace, z));
+      // Front wall with its window and gable, then the cheek toward the viewer, then the little roof.
+      poly(ctx, [pf(0, z0 - 0.04), pf(dw, z0 - 0.04), pf(dw, zt), pf(dw / 2, zp), pf(0, zt)], shade(wallBase, lit), rgba(INK, 0.7), 0.6);
+      poly(ctx, [p3(L3(a + dw, dFace, z0 - 0.04)), p3(L3(a + dw, dFace, zt)), p3(L3(a + dw, dBack, zt))], shade(wallBase, lit - 0.25), rgba(INK, 0.6), 0.5);
+      poly(ctx, [pf(0.22, z0 + 0.12), pf(dw - 0.22, z0 + 0.12), pf(dw - 0.22, zt - 0.12), pf(0.22, zt - 0.12)], shade(timber, 0.1));
+      poly(ctx, [pf(0.3, z0 + 0.2), pf(dw - 0.3, z0 + 0.2), pf(dw - 0.3, zt - 0.2), pf(0.3, zt - 0.2)], '#28324a');
+      poly(ctx, [pf(dw / 2 - 0.02, z0 + 0.2), pf(dw / 2 + 0.02, z0 + 0.2), pf(dw / 2 + 0.02, zt - 0.2), pf(dw / 2 - 0.02, zt - 0.2)], shade(timber, 0.1));
+      const ov = 0.12;
+      const L4 = (u: number, d: number, z: number) => p3(L3(a + u, d, z));
+      poly(ctx, [L4(dw + ov, dFace + ov, zt - ov * 0.6), L4(dw / 2, dFace + ov, zp + 0.05), L4(dw / 2, dRidge, zp + 0.05), L4(dw + ov, dBack, zt - ov * 0.6)], shade(roofBase, lit - 0.08), rgba(INK, 0.7), 0.6);
+      poly(ctx, [L4(-ov, dFace + ov, zt - ov * 0.6), L4(dw / 2, dFace + ov, zp + 0.05), L4(dw / 2, dRidge, zp + 0.05), L4(-ov, dBack, zt - ov * 0.6)], shade(roofBase, lit + 0.06), rgba(INK, 0.7), 0.6);
+      // The near slope again on top (it hides the far one where they cross).
+      poly(ctx, [L4(dw + ov, dFace + ov, zt - ov * 0.6), L4(dw / 2, dFace + ov, zp + 0.05), L4(dw / 2, dRidge, zp + 0.05), L4(dw + ov, dBack, zt - ov * 0.6)], shade(roofBase, lit - 0.08), rgba(INK, 0.7), 0.6);
+      dormerWins.push({ v: L3(a + dw / 2, dFace + 0.02, (z0 + zt) / 2), face: fface });
+    }
+  }
+
+  // 4. The verge (the gable's edge) and the ridge.
   if (gableOn) {
     const a: V3 = gableOn === 'E' ? [x1, y0, ze] : [x0, y1, ze];
     const c: V3 = gableOn === 'E' ? [x1, y1, ze] : [x1, y1, ze];
@@ -457,6 +526,97 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
     anchor('smoke', [cx + cw / 2, cy + cw / 2, topZ + 0.1]);
   }
 
+  // 5b. A church's bell tower: square stone, flush with the front corner, belfry openings, a spire.
+  if (tower) {
+    const t = tower;
+    const tx0 = W - t;
+    const ty0 = D - t;
+    const tStone = jitter(stone, r, 0.03);
+    const tz = towerTop;
+    poly(ctx, [p3([tx0, D, 0]), p3([W, D, 0]), p3([W, D, tz]), p3([tx0, D, tz])], shade(tStone, 0.04), rgba(INK, 0.7), 0.7);
+    poly(ctx, [p3([W, ty0, 0]), p3([W, D, 0]), p3([W, D, tz]), p3([W, ty0, tz])], shade(tStone, -0.24), rgba(INK, 0.7), 0.7);
+    // Courses, quoins, the string course under the belfry, and the belfry's arched openings.
+    for (const f of ['S', 'E'] as const) {
+      const A: V3 = f === 'S' ? [tx0, D, 0] : [W, ty0, 0];
+      const U: V3 = f === 'S' ? [1, 0, 0] : [0, 1, 0];
+      plane(ctx, p3, A, U, [0, 0, 1], () => {
+        ctx.strokeStyle = rgba(INK, 0.16);
+        ctx.lineWidth = 0.03;
+        for (let z = 0.4; z < tz; z += 0.42) {
+          ctx.beginPath();
+          ctx.moveTo(0, z);
+          ctx.lineTo(t, z);
+          ctx.stroke();
+          const off = (Math.round(z / 0.42) % 2) * 0.35;
+          for (let a = off + 0.2; a < t; a += 0.7) {
+            ctx.beginPath();
+            ctx.moveTo(a, z);
+            ctx.lineTo(a, z + 0.42);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = shade(tStone, 0.14);
+        for (let z = 0; z < tz; z += 0.6) {
+          ctx.fillRect(t - 0.32, z, 0.32, 0.3);
+          ctx.fillRect(0, z + 0.3, 0.32, 0.3);
+        }
+        ctx.fillStyle = shade(tStone, 0.2);
+        ctx.fillRect(-0.05, tz - 2.0, t + 0.1, 0.14);
+        ctx.fillRect(-0.05, tz - 0.16, t + 0.1, 0.16);
+        const ow = Math.min(0.7, t * 0.28);
+        const n = t >= 2.6 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const cx = (t / (n + 1)) * (k + 1);
+          ctx.fillStyle = '#16120e';
+          ctx.beginPath();
+          ctx.moveTo(cx - ow / 2, tz - 1.75);
+          ctx.lineTo(cx - ow / 2, tz - 0.75);
+          ctx.arc(cx, tz - 0.75, ow / 2, Math.PI, 0, true);
+          ctx.lineTo(cx + ow / 2, tz - 1.75);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#b08a3a';
+          ctx.beginPath();
+          ctx.arc(cx, tz - 1.0, ow * 0.28, Math.PI, 0, true);
+          ctx.fill();
+        }
+        // A narrow lancet lower down.
+        ctx.fillStyle = '#28324a';
+        ctx.fillRect(t / 2 - 0.13, tz - 4.0, 0.26, 0.9);
+      });
+    }
+    // The spire: a pyramid in slate or shingle, a little overhang, a cross or a vane on top.
+    const sm = b.roofMat === 'thatch' || b.roofMat === 'turf' ? ROOF.shingle! : mat;
+    const ov = 0.18;
+    const apex: V3 = [W - t / 2, D - t / 2, tz + spire];
+    const c1: V3 = [tx0 - ov, D + ov, tz];
+    const c2: V3 = [W + ov, D + ov, tz];
+    const c3: V3 = [W + ov, ty0 - ov, tz];
+    const sBase = jitter(sm.base, r, 0.05);
+    poly(ctx, [p3(c1), p3(c2), p3(apex)], shade(sBase, 0.06), rgba(INK, 0.75), 0.7);
+    poly(ctx, [p3(c2), p3(c3), p3(apex)], shade(sBase, -0.3), rgba(INK, 0.75), 0.7);
+    ctx.strokeStyle = rgba(INK, 0.2);
+    ctx.lineWidth = 0.5;
+    for (let k = 1; k < 7; k++) {
+      const f = k / 7;
+      const m = (q: V3): Pt => p3([q[0] + (apex[0] - q[0]) * f, q[1] + (apex[1] - q[1]) * f, q[2] + (apex[2] - q[2]) * f]);
+      ctx.beginPath();
+      ctx.moveTo(...m(c1));
+      ctx.lineTo(...m(c2));
+      ctx.lineTo(...m(c3));
+      ctx.stroke();
+    }
+    const [axp, ayp] = p3(apex);
+    ctx.strokeStyle = '#3a3026';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(axp, ayp);
+    ctx.lineTo(axp, ayp - 14);
+    ctx.moveTo(axp - 4, ayp - 10);
+    ctx.lineTo(axp + 4, ayp - 10);
+    ctx.stroke();
+  }
+
   // 6. Use: a sign, a lantern, a bell.
   if (b.door) {
     const pa = doorFace === 'S' ? (a: number, y: number, z: number): Pt => p3([a, D + y, z]) : (a: number, y: number, z: number): Pt => p3([W + y, a, z]);
@@ -521,7 +681,7 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
       ctx.fillRect(lx - 2.2, ly + 2.2, 4.4, 1);
       anchors.lamp = { x: lx - ox, y: ly - oy };
     }
-    if (b.use === 'temple' && !flat) {
+    if (b.use === 'temple' && !flat && !tower) {
       // A little bell cote on the ridge.
       const at: V3 = roofKind === 'gable-y' ? [W / 2, D - 0.8, zr] : [W - 0.8, D / 2, zr];
       const base = p3(at);
@@ -544,8 +704,15 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
     const v: V3 = q.face === 'S' ? [q.u + q.w / 2, D + 0.02, q.z + q.h / 2] : [W + 0.02, q.u + q.w / 2, q.z + q.h / 2];
     anchor(`win${k++}${q.face}`, v);
   }
+  for (const d of dormerWins) anchor(`win${k++}${d.face}`, d.v);
   out.anchors = anchors;
-  // Where the paint starts in each upright strip (so a strip fades only where the house really is).
+  return finish(ctx, out, scale);
+}
+
+/** Where the paint starts in each upright strip (so a strip fades only where the building really is). */
+function finish(ctx: Ctx, out: Painted, scale: number): Painted {
+  const ox = out.ox;
+  const oy = out.oy;
   const cv = out.canvas;
   const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
   const k0 = Math.floor(-ox / 32);
@@ -559,6 +726,229 @@ export function paintBuilding(b: BuildingDef, scale = BUILDING_SCALE): Painted {
   }
   out.columns = { k0, tops };
   return out;
+}
+
+
+/** A tower windmill: a tapering whitewashed round tower, a thatched cap, four lattice sails toward the viewer. */
+function paintMill(b: BuildingDef, scale: number): Painted {
+  const r = rng(b.seed * 7 + 29);
+  const W = b.size[1];
+  const D = b.size[0];
+  const cx = W / 2;
+  const cy = D / 2;
+  const rb = Math.min(W, D) / 2 - 0.3;
+  const rt = rb * 0.66;
+  const H = 6.2;
+  const capH = 1.7;
+  const sailL = 4.6;
+  const hubZ = H - 0.1;
+  const left = Math.ceil(((D + 0.6) * 32 + sailL * 46) / 4) * 4;
+  const right = (W + 0.6) * 32 + sailL * 46;
+  const up = Math.ceil((Math.max(H + capH, hubZ + sailL) * 40 + 24) / 4) * 4;
+  const down = (W + D) * 16 + 8;
+  const { ctx, out } = surface(left + right, up + down, left, up, scale);
+  const ox = out.ox;
+  const oy = out.oy;
+  const p3 = (v: V3): Pt => P(ox, oy, v[0], v[1], v[2]);
+  const ell = (z: number, rad: number) => {
+    const [x, y] = p3([cx, cy, z]);
+    return { x, y, ax: rad * 32 * Math.SQRT2, ay: rad * 16 * Math.SQRT2 };
+  };
+  const radAt = (z: number) => rb + (rt - rb) * (z / H);
+  const wall = jitter(b.walls === 'stone' ? '#bdb5a4' : '#e6dfcf', r, 0.03);
+  const capBase = jitter(ROOF[b.roofMat === 'thatch' ? 'thatch' : 'shingle']!.base, r, 0.05);
+  const timber = jitter(TIMBER[Math.floor(r() * TIMBER.length)]!, r, 0.05);
+
+  // The stone footing ring, then the tower body with light from the left (south) and shade to the right (east).
+  const e0 = ell(0, rb + 0.15);
+  const eb = ell(0.4, rb + 0.15);
+  ctx.beginPath();
+  ctx.moveTo(eb.x - eb.ax, eb.y);
+  ctx.lineTo(e0.x - e0.ax, e0.y);
+  ctx.ellipse(e0.x, e0.y, e0.ax, e0.ay, 0, Math.PI, 0, true);
+  ctx.lineTo(eb.x + eb.ax, eb.y);
+  ctx.ellipse(eb.x, eb.y, eb.ax, eb.ay, 0, 0, Math.PI, false);
+  ctx.closePath();
+  ctx.fillStyle = '#7e786c';
+  ctx.fill();
+  ctx.strokeStyle = rgba(INK, 0.6);
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  const bot = ell(0.4, radAt(0.4));
+  const tp = ell(H, rt);
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(tp.x - tp.ax, tp.y);
+    ctx.lineTo(bot.x - bot.ax, bot.y);
+    ctx.ellipse(bot.x, bot.y, bot.ax, bot.ay, 0, Math.PI, 0, true);
+    ctx.lineTo(tp.x + tp.ax, tp.y);
+    ctx.ellipse(tp.x, tp.y, tp.ax, tp.ay, 0, 0, Math.PI, true);
+    ctx.closePath();
+  };
+  const g = ctx.createLinearGradient(bot.x - bot.ax, 0, bot.x + bot.ax, 0);
+  g.addColorStop(0, shade(wall, -0.08));
+  g.addColorStop(0.3, shade(wall, 0.06));
+  g.addColorStop(0.65, shade(wall, -0.12));
+  g.addColorStop(1, shade(wall, -0.38));
+  body();
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  body();
+  ctx.clip();
+  // Courses as curved bands, weathering streaks, grime at the foot.
+  ctx.strokeStyle = rgba(INK, 0.1);
+  ctx.lineWidth = 0.6;
+  for (let z = 0.8; z < H; z += 0.45) {
+    const e = ell(z, radAt(z));
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y, e.ax, e.ay, 0, Math.PI * 0.08, Math.PI * 0.92, false);
+    ctx.stroke();
+  }
+  for (let k = 0; k < 9; k++) {
+    const x = bot.x + (r() - 0.5) * bot.ax * 1.6;
+    ctx.fillStyle = rgba('#5a4a34', 0.08 + r() * 0.08);
+    ctx.fillRect(x, tp.y + r() * 40, 1 + r() * 1.5, 30 + r() * 80);
+  }
+  const gg = ctx.createLinearGradient(0, bot.y + bot.ay, 0, bot.y + bot.ay - 50);
+  gg.addColorStop(0, rgba('#2a2216', 0.35));
+  gg.addColorStop(1, rgba('#2a2216', 0));
+  ctx.fillStyle = gg;
+  ctx.fillRect(bot.x - bot.ax - 2, bot.y - 60, bot.ax * 2 + 4, bot.ay + 64);
+  ctx.restore();
+  body();
+  ctx.strokeStyle = rgba(INK, 0.7);
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  // The door and two little windows on the side toward the viewer (a little to the lit side).
+  const anchors: Record<string, { x: number; y: number }> = {};
+  const onFront = (z: number, k: number): Pt => {
+    const e = ell(z, radAt(z));
+    return [e.x + Math.cos(Math.PI / 2 + k) * e.ax, e.y + Math.sin(Math.PI / 2 + k) * e.ay];
+  };
+  // The door on the side the street door is (its prop stands at the footprint's edge, just in front).
+  const doorK = b.door?.side === '+x' ? -Math.PI / 4 : Math.PI / 4;
+  const [dx, dy] = onFront(0.4, doorK);
+  ctx.fillStyle = shade(timber, 0.15);
+  ctx.beginPath();
+  ctx.moveTo(dx - 15, dy + 2);
+  ctx.lineTo(dx - 15, dy - 62);
+  ctx.arc(dx, dy - 62, 15, Math.PI, 0, false);
+  ctx.lineTo(dx + 15, dy + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#2a2018';
+  ctx.fillRect(dx - 11, dy - 62, 22, 63);
+  ctx.beginPath();
+  ctx.arc(dx, dy - 62, 11, Math.PI, 0, false);
+  ctx.fill();
+  ctx.strokeStyle = rgba('#5a4028', 0.8);
+  ctx.lineWidth = 0.6;
+  for (let x = dx - 7; x < dx + 11; x += 5.5) {
+    ctx.beginPath();
+    ctx.moveTo(x, dy);
+    ctx.lineTo(x, dy - 66);
+    ctx.stroke();
+  }
+  let wk = 0;
+  for (const [z, k] of [[3.0, -doorK * 0.4], [4.7, doorK * 0.3]] as const) {
+    const [wx, wy] = onFront(z, k);
+    ctx.fillStyle = shade(timber, 0.1);
+    ctx.fillRect(wx - 8, wy - 16, 16, 22);
+    ctx.fillStyle = '#28324a';
+    ctx.fillRect(wx - 6, wy - 14, 12, 18);
+    ctx.fillStyle = shade(timber, 0.1);
+    ctx.fillRect(wx - 0.7, wy - 14, 1.4, 18);
+    anchors[`win${wk++}S`] = { x: wx - ox, y: wy - 5 - oy };
+  }
+
+  // The cap: a thatched cone with a beam round its foot.
+  const capR = rt + 0.3;
+  const ce = ell(H - 0.05, capR);
+  const [apx, apy] = p3([cx, cy, H + capH]);
+  const cap = () => {
+    ctx.beginPath();
+    ctx.moveTo(ce.x - ce.ax, ce.y);
+    ctx.quadraticCurveTo(ce.x - ce.ax * 0.7, apy + (ce.y - apy) * 0.2, apx, apy);
+    ctx.quadraticCurveTo(ce.x + ce.ax * 0.7, apy + (ce.y - apy) * 0.2, ce.x + ce.ax, ce.y);
+    ctx.ellipse(ce.x, ce.y, ce.ax, ce.ay, 0, 0, Math.PI, false);
+    ctx.closePath();
+  };
+  const cg = ctx.createLinearGradient(ce.x - ce.ax, 0, ce.x + ce.ax, 0);
+  cg.addColorStop(0, shade(capBase, -0.05));
+  cg.addColorStop(0.35, shade(capBase, 0.1));
+  cg.addColorStop(1, shade(capBase, -0.4));
+  cap();
+  ctx.fillStyle = cg;
+  ctx.fill();
+  ctx.save();
+  cap();
+  ctx.clip();
+  ctx.strokeStyle = rgba(shade(capBase, -0.4), 0.45);
+  ctx.lineWidth = 0.6;
+  for (let k = -10; k <= 10; k++) {
+    const t = k / 10;
+    const [bx, by] = [ce.x + t * ce.ax, ce.y + Math.sqrt(Math.max(0, 1 - t * t)) * ce.ay];
+    ctx.beginPath();
+    ctx.moveTo(apx, apy);
+    ctx.lineTo(bx + (r() - 0.5) * 2, by);
+    ctx.stroke();
+  }
+  ctx.restore();
+  cap();
+  ctx.strokeStyle = rgba(INK, 0.7);
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  ctx.strokeStyle = timber;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(ce.x, ce.y, ce.ax, ce.ay, 0, 0, Math.PI, false);
+  ctx.stroke();
+
+  // The sails: a stock through the hub, each arm with a lattice frame and some cloth spread on it.
+  const off = (rt + 0.45) / Math.SQRT2;
+  const [hx, hy] = p3([cx + off, cy + off, hubZ]);
+  const th0 = Math.PI / 4 + (r() - 0.5) * 0.5;
+  const toS = (a: number, along: number, side: number): Pt => {
+    const c = Math.cos(a);
+    const s2 = Math.sin(a);
+    return [hx + (c * along - s2 * side) * 45, hy - (s2 * along + c * side) * 40];
+  };
+  for (let k = 0; k < 4; k++) {
+    const a = th0 + (k * Math.PI) / 2;
+    const w = 0.95;
+    const frame = [toS(a, 0.7, 0), toS(a, sailL, 0), toS(a, sailL, w), toS(a, 0.7, w)];
+    const cloth = r() < 0.75;
+    if (cloth) poly(ctx, frame, rgba('#ece2c8', 0.92));
+    ctx.strokeStyle = shade(timber, 0.1);
+    ctx.lineWidth = 0.8;
+    pathOf(ctx, frame);
+    ctx.stroke();
+    ctx.lineWidth = 0.5;
+    for (let t = 0.7; t <= sailL; t += 0.4) {
+      ctx.beginPath();
+      ctx.moveTo(...toS(a, t, 0));
+      ctx.lineTo(...toS(a, t, w));
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(...toS(a, 0.7, w / 2));
+    ctx.lineTo(...toS(a, sailL, w / 2));
+    ctx.stroke();
+    ctx.strokeStyle = shade(timber, -0.1);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(...toS(a, sailL + 0.1, 0));
+    ctx.stroke();
+  }
+  ctx.fillStyle = shade(timber, -0.2);
+  ctx.beginPath();
+  ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+  ctx.fill();
+  out.anchors = anchors;
+  return finish(ctx, out, scale);
 }
 
 /* ---------- helpers ---------- */

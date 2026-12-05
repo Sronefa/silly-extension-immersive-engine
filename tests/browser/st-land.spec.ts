@@ -116,7 +116,8 @@ test('the land has height and houses are real buildings, in seven kinds of count
       }
       for (let rr = 0; rr < g.rows; rr++) for (let c = 0; c + 1 < g.cols; c++) { const i = rr * g.cols + c; if (g.floor[i] !== 'house' && g.floor[i + 1] !== 'house' && Math.abs(g.level[i] - g.level[i + 1]) > 1) ledges++; }
       const keys = {}; for (const k of r.atlas.sources.keys()) { const p = k.split(':')[0]; keys[p] = (keys[p] || 0) + 1; }
-      return { lo, hi, slopes, ledges, buildings: s.place.buildings.length, stats: r.stats, keys, player: [s.player.x, s.player.y, s.player.z] };
+      const uses = {}; for (const b of s.place.buildings) uses[b.use] = (uses[b.use] || 0) + 1;
+      return { lo, hi, slopes, ledges, uses, buildings: s.place.buildings.length, stats: r.stats, keys, player: [s.player.x, s.player.y, s.player.z] };
     })()`)) as { lo: number; hi: number; slopes: number; ledges: number; buildings: number; stats: unknown };
     console.log(s.name, JSON.stringify(info));
     if (s.wild) expect(info.buildings).toBe(0);
@@ -129,6 +130,20 @@ test('the land has height and houses are real buildings, in seven kinds of count
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-wide.png` });
     if (k === 0) {
+      // Up close to the church and the windmill (the player stands in front of each).
+      for (const use of ['mill', 'temple']) {
+        const at = (await page.evaluate(`(() => {
+          const s = ${G}.session; const g = s.grid; const b = s.place.buildings.find((x) => x.use === '${use}');
+          if (!b) return null;
+          const r = b.at[0] + b.size[0] + 2; const c = b.at[1] + Math.floor(b.size[1] / 2);
+          s.player.x = c + 0.5; s.player.y = r + 0.5; s.player.z = g.level[r * g.cols + c];
+          return [r, c];
+        })()`)) as [number, number] | null;
+        if (!at) continue;
+        await page.evaluate(`${G}.renderer.setZoom(0.75)`);
+        await page.waitForTimeout(1500);
+        await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-${use}.png` });
+      }
       await toHour(page, 19);
       await page.waitForTimeout(9000);
       await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}-dusk.png` });
