@@ -156,6 +156,17 @@ describe('town animals', () => {
     expect(life.streetBeat(w, [plan.row + 5000, plan.col + 5000])).toBeNull();
   });
 
+  it('the crier calls the news in turn, and the hour', async () => {
+    const life = new TownLife();
+    const w = landWorld();
+    const plan = townPlansStub(w).find((p) => p.id === 'mill')!;
+    w.clock.seconds = 200 * 86400 + 10 * 3600;
+    const calls = new Set<string>();
+    for (let i = 0; i < 6; i++) calls.add(life.cry(w, [plan.row, plan.col])!);
+    expect([...calls].some((c) => /10 of the morning, and all is well/.test(c))).toBe(true);
+    expect(life.cry(w, [plan.row + 5000, plan.col])).toBeNull();
+  });
+
   it('the same households keep the same animals, more at farms', async () => {
     const { crittersFor } = await import('../../src/game/critters');
     const homes = Array.from({ length: 30 }, (_, i) => ({ at: { x: 10 + i, y: 10 }, key: `w:t:${i}`, farm: i % 5 === 0 }));

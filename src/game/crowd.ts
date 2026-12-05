@@ -49,6 +49,8 @@ export interface CrowdPort {
   chat(a: string, b: string): { who: 0 | 1; line: string; lead: boolean }[];
   /** Overheard something worth remembering. */
   heard?(text: string): void;
+  /** The town crier's next call (the news, a notice, the market), or null. */
+  cry?(): string | null;
   /** Trouble: a fight or drawn steel clears the street. */
   alarm?(): boolean;
   /** Townsfolk who saw a crime: they become witnesses the law knows. */
@@ -218,6 +220,19 @@ export class Crowd {
       w.loopAt = (w.loopAt + 1) % w.person.loop.length;
       this.walkTo(w, this.local(w.person.loop[w.loopAt]!), false);
       w.idle = k === 'lamps' ? 3 : k === 'errand' ? 2 : 1 + this.rand() * 2;
+      return;
+    }
+    if (k === 'cry') {
+      // The crier rings a hand bell and calls the news to the square; close enough, the player catches it all.
+      const p = this.session.player;
+      const d = Math.hypot(a.x - p.x, a.y - p.y);
+      const line = d < 18 ? this.port.cry?.() : null;
+      if (line) {
+        this.onSay(a.id, line);
+        if (d < 10) this.port.heard?.(`heard the town crier call: "${line}"`);
+      }
+      this.session.lookAt(a, p);
+      w.idle = 22 + this.rand() * 14;
       return;
     }
     if (k === 'play') {

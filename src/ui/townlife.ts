@@ -425,6 +425,23 @@ export class TownLife {
     return { night: h.day.hour < h.day.dawn - 0.5 || h.day.hour > h.day.dusk + 0.7, stranger: this.facts(world, h.view).stranger, hour: h.day.hour };
   }
 
+  private cries = 0;
+  /** The crier's next call in this town: the news, a wanted notice, market day, the hour; in turn. */
+  cry(world: Readonly<World>, at: [number, number]): string | null {
+    const h = this.here(world, at);
+    if (!h) return null;
+    const f = this.facts(world, h.view);
+    const calls: string[] = [];
+    if (f.wanted) calls.push('Hear ye! A reward is posted for a stranger wanted by the law. Report them to the watch!');
+    for (const n of f.news) calls.push(`Hear ye! ${n.replace(/\.$/, '')}!`);
+    if (f.short.length) calls.push(`Hear ye! ${f.short[0]} is short this week; the prices rise!`);
+    if (h.day.marketDay) calls.push(`Market today in ${h.view.plan.name}! Bread, produce and wares on the square!`);
+    if (h.day.festival) calls.push(`Hear ye! The ${h.day.festival} is upon us!`);
+    const hr = Math.round(h.day.hour);
+    calls.push(`${hr <= 12 ? `${hr} of the morning` : `${hr - 12} of the afternoon`}, and all is well in ${h.view.plan.name}!`);
+    return calls[this.cries++ % calls.length]!;
+  }
+
   /** What the watch here would hold against the player: a wanted notice that reached the town, a stranger at night. */
   private watchCache: { key: string; v: { wanted: boolean; night: boolean; stranger: boolean } | null } | null = null;
   watchOn(world: Readonly<World>, at: [number, number]): { wanted: boolean; night: boolean; stranger: boolean } | null {
