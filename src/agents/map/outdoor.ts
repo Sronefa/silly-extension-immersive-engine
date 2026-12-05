@@ -978,13 +978,29 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
       else if (r < 0.3) prop = 'bush';
       else if (r3 < 0.12) prop = 'fern';
       break;
-    case 'hills':
+    case 'hills': {
       ch = steep || n > 0.8 ? 'k' : 'g';
+      // Sheep runs near the villages: big enclosures of dry-stone wall, a gateway in each side, sheep grazing.
+      if (townD < 1100 && alt < 700 && !steep) {
+        const pr = Math.floor(row / 36);
+        const pc = Math.floor(col / 44);
+        const mr = row - pr * 36;
+        const mc = col - pc * 44;
+        if (hash2(L.seed + 29, pr, pc) < 0.6) {
+          if ((mr === 0 || mc === 0) && !(mr === 0 && mc >= 20 && mc <= 21) && !(mc === 0 && mr >= 16 && mr <= 17)) {
+            prop = mr === 0 ? 'wall-x' : 'wall-y';
+            break;
+          }
+          ch = n > 0.86 ? 'k' : 'g';
+          if (r > 0.993) { prop = 'sheep'; break; }
+        }
+      }
       if (!steep) tree(0.03, alt > 700, 0.35);
       if (!prop && r > 0.985) prop = r3 < 0.3 ? 'stone-small' : 'rock';
       if (!prop && r3 > 0.994) prop = 'tree-dead';
       if (ch === 'g') under(0);
       break;
+    }
     case 'mountains':
       ch = steep || n > 0.7 ? 'k' : 'g';
       if (ch === 'g') tree(0.06, true);
@@ -1416,7 +1432,7 @@ export class OutdoorService {
     }
     const rows = floor.map((r) => r.join(''));
     const slopes = slope.map((r) => r.join(''));
-    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg').map((p) => `${p.at[0]},${p.at[1]}`));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg' && p.id !== 'sheep').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
       return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);

@@ -233,6 +233,59 @@ function hedge(axis: 'x' | 'y'): PropPainter {
   };
 }
 
+/** A sheep grazing: a woolly fleece of puffs, a dark face down in the grass or looking up, thin dark legs. */
+const sheep: PropPainter = (p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(70, 40, 24);
+  const { ox, oy } = out;
+  shadow(ctx, ox, oy, 0.26, 0.22);
+  const flip = r() < 0.5 ? -1 : 1;
+  const wool = jitter(r() < 0.12 ? '#4a3a30' : str(p, 'wool', '#ece6d6'), r, 0.04);
+  const face = '#2e2620';
+  const [cx, cy] = P(ox, oy, 0, 0, 0.3);
+  // Legs.
+  ctx.strokeStyle = face;
+  ctx.lineWidth = 1.6;
+  for (const [dx, dy] of [[-8, 2], [-4, 5], [6, 2], [9, 5]] as const) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * flip, cy + dy);
+    ctx.lineTo(cx + dx * flip, cy + dy + 6);
+    ctx.stroke();
+  }
+  // The fleece: overlapping puffs, lighter on top.
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2;
+    const x = cx + Math.cos(a) * 9 + (r() - 0.5) * 2;
+    const y = cy + Math.sin(a) * 5 - 2 + (r() - 0.5) * 2;
+    ctx.fillStyle = shade(wool, Math.sin(a) > 0 ? -0.12 : 0.02);
+    ctx.beginPath();
+    ctx.arc(x, y, 4.5 + r() * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = shade(wool, 0.05);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 3, 10, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = shade(wool, 0.08);
+    ctx.beginPath();
+    ctx.arc(cx + (r() - 0.5) * 14, cy - 4 + (r() - 0.5) * 6, 3 + r() * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Head: down grazing or up looking about.
+  const down = r() < 0.6;
+  const hx = cx + 13 * flip;
+  const hy = cy + (down ? 4 : -4);
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.ellipse(hx, hy, 4, 3, flip * (down ? 0.8 : -0.3), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(hx - 3 * flip, hy - 2.5, 2.2, 1.2, flip * -0.6, 0, Math.PI * 2);
+  ctx.fill();
+  return out;
+};
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -591,6 +644,7 @@ export const YARD_PROPS: Record<string, PropPainter> = {
   picketX: picket('x'),
   picketY: picket('y'),
   veg,
+  sheep,
   drystoneX: drystone('x'),
   drystoneY: drystone('y'),
   hedgeX: hedge('x'),
