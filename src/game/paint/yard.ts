@@ -54,6 +54,72 @@ function fence(axis: 'x' | 'y'): PropPainter {
   };
 }
 
+/** A picket fence: pointed white (or bare) palings on one rail, along x or y. Lower than the split-rail fence. */
+function picket(axis: 'x' | 'y'): PropPainter {
+  return (p, seed) => {
+    const r = rng(seed);
+    const { ctx, out } = standing(76, 46, 28);
+    const { ox, oy } = out;
+    const paint = jitter(str(p, 'paint', '#e6e0cf'), r, 0.05);
+    const at = (u: number, z: number) => (axis === 'x' ? P(ox, oy, u, 0, z) : P(ox, oy, 0, u, z));
+    // The rail.
+    const a = at(-0.5, 0.42);
+    const b = at(0.5, 0.42);
+    ctx.strokeStyle = shade(paint, -0.25);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+    // Palings with pointed tops.
+    for (let i = 0; i < 6; i++) {
+      const u = -0.46 + i * 0.185;
+      const top = 0.68 + (r() - 0.5) * 0.04;
+      const l0 = at(u - 0.06, 0);
+      const r0 = at(u + 0.06, 0);
+      const l1 = at(u - 0.06, top - 0.06);
+      const r1 = at(u + 0.06, top - 0.06);
+      const tip = at(u, top + 0.02);
+      poly(ctx, [l0, r0, r1, tip, l1]);
+      ctx.fillStyle = shade(paint, (i % 2 ? -0.04 : 0.03) + (axis === 'y' ? -0.08 : 0));
+      ctx.fill();
+      ctx.strokeStyle = rgba(INK, 0.35);
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+    return out;
+  };
+}
+
+/** Vegetable rows: low green heads (cabbage, leeks) on tilled earth. */
+const veg: PropPainter = (_p, seed) => {
+  const r = rng(seed);
+  const { ctx, out } = standing(70, 24, 26);
+  const { ox, oy } = out;
+  const green = r() < 0.5 ? '#5f8a3e' : '#7a9a4a';
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      const x = -0.32 + i * 0.32 + (r() - 0.5) * 0.05;
+      const y = -0.32 + j * 0.32 + (r() - 0.5) * 0.05;
+      const [cx, cy] = P(ox, oy, x, y, 0.08);
+      const rad = 4 + r() * 2.5;
+      ctx.fillStyle = rgba('#000000', 0.18);
+      ctx.beginPath();
+      ctx.ellipse(cx + 1, cy + 3, rad, rad * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = jitter(green, r, 0.08);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rad, rad * 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rgba('#ffffff', 0.15);
+      ctx.beginPath();
+      ctx.ellipse(cx - rad * 0.3, cy - rad * 0.3, rad * 0.4, rad * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return out;
+};
+
 const woodpile: PropPainter = (p, seed) => {
   const r = rng(seed);
   const { ctx, out } = standing(84, 50, 28);
@@ -409,6 +475,9 @@ const scarecrow: PropPainter = (_p, seed) => {
 export const YARD_PROPS: Record<string, PropPainter> = {
   fenceX: fence('x'),
   fenceY: fence('y'),
+  picketX: picket('x'),
+  picketY: picket('y'),
+  veg,
   woodpile,
   haystack,
   cart,

@@ -1017,6 +1017,8 @@ function yardGround(t: Town): string {
   return t.terrain === 'desert' ? 'a' : t.terrain === 'tundra' ? 'n' : t.terrain === 'jungle' ? 'j' : 'g';
 }
 
+const FRONT_USES = new Set(['home', 'shop', 'bakery', 'tavern']);
+
 /** Yard things around houses: gardens, woodpiles, fences, a cart, flowers; more of them on farms. */
 function yard(L: Lands, t: Town, row: number, col: number): Tile {
   const r = hash2(L.seed + 31, col, row);
@@ -1039,7 +1041,20 @@ function yard(L: Lands, t: Town, row: number, col: number): Tile {
     }
     if (h.side === '-y' && row >= h.r0 - 3 && row <= h.r0 - 2 && col >= h.c0 && col <= h.c1) {
       const gr = hash2(L.seed + 35, h.n, t.row);
-      if (gr < 0.55) return { ch: 'e', prop: null, door: null, flat: null };
+      if (gr < 0.55) return { ch: 'e', prop: hash2(L.seed + 47, row, col) < 0.7 ? 'veg' : null, door: null, flat: null };
+    }
+    // Front gardens: a flower bed under the windows and a low picket fence along it, on village homes.
+    if (FRONT_USES.has(h.use) && hash2(L.seed + 49, h.n, t.col) < (t.big ? 0.3 : 0.65)) {
+      const along = h.side === '-y' ? col >= h.c0 && col <= h.c1 : row >= h.r0 && row <= h.r1;
+      const out = h.side === '-y' ? row - h.r1 : col - h.c1;
+      const onDoor = h.side === '-y' ? col === h.door[1] : row === h.door[0];
+      if (along && !onDoor && (out === 1 || out === 2)) {
+        if (out === 1) {
+          const k = hash2(L.seed + 51, row, col);
+          return { ch: ground === 'g' ? 'g' : 'e', prop: k < 0.65 ? 'flowers' : k < 0.8 ? 'bush' : null, door: null, flat: null };
+        }
+        return { ch, prop: h.side === '-y' ? 'picket-x' : 'picket-y', door: null, flat: null };
+      }
     }
     // Beside the house: a woodpile, barrels, a bench, a cart.
     const beside = (h.side === '-y' && row === h.r1 && (col === h.c0 - 1 || col === h.c1 + 1)) || (h.side === '-x' && col === h.c1 && (row === h.r0 - 1 || row === h.r1 + 1));
@@ -1396,7 +1411,7 @@ export class OutdoorService {
     }
     const rows = floor.map((r) => r.join(''));
     const slopes = slope.map((r) => r.join(''));
-    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms').map((p) => `${p.at[0]},${p.at[1]}`));
+    const blocked = new Set(props.filter((p) => p.id !== 'house-door' && p.id !== 'reeds' && p.id !== 'flowers' && p.id !== 'stone-small' && p.id !== 'grass-tuft' && p.id !== 'fern' && p.id !== 'mushrooms' && p.id !== 'veg').map((p) => `${p.at[0]},${p.at[1]}`));
     const free = (r: number, c: number) => {
       const ch = rows[r]?.[c];
       return !!ch && !SOLID.has(ch) && !blocked.has(`${r},${c}`);
