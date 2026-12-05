@@ -321,6 +321,19 @@ test('a walled town: guards on their rounds, the crier on the square, beggars an
   }
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${SHOTS}/townlife-walled-town-phone.png` });
+  // A theft under the watch's nose: the nearest guard runs the thief down and takes hold of them.
+  const guard = (await page.evaluate(`(() => { const w = [...${G}.crowd.walkers.values()].find((w) => w.person.guard); return { x: w.actor.x, y: w.actor.y }; })()`)) as { x: number; y: number };
+  const by = (await page.evaluate(`${G}.session.nearestFree(${G}.session.player, ${guard.x + 1.5}, ${guard.y}, 3)`)) as { x: number; y: number };
+  await page.evaluate(`${G}.session.placePlayer(${by.x}, ${by.y})`);
+  await act(page, [
+    {
+      type: 'law.crime',
+      payload: { offense: 'theft', jurisdiction: TOWN.id, placeId: TOWN.id, culprit: 'player', victim: { npcId: null, name: 'a fruit seller' }, what: 'snatched apples from a barrow', witnesses: [], evidence: [], state: 'unseen' },
+    },
+  ]);
+  await expect.poll(() => page.evaluate(`${APP_JS}.world.value.law.arrest?.text ?? ''`), { timeout: 20_000 }).toMatch(/caught the player .*apples/);
+  await page.screenshot({ path: `${SHOTS}/townlife-caught-phone.png` });
+  await act(page, [{ type: 'law.arrest.clear', payload: {} }]);
   await page.getByTestId('iee-game-leave').click();
   await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
   await act(page, [{ type: 'geo.pos', payload: was.pos }]);

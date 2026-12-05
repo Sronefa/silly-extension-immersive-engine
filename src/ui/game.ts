@@ -355,6 +355,26 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         beatsOf(app).push(text, kind === 'wanted', Date.now());
         if (kind === 'wanted') setTimeout(() => checkBeat(app), 800);
       },
+      caught(why, guard) {
+        const w = world();
+        if (!w) return;
+        beatsOf(app).push(`${guard} of the watch ran you down and took hold of you`, true, Date.now());
+        // The law's own "the watch moves to arrest you" moment: the story lets the player surrender, struggle, bribe or talk.
+        const notice = Object.values(w.law.notices).find((n) => n.active && n.culprit === 'player' && (w.law.jurisdictions[n.jurisdiction] || w.places[n.jurisdiction]));
+        const crime = Object.values(w.law.crimes)
+          .filter((c) => c.culprit === 'player' && c.state !== 'judged' && c.state !== 'dropped' && (w.law.jurisdictions[c.jurisdiction] || w.places[c.jurisdiction]))
+          .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }))[0];
+        const j = (why === 'crime' ? (crime?.jurisdiction ?? notice?.jurisdiction) : (notice?.jurisdiction ?? crime?.jurisdiction)) ?? null;
+        if (j && !w.law.arrest && !w.law.custody) {
+          const what = why === 'crime' && crime ? `for ${crime.what}` : 'from the wanted notice';
+          const err = app.act([{ type: 'law.arrest', payload: { at: Math.floor(w.clock.seconds), jurisdiction: j, text: `${guard} of the watch has caught the player in the street ${what} and holds them by the arm. Let the player choose: go quietly, struggle free, bribe or talk.`.slice(0, 400) } }] as never);
+          if (err) console.warn(LOG, 'arrest not recorded:', err);
+        }
+        setTimeout(() => checkBeat(app), 600);
+      },
+      lost(guard) {
+        beatsOf(app).push(`gave ${guard} of the watch the slip`, false, Date.now());
+      },
       folk(origin, size, near, cap) {
         const w = world();
         return w ? townOf(app).folk(w, origin, size, near, cap) : [];

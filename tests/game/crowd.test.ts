@@ -243,6 +243,55 @@ describe('crime in the street', () => {
     }
   });
 
+  it('a guard who keeps up takes hold of a wanted player; one left behind gives up', async () => {
+    for (const flee of [false, true]) {
+      const s = await street(10.5);
+      const caught: string[] = [];
+      const lost: string[] = [];
+      const look = { wanted: true, armed: null, night: false, stranger: true };
+      const crowd = new Crowd(
+        s.session,
+        {
+          folk: (o, z, n, c) => s.life.folk(s.w, o, z, n, c).map((p) => ({ ...p, guard: true })),
+          greet: () => null,
+          chat: () => [],
+          watch: () => look,
+          caught: (why, g) => caught.push(`${why}:${g}`),
+          lost: (g) => lost.push(g),
+        },
+        s.o.origin,
+        s.o.place.floor.length,
+        (l, h) => specFromActorLook(actorLookSchema.parse(l), h, ITEM_TEMPLATES),
+      );
+      let seed = 5;
+      crowd.rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      let now = 1000;
+      const tick = (sec: number) => {
+        for (let t = 0; t < sec; t += 0.1) {
+          now += 100;
+          crowd.update(0.1, now);
+          s.session.update(0.1, { dx: 0, dy: 0 });
+        }
+      };
+      tick(1.2);
+      const g = [...crowd.walkers.values()][0]!;
+      s.session.placePlayer(g.actor.x + 1.2, g.actor.y);
+      tick(1.5);
+      expect(g.responding).toBe(true);
+      if (flee) {
+        // Off over the rooftops (as far as the window goes).
+        const far = s.session.nearestFree(s.session.player, g.actor.x > 36 ? 2 : 70, g.actor.y > 36 ? 2 : 70, 8)!;
+        s.session.placePlayer(far.x, far.y);
+      }
+      tick(5);
+      if (flee) {
+        expect(lost.length).toBeGreaterThan(0);
+        expect(caught).toEqual([]);
+      } else expect(caught[0]).toMatch(/^wanted:/);
+      expect(g.responding).toBe(false);
+    }
+  });
+
   it('those near enough cry out and become witnesses; the rest stare or flee', async () => {
     const s = await street(10.5);
     const seen: string[][] = [];

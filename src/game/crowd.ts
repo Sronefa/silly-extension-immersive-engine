@@ -64,6 +64,10 @@ export interface CrowdPort {
   watch?(): { wanted: boolean; armed: string | null; night: boolean; stranger: boolean } | null;
   /** A guard noticed the player (the story hears of it). */
   spotted?(kind: 'wanted' | 'armed' | 'night', guard: string): void;
+  /** A chasing guard caught up and took hold of the player (a wanted face, or a crime they came running to). */
+  caught?(why: 'wanted' | 'crime', guard: string): void;
+  /** The player gave a chasing guard the slip. */
+  lost?(guard: string): void;
 }
 
 interface Walker {
@@ -82,7 +86,19 @@ interface Walker {
   fleeing: boolean;
   /** A guard on their way to the trouble. */
   responding: boolean;
+  /** Why they came running: a wanted face or a crime ends in a hand on the shoulder, a brawl only in a stare. */
+  why?: 'wanted' | 'crime' | 'alarm';
+  /** When they came running, and since when they have stood within arm's reach (real ms). */
+  since?: number;
+  close?: number;
 }
+
+/** How far a chasing guard keeps on (m) and for how long (ms) before giving up. */
+const LOSE_AT = 26;
+const CHASE_MS = 50_000;
+/** Within this reach (m) for this long (ms), the guard takes hold. */
+const SEIZE_M = 2.3;
+const SEIZE_MS = 2200;
 
 /** People on screen at each quality tier. */
 export const CROWD_CAP = { full: 40, balanced: 28, light: 14 } as const;
@@ -187,10 +203,11 @@ export class Crowd {
     for (const [id, w] of this.walkers) {
       const a = w.actor;
       if (alarm && !w.fleeing && !w.responding && Math.hypot(a.x - p.x, a.y - p.y) < 22) {
-        if (w.person.guard) this.respond(w, 'Halt! Break it up!');
+        if (w.person.guard) this.respond(w, 'Halt! Break it up!', 'alarm', now);
         else this.flee(w);
       }
       if (w.responding) {
+        if (this.pursuit(w, now)) continue;
         // Guards close in on the trouble and stand over it.
         if (Math.hypot(a.x - p.x, a.y - p.y) > 2.2 && (!a.path || a.drive === 0) && now >= w.hold) {
           w.hold = 0;
@@ -326,12 +343,60 @@ export class Crowd {
   }
 
   /** A guard heads for the player, calling out. */
-  private respond(w: Walker, line: string | null): void {
+  private respond(w: Walker, line: string | null, why: 'wanted' | 'crime' | 'alarm', now = performance.now()): void {
     w.responding = true;
+    w.why = why;
+    w.since = now;
+    w.close = 0;
     w.person = { ...w.person, kind: 'respond', loop: undefined };
     w.actor.pose = 'stand';
     if (line) this.onSay(w.actor.id, line);
     this.chase(w);
+  }
+
+  /**
+   * How a chase ends: a guard who stays within arm's reach takes hold of a wanted or thieving player; one left far
+   * behind, or chasing too long, gives up and goes back to their rounds. True when the chase ended this frame.
+   */
+  private pursuit(w: Walker, now: number): boolean {
+    const p = this.session.player;
+    const a = w.actor;
+    const d = Math.hypot(a.x - p.x, a.y - p.y);
+    if (w.why === 'wanted' || w.why === 'crime') {
+      if (d <= SEIZE_M) {
+        w.close ||= now;
+        if (now - w.close >= SEIZE_MS) {
+          this.onSay(a.id, this.rand() < 0.5 ? 'Got you. You are coming with me.' : 'That is enough running. Hands where I can see them.');
+          this.port.caught?.(w.why, a.name);
+          this.endChase(w, now, 30_000);
+          return true;
+        }
+      } else w.close = 0;
+    }
+    const long = now - (w.since ?? now) > CHASE_MS;
+    if (d > LOSE_AT || (long && d > 6)) {
+      this.onSay(a.id, this.rand() < 0.5 ? 'Blast it, lost them…' : 'Where did they go?');
+      if (w.why !== 'alarm') this.port.lost?.(a.name);
+      this.endChase(w, now, 4000);
+      return true;
+    }
+    if (long && w.why === 'alarm') {
+      this.endChase(w, now, 3000);
+      return true;
+    }
+    return false;
+  }
+
+  /** Back to their own day after a chase (they stand and catch their breath first). */
+  private endChase(w: Walker, now: number, rest: number): void {
+    w.responding = false;
+    w.why = undefined;
+    w.close = 0;
+    w.goal = null;
+    w.hold = now + rest;
+    // A different kind, so the next sync gives them their orders again.
+    w.person = { ...w.person, kind: 'respond' };
+    this.eyed.set(w.person.id, now + 240_000);
   }
 
   private chase(w: Walker): void {
@@ -361,7 +426,7 @@ export class Crowd {
     if (crier) this.onSay(crier.actor.id, cry);
     for (const w of this.walkers.values()) {
       if (w.person.guard) {
-        this.respond(w, w === seen[0] ? 'Stop right there!' : null);
+        this.respond(w, w === seen[0] ? 'Stop right there!' : null, 'crime');
         continue;
       }
       if (seen.includes(w) && severe) this.flee(w);
@@ -420,7 +485,7 @@ export class Crowd {
       if (d > (look.night ? 6 : 11)) continue;
       if (look.wanted) {
         this.eyed.set(w.person.id, now + 120_000);
-        this.respond(w, this.rand() < 0.5 ? 'You there! Halt! You match the notice!' : 'Stop! In the name of the watch!');
+        this.respond(w, this.rand() < 0.5 ? 'You there! Halt! You match the notice!' : 'Stop! In the name of the watch!', 'wanted', now);
         this.port.spotted?.('wanted', a.name);
         return;
       }
@@ -491,8 +556,10 @@ export class Crowd {
   /** New orders from the schedule: walk to the new spot, or into a door. */
   private follow(w: Walker, person: CrowdPerson, now: number, fresh = false): void {
     const changed = fresh || person.kind !== w.person.kind || Math.hypot(person.to[0] - w.person.to[0], person.to[1] - w.person.to[1]) > 1.5 || person.enter !== w.person.enter;
+    // While they keep a spot (talking, catching their breath) new orders wait: they are taken up after.
+    if (changed && w.hold > now) return;
     w.person = person;
-    if (!changed || w.hold > now) return;
+    if (!changed) return;
     w.actor.pose = 'stand';
     w.loopAt = 0;
     const to = this.local(person.to);
