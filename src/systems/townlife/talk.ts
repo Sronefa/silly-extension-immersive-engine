@@ -56,6 +56,10 @@ function weatherLine(c: DayContext): string[] {
 }
 
 const WORK_LINES: Partial<Record<Activity['kind'], string[]>> = {
+  funeral: ['A sad day, stranger.', 'We’re burying one of our own.', '*nods quietly*'],
+  wedding: ['A happy day! Join us!', 'Wish them well, stranger!'],
+  perform: ['A coin for a song, friend?', '♪ ♫'],
+  shelter: ['Wait it out under here, if you like.', 'Wet enough for you?'],
   stall: ['Fresh today! Come and see.', 'Best prices in town, I swear it.', 'You look like you need something. Come, look.'],
   field: ['Back’s killing me.', 'Rows won’t hoe themselves.', 'Rain or shine, the field wants doing.'],
   patrol: ['Move along.', 'Keep out of trouble.', 'Watching you, stranger.', 'All quiet.'],
@@ -106,6 +110,8 @@ export function greetLine(r: Resident, a: Activity, c: DayContext, f: TalkFacts,
   const bank: string[] = [];
   if (a.kind === 'stall' && f.cheap.length) bank.push(`${cap(f.cheap[0]!)} is cheap today, come and see!`);
   if (a.kind === 'cry' && f.news.length) return `Hear ye, hear ye! ${f.news[Math.floor(p() * f.news.length)]}`;
+  // Mourners keep it short and quiet.
+  if (a.kind === 'funeral') return one(WORK_LINES.funeral!, p);
   bank.push(...(WORK_LINES[a.kind] ?? []));
   if (!child) bank.push(...timeGreeting(c), ...weatherLine(c));
   if (f.stranger && !child) bank.push('New in town?', `Welcome to ${f.town}.`, 'Haven’t seen you before.');
