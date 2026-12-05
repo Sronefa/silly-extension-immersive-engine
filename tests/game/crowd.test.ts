@@ -185,6 +185,34 @@ describe('town animals', () => {
 });
 
 describe('crime in the street', () => {
+  it('the watch knows a wanted face, and tells a stranger with a blade to put it away', async () => {
+    for (const look of [
+      { wanted: true, armed: null, night: false, stranger: true, kind: 'wanted', line: /Halt|Stop/ },
+      { wanted: false, armed: 'sword', night: false, stranger: true, kind: 'armed', line: /Put that sword away/ },
+    ] as const) {
+      const s = await street(10.5);
+      const said: string[] = [];
+      const spotted: string[] = [];
+      const crowd = new Crowd(
+        s.session,
+        { folk: (o, z, n, c) => s.life.folk(s.w, o, z, n, c).map((p) => ({ ...p, guard: true })), greet: () => null, chat: () => [], watch: () => look, spotted: (k) => spotted.push(k) },
+        s.o.origin,
+        s.o.place.floor.length,
+        (l, h) => specFromActorLook(actorLookSchema.parse(l), h, ITEM_TEMPLATES),
+      );
+      crowd.onSay = (_a, t) => said.push(t);
+      let seed = 3;
+      crowd.rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      // Stand the player beside the nearest of them.
+      run({ session: s.session, crowd }, 1.2);
+      const a = [...crowd.walkers.values()][0]!.actor;
+      s.session.placePlayer(a.x + 1, a.y);
+      run({ session: s.session, crowd }, 2.5);
+      expect(spotted).toContain(look.kind);
+      expect(said.some((t) => look.line.test(t))).toBe(true);
+    }
+  });
+
   it('those near enough cry out and become witnesses; the rest stare or flee', async () => {
     const s = await street(10.5);
     const seen: string[][] = [];

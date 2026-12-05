@@ -425,6 +425,22 @@ export class TownLife {
     return { night: h.day.hour < h.day.dawn - 0.5 || h.day.hour > h.day.dusk + 0.7, stranger: this.facts(world, h.view).stranger, hour: h.day.hour };
   }
 
+  /** What the watch here would hold against the player: a wanted notice that reached the town, a stranger at night. */
+  private watchCache: { key: string; v: { wanted: boolean; night: boolean; stranger: boolean } | null } | null = null;
+  watchOn(world: Readonly<World>, at: [number, number]): { wanted: boolean; night: boolean; stranger: boolean } | null {
+    // Asked once a second: worked out again only when the game minute or the place changes.
+    const key = `${Math.floor(world.clock.seconds / 60)}|${world.player.placeId}|${Object.keys(world.law.notices).length}`;
+    if (this.watchCache?.key === key) return this.watchCache.v;
+    const h = this.here(world, at);
+    let v: { wanted: boolean; night: boolean; stranger: boolean } | null = null;
+    if (h) {
+      const f = this.facts(world, h.view);
+      v = { wanted: !!f.wanted, night: h.day.hour < h.day.dawn - 0.5 || h.day.hour > h.day.dusk + 0.7, stranger: f.stranger };
+    }
+    this.watchCache = { key, v };
+    return v;
+  }
+
   /**
    * Lines for the narrator about the street where the player stands: how busy it is, and the few people
    * closest by, by the name the player knows them by, with what they are doing. Null away from a town.

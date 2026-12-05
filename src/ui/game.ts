@@ -313,6 +313,24 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
       return w ? playerLooks(w) : [];
     },
     town: {
+      watch() {
+        const w = world();
+        if (!w) return null;
+        const m = townOf(app).watchOn(w, OutdoorService.here(w));
+        if (!m) return null;
+        const weapon = Object.values(w.items).find((i) => i.loc.at === 'hand' && i.kind === 'weapon');
+        return { ...m, armed: weapon ? weapon.name : null };
+      },
+      spotted(kind, guard) {
+        const text =
+          kind === 'wanted'
+            ? `${guard} recognized you from the wanted notice and shouted for you to halt`
+            : kind === 'armed'
+              ? `${guard} came over and told you to put your weapon away in town`
+              : `${guard} of the night watch challenged you, a stranger out late`;
+        beatsOf(app).push(text, kind === 'wanted', Date.now());
+        if (kind === 'wanted') setTimeout(() => checkBeat(app), 800);
+      },
       folk(origin, size, near, cap) {
         const w = world();
         return w ? townOf(app).folk(w, origin, size, near, cap) : [];

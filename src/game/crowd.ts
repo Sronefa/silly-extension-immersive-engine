@@ -53,6 +53,10 @@ export interface CrowdPort {
   alarm?(): boolean;
   /** Townsfolk who saw a crime: they become witnesses the law knows. */
   witness?(crimeId: string, ids: string[]): void;
+  /** What the watch would notice about the player: a wanted face, steel in hand, a stranger out at night. */
+  watch?(): { wanted: boolean; armed: string | null; night: boolean; stranger: boolean } | null;
+  /** A guard noticed the player (the story hears of it). */
+  spotted?(kind: 'wanted' | 'armed' | 'night', guard: string): void;
 }
 
 interface Walker {
@@ -349,7 +353,60 @@ export class Crowd {
   }
 
   /** Match the map to the schedule: newcomers come on, those gone in or away go off, new errands start. */
+  /** When each guard may next take notice of the player again (resident id to ms). */
+  private eyed = new Map<string, number>();
+
+  /**
+   * The watch keeps an eye out: a guard who sees a wanted face shouts and closes in; one who sees a blade in hand
+   * walks over and tells the player to put it away; the night watch challenges a stranger out late.
+   */
+  private watchTick(now: number): void {
+    const look = this.port.watch?.();
+    if (!look || (!look.wanted && !look.armed && !(look.night && look.stranger))) return;
+    const p = this.session.player;
+    for (const w of this.walkers.values()) {
+      if (!w.person.guard || w.fleeing || w.responding || now < (this.eyed.get(w.person.id) ?? 0)) continue;
+      const a = w.actor;
+      const d = Math.hypot(a.x - p.x, a.y - p.y);
+      if (d > (look.night ? 6 : 11)) continue;
+      if (look.wanted) {
+        this.eyed.set(w.person.id, now + 120_000);
+        this.respond(w, this.rand() < 0.5 ? 'You there! Halt! You match the notice!' : 'Stop! In the name of the watch!');
+        this.port.spotted?.('wanted', a.name);
+        return;
+      }
+      if (look.armed && d < 8) {
+        this.eyed.set(w.person.id, now + 180_000);
+        this.walkUp(w, now);
+        this.onSay(a.id, `Put that ${look.armed} away. Not in town.`);
+        this.port.spotted?.('armed', a.name);
+        return;
+      }
+      if (look.night && look.stranger && d < 5) {
+        this.eyed.set(w.person.id, now + 300_000);
+        this.walkUp(w, now);
+        this.onSay(a.id, this.rand() < 0.5 ? 'Who goes there? State your business.' : 'Late to be about, stranger. Where are you headed?');
+        this.port.spotted?.('night', a.name);
+        return;
+      }
+    }
+  }
+
+  /** Step up to the player and stand facing them a while. */
+  private walkUp(w: Walker, now: number): void {
+    const p = this.session.player;
+    const a = w.actor;
+    const d = Math.hypot(p.x - a.x, p.y - a.y);
+    if (d > 2) {
+      const k = (d - 1.6) / d;
+      this.session.drive(a, { x: a.x + (p.x - a.x) * k, y: a.y + (p.y - a.y) * k }, this.speed(w));
+    }
+    w.goal = null;
+    w.hold = now + 6000 + d * 700;
+  }
+
   private sync(now: number): void {
+    this.watchTick(now);
     const p = this.session.player;
     const near: [number, number] = [p.y + this.origin[0], p.x + this.origin[1]];
     const list = this.port.folk(this.origin, this.size, near, this.cap);
