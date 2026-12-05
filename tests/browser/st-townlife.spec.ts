@@ -238,6 +238,34 @@ test('a living village: townsfolk out by day, met in the street, gone home at ni
   }
   expect(inForge).toBeGreaterThan(0);
 
+  // Happenings: find the next wedding and the next minstrel in the coming weeks, and look in on them.
+  await act(page, [{ type: 'player.move', payload: { placeId: VIL.id } }, { type: 'geo.pos', payload: { x: 950, y: 950 } }]);
+  const TOWN = 'globalThis.ImmersiveEngine.town';
+  for (const [kind, hour, show] of [
+    ['wedding', 11.5, 'wedding'],
+    ['minstrel', 15, 'perform'],
+  ] as const) {
+    let found = false;
+    for (let d = 0; d < 90 && !found; d++) {
+      await toHour(page, hour);
+      found = (await page.evaluate(`${TOWN}.today(${APP_JS}.world.value, [-950000, 950000]).some((h) => h.kind === '${kind}')`)) as boolean;
+    }
+    expect(found).toBe(true);
+    await play(page);
+    // Stand by the first of them on the land.
+    const spot = (await page.evaluate(
+      `(() => { const w = [...${G}.crowd.walkers.values()].find((w) => w.person.kind === '${show}'); return w ? { x: w.actor.x, y: w.actor.y } : null; })()`,
+    )) as { x: number; y: number } | null;
+    expect(spot).not.toBeNull();
+    const stand = (await page.evaluate(`${G}.session.nearestFree(${G}.session.player, ${spot!.x + 1.5}, ${spot!.y + 2}, 4)`)) as { x: number; y: number } | null;
+    if (stand) await page.evaluate(`${G}.session.placePlayer(${stand.x}, ${stand.y})`);
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: `${SHOTS}/townlife-${kind}-phone.png` });
+    // The street talks of it, and the narrator hears.
+    expect(await page.evaluate(`${APP_JS}.promptText()`)).toMatch(/Street in Hollowmere/);
+    await page.getByTestId('iee-game-leave').click();
+  }
+
   // Put the chat back as it was.
   await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
   await act(page, [{ type: 'geo.pos', payload: was.pos }, { type: 'clock.set', payload: { seconds: Math.max(was.clock, (await page.evaluate(`${APP_JS}.world.value.clock.seconds`)) as number) } }]);

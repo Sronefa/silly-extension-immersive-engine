@@ -472,6 +472,12 @@ export class TownLife {
     return out;
   }
 
+  /** Today's happenings in the town at a spot (for the story and for tests). */
+  today(world: Readonly<World>, at: [number, number]): { kind: string; news: string }[] {
+    const h = this.here(world, at);
+    return h ? happenings(h.view, h.day).map((x) => ({ kind: x.kind, news: x.news })) : [];
+  }
+
   private cries = 0;
   /** The crier's next call in this town: the news, a wanted notice, market day, the hour; in turn. */
   cry(world: Readonly<World>, at: [number, number]): string | null {

@@ -163,6 +163,9 @@ const townPrompted = new WeakSet<EngineApp>();
 export function startTownPrompt(app: EngineApp): void {
   if (townPrompted.has(app)) return;
   townPrompted.add(app);
+  // The living town, for the console and the browser tests.
+  const g = globalThis as { ImmersiveEngine?: Record<string, unknown> };
+  if (g.ImmersiveEngine) g.ImmersiveEngine.town = townOf(app);
   app.promptExtras.push((w) => (OutdoorService.outdoors(w) ? townOf(app).streetBeat(w, OutdoorService.here(w)) : null));
 }
 
