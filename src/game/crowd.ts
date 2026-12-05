@@ -469,6 +469,7 @@ export class Crowd {
   /** Match the map to the schedule: newcomers come on, those gone in or away go off, new errands start. */
   /** When each guard may next take notice of the player again (resident id to ms). */
   private eyed = new Map<string, number>();
+  private watchQuiet = 0;
 
   /**
    * The watch keeps an eye out: a guard who sees a wanted face shouts and closes in; one who sees a blade in hand
@@ -477,6 +478,8 @@ export class Crowd {
   private watchTick(now: number): void {
     const look = this.port.watch?.();
     if (!look || (!look.wanted && !look.armed && !(look.night && look.stranger))) return;
+    // One of the watch speaks for them all: the others leave it a while before they ask again.
+    if (!look.wanted && now < this.watchQuiet) return;
     const p = this.session.player;
     for (const w of this.walkers.values()) {
       if (!w.person.guard || w.fleeing || w.responding || now < (this.eyed.get(w.person.id) ?? 0)) continue;
@@ -494,6 +497,7 @@ export class Crowd {
         this.walkUp(w, now);
         this.onSay(a.id, `Put that ${look.armed} away. Not in town.`);
         this.port.spotted?.('armed', a.name);
+        this.watchQuiet = now + 60_000;
         return;
       }
       if (look.night && look.stranger && d < 5) {
@@ -501,6 +505,7 @@ export class Crowd {
         this.walkUp(w, now);
         this.onSay(a.id, this.rand() < 0.5 ? 'Who goes there? State your business.' : 'Late to be about, stranger. Where are you headed?');
         this.port.spotted?.('night', a.name);
+        this.watchQuiet = now + 90_000;
         return;
       }
     }

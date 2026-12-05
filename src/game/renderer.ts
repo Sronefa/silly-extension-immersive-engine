@@ -159,6 +159,8 @@ export class IsoRenderer {
   /** A light the player carries (torch, lantern), following them. */
   private carried: Light | null = null;
   private carriedKey = '';
+  /** Lanterns other people carry (the night watch, folk out after dark), by actor id. */
+  private readonly held = new Map<string, Light>();
   private field: LightField | null = null;
   private fieldBuf: Uint8Array | null = null;
   private fieldTex: Texture | null = null;
@@ -1021,7 +1023,40 @@ export class IsoRenderer {
       // Worked out again every quarter meter walked (the light field is in half meters).
       if (Math.hypot(p.x - this.carried.pos.x, p.y - this.carried.pos.y) > 0.25) this.moveLight(this.carried, at, z);
     }
+    for (const [id, l] of this.held) {
+      const a = this.session.actors.find((x) => x.id === id);
+      if (!a) continue;
+      const z = a.z + (l.def.heightM * (a.heightM / 1.7)) / LEVEL_M;
+      if (Math.hypot(a.x - l.pos.x, a.y - l.pos.y) > 0.3) this.moveLight(l, toScreen(a.x, a.y, z), z);
+    }
     this.renderLights();
+  }
+
+  /**
+   * Lights carried by others (a lantern at night): one per actor id, following them. Ids not listed go out.
+   * The screen keeps the list short (the nearest few), since every step they take relights the field.
+   */
+  setHeldLights(list: { id: string; def: LightDef }[]): void {
+    const want = new Set(list.map((x) => x.id));
+    for (const [id, l] of this.held) {
+      if (want.has(id)) continue;
+      l.glow?.destroy();
+      const i = this.lights.indexOf(l);
+      if (i >= 0) this.lights.splice(i, 1);
+      this.held.delete(id);
+      this.lightsDirty = true;
+    }
+    for (const { id, def } of list) {
+      if (this.held.has(id)) continue;
+      const a = this.session.actors.find((x) => x.id === id);
+      if (!a) continue;
+      const z = a.z + (def.heightM * (a.heightM / 1.7)) / LEVEL_M;
+      this.held.set(id, this.addLight(def, toScreen(a.x, a.y, z), -1, 'held', z));
+    }
+  }
+
+  get heldLights(): number {
+    return this.held.size;
   }
 
   /** Outdoors thousands of tiles and trees: only those on screen are drawn. Interiors are small and skip it. */

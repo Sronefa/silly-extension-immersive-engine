@@ -337,6 +337,14 @@ test('a walled town: guards on their rounds, the crier on the square, beggars an
   await page.screenshot({ path: `${SHOTS}/townlife-caught-phone.png` });
   await act(page, [{ type: 'law.arrest.clear', payload: {} }]);
   await page.getByTestId('iee-game-leave').click();
+
+  // After dark: the watch and the last folk about carry lanterns, and each lights the street around them.
+  await toHour(page, 21.6);
+  await play(page);
+  await expect.poll(() => page.evaluate(`${G}.renderer.heldLights`), { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${SHOTS}/townlife-lanterns-phone.png` });
+  await page.getByTestId('iee-game-leave').click();
   await page.evaluate(() => localStorage.removeItem('iee:game:weather'));
   await act(page, [{ type: 'geo.pos', payload: was.pos }]);
   if (was.place) await act(page, [{ type: 'player.move', payload: { placeId: was.place } }]);

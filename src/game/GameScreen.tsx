@@ -1380,6 +1380,8 @@ function PlaceView({
     let nextChatter = performance.now() + 9000 + Math.random() * 8000;
     let lifeScan = 0;
     let crowdAt = 0;
+    /** How many lanterns carried by others light the street, by quality. */
+    const HELD_LIGHTS = { full: 6, balanced: 4, light: 2 } as const;
     let moodAt = 0;
     const crimesSeen = new Set<string>();
     let lastBell = -1;
@@ -1631,6 +1633,17 @@ function PlaceView({
               lastBell = hr;
               [0, 1600, 3200].forEach((ms) => setTimeout(() => !disposed && audio.play('bell', 0.8), ms));
             }
+            // After dark the nearest few lanterns light the street around those who carry them.
+            const pl = session.player;
+            const lanterns = townMood?.night
+              ? [...crowd.walkers.values()]
+                  .filter((w) => ((w.person.look as { holds?: string[] }).holds ?? []).includes('lantern'))
+                  .map((w) => ({ id: w.actor.id, d: Math.hypot(w.actor.x - pl.x, w.actor.y - pl.y) }))
+                  .filter((x) => x.d < 24)
+                  .sort((a, b) => a.d - b.d)
+                  .slice(0, HELD_LIGHTS[actualQuality.value])
+              : [];
+            renderer.setHeldLights(lanterns.map((x) => ({ id: x.id, def: { ...CARRIED_LIGHT.lantern!, radius: 4.5, heightM: 1 } })));
           }
           const pl = session.player;
           herd.update(dt, { night: !!townMood?.night, alarm: !!fight?.active, stranger: townMood?.stranger ?? true, playerRunning: pl.moving && Math.hypot(pl.vel.x, pl.vel.y) > 2.2 });
