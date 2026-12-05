@@ -333,6 +333,10 @@ function bridgeFor(app: EngineApp): Game.GameBridge {
         const w = world();
         return w ? townOf(app).shut(w, OutdoorService.here(w)) : [];
       },
+      knock(building) {
+        const w = world();
+        return w ? townOf(app).knock(w, OutdoorService.here(w), building) : null;
+      },
       cry() {
         const w = world();
         return w ? townOf(app).cry(w, OutdoorService.here(w)) : null;

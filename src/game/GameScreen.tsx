@@ -189,6 +189,8 @@ export interface GameBridge {
     mood?(): { night: boolean; stranger: boolean; hour: number } | null;
     /** The story's buildings on the land whose doors are shut now (out of hours). */
     shut?(): string[];
+    /** Knocking at a shut door: the answer from inside (a word through the door), or null if nobody is in. */
+    knock?(buildingId: string): string | null;
   };
 }
 
@@ -866,7 +868,15 @@ function PlaceView({
     const isHearth = (pr: { def: { art: unknown } }) => !!pr.def.art && typeof pr.def.art === 'object' && (pr.def.art as { paint?: string }).paint === 'hearth';
     session.extraVerbs = (t) => [...tavernVerbs(t), ...menuVerbs(t), ...streetVerbs(t)];
     /** In the street: a coin for a beggar. */
-    const streetVerbs = (t: Target): Verb[] => (t.kind === 'actor' && crowd?.personOf(t.id)?.kind === 'beg' ? [{ id: 'x:alms', label: 'Give a coin' }] : []);
+    const streetVerbs = (t: Target): Verb[] => {
+      if (t.kind === 'actor' && crowd?.personOf(t.id)?.kind === 'beg') return [{ id: 'x:alms', label: 'Give a coin' }];
+      // A shut door of the town: knock, and someone inside may answer.
+      if (t.kind === 'prop' && bridge?.town?.knock) {
+        const pr = session.grid.props[t.index];
+        if (pr?.id === 'house-door' && pr.locked && typeof pr.params.building === 'string') return [{ id: 'x:knock', label: 'Knock' }];
+      }
+      return [];
+    };
     /** Menus inside Play: a person's card from tapping them, crafts and cooking at the place itself. */
     const menuVerbs = (t: Target): Verb[] => {
       if (!bridge?.openSheet) return [];
@@ -913,6 +923,16 @@ function PlaceView({
           bridge?.did?.(`gave a coin to ${name}, a beggar in the street`);
           audio.play('coin');
           say(t.kind === 'actor' ? t.id : 'player', ALMS[Math.floor(Math.random() * ALMS.length)]!, performance.now());
+          return;
+        }
+        case 'x:knock': {
+          const pr = t.kind === 'prop' ? session.grid.props[t.index] : undefined;
+          const b = pr && typeof pr.params.building === 'string' ? pr.params.building : null;
+          if (!b) return;
+          audio.play('knock');
+          const answer = bridge?.town?.knock?.(b) ?? null;
+          bridge?.did?.(`knocked at a shut door${answer ? ', and someone answered from inside' : ''}`);
+          setTimeout(() => !disposed && showToast(answer ? `From inside: "${answer}"` : 'You knock. Nobody answers.'), 900);
           return;
         }
         case 'x:log':

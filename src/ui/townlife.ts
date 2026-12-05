@@ -475,6 +475,28 @@ export class TownLife {
     return out;
   }
 
+  /** A knock at a shut door of the town: a word through it from whoever is in, or null if nobody is. */
+  knock(world: Readonly<World>, at: [number, number], buildingId: string): string | null {
+    const h = this.here(world, at);
+    if (!h) return null;
+    const n = storyBuildings(world, h.view.plan.id).findIndex((b) => b.id === buildingId);
+    if (n < 0) return null;
+    if (!(this.inside(world, buildingId) ?? []).length) return null;
+    const use = h.view.uses[n] ?? 'home';
+    const night = h.day.hour < h.day.dawn - 0.5 || h.day.hour > h.day.dusk + 0.7;
+    const bank =
+      use === 'home'
+        ? night
+          ? ['Who’s there at this hour? Go away!', 'We’re abed. Come back in the morning.', 'Whoever you are, it can wait till it’s light.']
+          : ['Who is it? …We don’t want any.', 'Not now, we’re busy!']
+        : use === 'temple'
+          ? ['The doors are shut for the night. Go with the gods, child.']
+          : h.day.restDay
+            ? ['Closed for the rest day! Come back tomorrow.', 'Not today, it’s the rest day.']
+            : ['We’re closed! Come back at first light.', 'Shop’s shut. Try again in the morning.', 'Closed! Can’t you read the hour?'];
+    return bank[Math.floor(stableRoll(world.id, 'knock', buildingId, Math.floor(world.clock.seconds / 60)) * bank.length)]!;
+  }
+
   /** Today's happenings in the town at a spot (for the story and for tests). */
   today(world: Readonly<World>, at: [number, number]): { kind: string; news: string }[] {
     const h = this.here(world, at);

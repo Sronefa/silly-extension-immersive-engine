@@ -12,7 +12,7 @@ export interface SoundPrefs {
   haptics: boolean;
 }
 
-export type Sfx = 'step' | 'door' | 'hit' | 'fall' | 'dice' | 'plate' | 'log' | 'coin' | 'heart' | 'thunder' | 'bark' | 'cluck' | 'hiss' | 'honk' | 'oink' | 'bell';
+export type Sfx = 'step' | 'door' | 'hit' | 'fall' | 'dice' | 'plate' | 'log' | 'coin' | 'heart' | 'thunder' | 'bark' | 'cluck' | 'hiss' | 'honk' | 'oink' | 'bell' | 'knock';
 
 export interface Ambience {
   /** 0..1: how full the room is. */
@@ -169,6 +169,10 @@ export class GameAudio {
         return this.burst(t, 0.18, 400, 0.7, 0.25 * strength);
       case 'dice':
         for (let i = 0; i < 6; i++) this.burst(t + i * 0.06 + Math.random() * 0.03, 0.02, 2600 + Math.random() * 1500, 4, 0.2);
+        return;
+      case 'knock':
+        // Three raps of the knuckles on a wooden door.
+        for (let i = 0; i < 3; i++) this.thud(t + i * 0.22, 180, 0.32);
         return;
       case 'plate':
         return this.ping(t, 1800 + Math.random() * 300, 0.5, 0.12);

@@ -175,6 +175,27 @@ describe('town animals', () => {
     expect(life.shut(w, at)).toContain('smithy');
   });
 
+  it('a knock at a shut door is answered by whoever is in, and only then', async () => {
+    const life = new TownLife();
+    const w = landWorld();
+    const plan = townPlansStub(w).find((p) => p.id === 'mill')!;
+    const at: [number, number] = [plan.row, plan.col];
+    // Round a whole week, every half hour: an empty shut house is silent, an occupied one answers.
+    let answered = 0;
+    let silent = 0;
+    for (let t = 0; t < 7 * 48; t++) {
+      w.clock.seconds = 200 * 86400 + t * 1800;
+      for (const b of life.shut(w, at)) {
+        const said = life.knock(w, at, b);
+        expect(!!said).toBe((life.inside(w, b) ?? []).length > 0);
+        if (said) answered++;
+        else silent++;
+      }
+    }
+    expect(silent).toBeGreaterThan(0);
+    expect(answered).toBeGreaterThan(0);
+  });
+
   it('the crier calls the news in turn, and the hour', async () => {
     const life = new TownLife();
     const w = landWorld();
