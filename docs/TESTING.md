@@ -154,7 +154,7 @@ renders WebGL in software, so its frame rate says nothing about a phone; the tes
 collision, pathfinding and the place session are in `tests/game/`; `tests/game/chibi.test.ts` covers the chibi
 words, the player chibi from a world (clothes, held items, wounds, wet), sizes and poses.
 
-`tests/browser/st-land.spec.ts` checks the land's height and the houses as buildings in six kinds of country (a
+`tests/browser/st-land.spec.ts` checks the land's height and the houses as buildings in seven kinds of country, one of them deep in a forest (a
 farming village, a hill village over a river, a mountain hamlet among crags, a forest hamlet, a desert town and a
 walled harbor town): slopes and ledges in the ground, buildings in view, pictures at noon and zoomed out, and dusk
 and night in the first (lit windows, chimney smoke). `IEE_LAND=<name>` runs one of them.

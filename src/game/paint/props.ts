@@ -1,5 +1,6 @@
 import { paintBlock } from '../vehicles';
 import { YARD_PROPS } from './yard';
+import { NATURE_PROPS } from './nature';
 import { PX_PER_M } from '../iso';
 import type { Params, WallPainter } from './tiles';
 import type { Ctx, Painted } from './util';
@@ -709,6 +710,7 @@ export const PROPS: Record<string, PropPainter> = {
   signpost,
   houseDoor,
   ...YARD_PROPS,
+  ...NATURE_PROPS,
 };
 
 /* ---------- wall props (flat on the wall, 64 wide, v down from the wall top) ---------- */

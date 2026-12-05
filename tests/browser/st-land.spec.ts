@@ -36,6 +36,8 @@ interface Scene {
   around: [number, number, string, number][];
   river?: boolean;
   zoom?: number;
+  /** Out in the wild instead of in a settlement (no houses). */
+  wild?: boolean;
 }
 
 const SCENES: Scene[] = [
@@ -44,6 +46,7 @@ const SCENES: Scene[] = [
   { name: 'Frostfang', terrain: 'mountains', altM: 1300, climate: 'alpine', around: [[0.6, 0.3, 'mountains', 1900], [-0.7, 0.2, 'mountains', 1100], [0.1, -0.8, 'forest', 900]] },
   { name: 'Mossdeep', terrain: 'forest', altM: 180, around: [[0.8, 0, 'forest', 230], [-0.7, 0.4, 'hills', 260], [0, -0.9, 'swamp', 150]] },
   { name: 'Sunspire', terrain: 'desert', altM: 220, walled: true, around: [[0.9, 0.3, 'desert', 300], [-0.8, -0.2, 'desert', 180]] },
+  { name: 'Wildwood', terrain: 'forest', altM: 140, wild: true, around: [[0.6, 0.1, 'swamp', 120], [-0.8, 0.3, 'hills', 240], [0.1, -0.9, 'forest', 180]], river: true, zoom: 0.6 },
   { name: 'Kingsharbor', terrain: 'town', altM: 30, walled: true, around: [[0.9, 0.3, 'coast', 5], [-0.8, -0.2, 'farmland', 60], [0.1, 0.9, 'hills', 140]] },
 ];
 
@@ -54,13 +57,12 @@ async function toScene(page: Page, s: Scene, k: number): Promise<string> {
   const y = 3000;
   const known = (bx: number, by: number) => ({ level: 'seen', bx, by, r: 0, source: 'seen', at: 0 });
   const place = (id: string, name: string, kind: string, parentId: string | null) => ({ id, name, knownAs: '', nameKnown: true, kind, parentId, description: '', firstVisited: null });
-  const VIL = place(`land-${run}`, s.name, 'settlement', null);
+  const VIL = place(`land-${run}`, s.name, s.wild ? 'outdoors' : 'settlement', null);
   const INN = place(`land-inn-${run}`, `The ${s.name} Arms`, 'building', VIL.id);
   const SMITH = place(`land-smith-${run}`, `${s.name} smithy`, 'building', VIL.id);
   const patches: unknown[] = [
     { type: 'place.upsert', payload: VIL },
-    { type: 'place.upsert', payload: INN },
-    { type: 'place.upsert', payload: SMITH },
+    ...(s.wild ? [] : [{ type: 'place.upsert', payload: INN }, { type: 'place.upsert', payload: SMITH }]),
     { type: 'player.move', payload: { placeId: VIL.id } },
     { type: 'geo.site', payload: { placeId: VIL.id, x, y, altM: s.altM, terrain: s.terrain, climate: s.climate ?? null, coast: false, walled: !!s.walled, known: known(x, y) } },
   ];
@@ -86,7 +88,7 @@ async function openGame(page: Page) {
   await expect(page.getByTestId('iee-game')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
 }
 
-test('the land has height and houses are real buildings, in six kinds of country', async ({ page }) => {
+test('the land has height and houses are real buildings, in seven kinds of country', async ({ page }) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -117,7 +119,8 @@ test('the land has height and houses are real buildings, in six kinds of country
       return { lo, hi, slopes, ledges, buildings: s.place.buildings.length, stats: r.stats, keys, player: [s.player.x, s.player.y, s.player.z] };
     })()`)) as { lo: number; hi: number; slopes: number; ledges: number; buildings: number; stats: unknown };
     console.log(s.name, JSON.stringify(info));
-    expect(info.buildings).toBeGreaterThan(3);
+    if (s.wild) expect(info.buildings).toBe(0);
+    else expect(info.buildings).toBeGreaterThan(3);
     expect(info.hi - info.lo).toBeGreaterThan(1);
     expect(info.slopes).toBeGreaterThan(30);
     await page.screenshot({ path: `test-results/land-${s.name.toLowerCase()}.png` });

@@ -35,7 +35,7 @@
   "props": {
     "tree-oak": { "name": "oak tree", "material": "oak", "heightM": 5, "weightKg": 3000, "fade": true, "verbs": ["climb up", "hide behind", "rest under"], "art": { "paint": "treeOak" } },
     "tree-pine": { "name": "pine tree", "material": "pine", "heightM": 6, "weightKg": 2000, "fade": true, "verbs": ["hide behind", "rest under"], "art": { "paint": "treePine" } },
-    "tree-palm": { "name": "palm", "material": "palm", "heightM": 6, "weightKg": 800, "fade": true, "verbs": ["hide behind", "rest under"], "art": { "paint": "treeOak", "params": { "leaf": "#3f8a3a", "bark": "#7a6040" } } },
+    "tree-palm": { "name": "palm", "material": "palm", "heightM": 6, "weightKg": 800, "fade": true, "verbs": ["hide behind", "rest under"], "art": { "paint": "treePalm", "params": { "leaf": "#4f8a3a" } } },
     "bush": { "name": "bush", "material": "brush", "heightM": 0.9, "block": true, "verbs": ["hide behind", "look for berries"], "art": { "paint": "bush" } },
     "reeds": { "name": "reeds", "material": "reed", "heightM": 1.4, "block": false, "verbs": ["hide in", "cut some reeds"], "art": { "paint": "bush", "params": { "leaf": "#7a8a4a" } } },
     "rock": { "name": "boulder", "material": "stone", "heightM": 0.8, "climb": true, "weightKg": 900, "verbs": ["climb", "hide behind", "sit"], "seatM": 0.6, "art": { "paint": "rock" } },
@@ -80,6 +80,14 @@
     "flowers": { "name": "flowers", "material": "wildflowers", "heightM": 0.25, "block": false, "verbs": ["pick some", "smell"], "art": { "paint": "flowers" } },
     "stone-small": { "name": "stones", "material": "stone", "heightM": 0.1, "block": false, "verbs": ["pick one up"], "art": { "paint": "stoneSmall" } },
     "market-stall": { "name": "market stall", "material": "pine and canvas", "heightM": 2.3, "weightKg": 200, "fade": true, "verbs": ["look at the goods", "haggle"], "art": { "paint": "marketStall" } },
-    "lamp-post": { "name": "street lamp", "material": "iron", "heightM": 3, "weightKg": 80, "verbs": ["look at"], "art": { "paint": "lampPost" }, "light": { "radius": 5, "color": "#ffc070", "intensity": 0.9, "flicker": 0.04, "heightM": 2.9 } }
+    "lamp-post": { "name": "street lamp", "material": "iron", "heightM": 3, "weightKg": 80, "verbs": ["look at"], "art": { "paint": "lampPost" }, "light": { "radius": 5, "color": "#ffc070", "intensity": 0.9, "flicker": 0.04, "heightM": 2.9 } },
+    "tree-birch": { "name": "birch", "material": "birch", "heightM": 6, "weightKg": 800, "fade": true, "verbs": ["hide behind", "peel some bark"], "art": { "paint": "treeBirch" } },
+    "tree-willow": { "name": "willow", "material": "willow", "heightM": 5, "weightKg": 2000, "fade": true, "verbs": ["hide under", "rest under", "cut a switch"], "art": { "paint": "treeWillow" } },
+    "tree-dead": { "name": "dead tree", "material": "dry wood", "heightM": 4.5, "weightKg": 600, "fade": true, "verbs": ["break a branch", "hide behind"], "art": { "paint": "treeDead" } },
+    "grass-tuft": { "name": "tall grass", "material": "grass", "heightM": 0.4, "block": false, "verbs": ["pull some"], "art": { "paint": "grassTuft" } },
+    "fern": { "name": "ferns", "material": "fern", "heightM": 0.5, "block": false, "verbs": ["search under"], "art": { "paint": "fern" } },
+    "log": { "name": "fallen log", "material": "rotting wood", "heightM": 0.4, "climb": true, "weightKg": 300, "seatM": 0.4, "verbs": ["sit", "look under", "climb over"], "art": { "paint": "log" } },
+    "stump": { "name": "stump", "material": "wood", "heightM": 0.35, "climb": true, "weightKg": 200, "seatM": 0.35, "verbs": ["sit"], "art": { "paint": "stump" } },
+    "mushrooms": { "name": "mushrooms", "material": "fungus", "heightM": 0.08, "block": false, "verbs": ["pick some", "look closer"], "art": { "paint": "mushrooms" } }
   }
 }

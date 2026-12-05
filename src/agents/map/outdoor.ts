@@ -591,9 +591,16 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
   const cleared = smooth(60, 500, townD);
   let ch = 'g';
   let prop: string | null = null;
-  const tree = (density: number, pine = alt > 700) => {
-    if (r < density) prop = pine || r2 < 0.2 ? 'tree-pine' : 'tree-oak';
+  const r3 = hash2(L.seed + 13, col, row);
+  const tree = (density: number, pine = alt > 700, birch = 0.18) => {
+    if (r < density) prop = pine || r2 < 0.2 ? 'tree-pine' : r2 < 0.2 + birch ? 'tree-birch' : r2 > 0.97 ? 'tree-dead' : 'tree-oak';
     else if (r < density * 1.35) prop = 'bush';
+  };
+  // Undergrowth: tufts in the open, ferns, logs, stumps and mushrooms under trees.
+  const under = (shade: number) => {
+    if (prop) return;
+    if (r3 < 0.05) prop = 'grass-tuft';
+    else if (shade > 0 && r3 < 0.05 + 0.08 * shade) prop = r3 < 0.05 + 0.04 * shade ? 'fern' : r3 < 0.05 + 0.055 * shade ? 'mushrooms' : r3 < 0.05 + 0.068 * shade ? 'log' : 'stump';
   };
   switch (terrain) {
     case 'plains':
@@ -602,6 +609,9 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
       // Copses: trees where a slow noise is high.
       const copse = fbm(L.seed + 5, col, row, 90);
       tree(copse > 0.62 ? 0.12 * cleared + 0.01 : 0.006);
+      // Stumps where a copse was cut back near a village.
+      if (!prop && copse > 0.62 && cleared < 0.6 && r3 > 0.985) prop = 'stump';
+      under(copse > 0.62 ? 0.4 : 0);
       if (!prop && r > 0.997) prop = 'rock';
       if (steep) ch = 'g';
       break;
@@ -613,20 +623,30 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
       const inner = (row + 1000003) % 22 > 1 && (col + 1000003) % 30 > 1;
       if (inner && !steep && hash2(L.seed + 21, pr, pc) < 0.7) ch = 'f';
       else if (!inner && r < 0.25) prop = 'bush';
+      else if (!inner && r < 0.3) prop = 'grass-tuft';
       break;
     }
-    case 'forest':
-      tree(0.05 + 0.17 * cleared);
+    case 'forest': {
+      // Open glades and thick stands: a slow noise thins the wood so the ground shows through.
+      const stand = fbm(L.seed + 15, col, row, 26);
+      const thick = stand < 0.38 ? 0.12 : stand > 0.62 ? 1.25 : 0.75;
+      tree((0.03 + 0.1 * cleared) * thick, alt > 700, 0.28);
+      if (stand < 0.38 && !prop && r3 > 0.94) prop = 'flowers';
+      under(stand < 0.38 ? 0.3 : 1);
       break;
+    }
     case 'jungle':
       ch = 'j';
       if (r < 0.22 * cleared + 0.03) prop = r2 < 0.4 ? 'tree-palm' : 'tree-oak';
       else if (r < 0.3) prop = 'bush';
+      else if (r3 < 0.12) prop = 'fern';
       break;
     case 'hills':
       ch = steep || n > 0.8 ? 'k' : 'g';
-      if (!steep) tree(0.03);
-      if (!prop && r > 0.985) prop = 'rock';
+      if (!steep) tree(0.03, alt > 700, 0.35);
+      if (!prop && r > 0.985) prop = r3 < 0.3 ? 'stone-small' : 'rock';
+      if (!prop && r3 > 0.994) prop = 'tree-dead';
+      if (ch === 'g') under(0);
       break;
     case 'mountains':
       ch = steep || n > 0.7 ? 'k' : 'g';
@@ -638,7 +658,8 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
       const wet = fbm(L.seed + 9, col, row, 14);
       ch = wet > 0.62 ? (wet > 0.74 ? 'W' : 'w') : 'm';
       if (ch !== 'W' && r < 0.1) prop = 'reeds';
-      else if (ch === 'm' && r < 0.13) prop = 'tree-oak';
+      else if (ch === 'm' && r < 0.13) prop = r2 < 0.4 ? 'tree-willow' : r2 < 0.65 ? 'tree-dead' : 'tree-oak';
+      else if (ch === 'm' && r3 < 0.04) prop = r3 < 0.02 ? 'mushrooms' : 'log';
       break;
     }
     case 'desert':
@@ -647,7 +668,7 @@ function wild(L: Lands, row: number, col: number, steep: boolean): Tile {
       break;
     case 'tundra':
       ch = 'n';
-      if (r < 0.008) prop = 'tree-pine';
+      if (r < 0.008) prop = r2 < 0.2 ? 'tree-dead' : 'tree-pine';
       else if (r > 0.993) prop = 'rock';
       break;
     case 'coast':
@@ -732,6 +753,13 @@ function tileAt(L: Lands, row: number, col: number, steep: boolean): Tile {
   const water = q(waterM(L, col + 0.5, row + 0.5));
   if (near < 6.5) {
     tile.prop = near > 4.5 && hash2(L.seed + 41, col, row) < 0.25 ? 'reeds' : null;
+  } else if (near < 11 && !steep && !SOLID.has(tile.ch) && (tile.ch === 'g' || tile.ch === 'm' || tile.ch === 'y')) {
+    // Willows lean over the water a little way up the banks.
+    const w = hash2(L.seed + 43, col, row);
+    if (w < 0.035) tile.prop = 'tree-willow';
+    else if (w < 0.06 && !tile.prop) tile.prop = 'reeds';
+  }
+  if (near < 6.5) {
     if (near < 4.5) {
       tile.ch = near < 3 ? 'W' : 'w';
       tile.flat = water;
