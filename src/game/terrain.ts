@@ -41,6 +41,8 @@ export function hiddenFloor(pack: Pack, id: string | null): boolean {
 /** Ground that grass creeps over, and the grass that does. */
 const BARE = new Set(['dirt', 'cobble', 'field', 'garden', 'mud', 'sand']);
 const GRASSY = new Set(['grass', 'grass-dry', 'jungle']);
+/** Ground people keep: a bank under it is walled. */
+const SETTLED = new Set(['dirt', 'cobble', 'garden', 'field', 'field-green', 'field-fallow', 'path', 'mud']);
 
 export function planGround(g: Grid, pack: Pack): GroundTile[] {
   const { rows, cols } = g;
@@ -66,13 +68,22 @@ export function planGround(g: Grid, pack: Pack): GroundTile[] {
       const base = toScreen(c + 0.5, r + 0.5, L);
       const pieces: GroundPiece[] = [];
       const side = def.sideArt && 'paint' in def.sideArt ? def.sideArt : null;
-      const sideP = (side && SIDES[side.paint]) || SIDES.earthSide!;
+      const sideP0 = (side && SIDES[side.paint]) || SIDES.earthSide!;
       const sideParams = side?.params ?? {};
-      const sideName = side?.paint ?? 'earthSide';
+      const sideName0 = side?.paint ?? 'earthSide';
       const face = (which: 'L' | 'R', a0: number, a1: number, b0: number, b1: number) => {
         const d0 = Math.max(0, a0 - b0);
         const d1 = Math.max(0, a1 - b1);
         if (d0 <= 0 && d1 <= 0) return;
+        // Earth does not stand tall on its own: settled ground is held up by dry-stone walls, and a
+        // high bank in grass shows rock under its turf.
+        let sideP = sideP0;
+        let sideName = sideName0;
+        if (sideName0 === 'earthSide') {
+          const drop = Math.max(d0, d1);
+          if (drop >= 2 && SETTLED.has(id)) [sideP, sideName] = [SIDES.terraceSide!, 'terraceSide'];
+          else if (drop >= 4) [sideP, sideName] = [SIDES.cliffSide!, 'cliffSide'];
+        }
         const tilt = a1 - a0;
         const v = (r * 7 + c * 3) % 3;
         const key = `skirt:${sideName}:${JSON.stringify(sideParams)}:${which}:${tilt}:${Math.min(40, d0)}:${Math.min(40, d1)}:${v}`;
