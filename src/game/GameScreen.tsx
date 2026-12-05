@@ -287,6 +287,7 @@ export interface GameHandle {
 
 const g = globalThis as { ImmersiveEngine?: { game?: GameHandle | null } };
 
+const ALMS = ['Bless you, bless you!', 'The gods see your kindness.', 'Thank you, thank you kindly.', 'May your road be dry and your purse full.'];
 const paused = signal(false);
 const menuOpen = signal(false);
 const keysOpen = signal(false);
@@ -863,7 +864,9 @@ function PlaceView({
       return t?.keeperId ? (session.actors.find((a) => a.id === `npc:${t.keeperId}`) ?? null) : null;
     };
     const isHearth = (pr: { def: { art: unknown } }) => !!pr.def.art && typeof pr.def.art === 'object' && (pr.def.art as { paint?: string }).paint === 'hearth';
-    session.extraVerbs = (t) => [...tavernVerbs(t), ...menuVerbs(t)];
+    session.extraVerbs = (t) => [...tavernVerbs(t), ...menuVerbs(t), ...streetVerbs(t)];
+    /** In the street: a coin for a beggar. */
+    const streetVerbs = (t: Target): Verb[] => (t.kind === 'actor' && crowd?.personOf(t.id)?.kind === 'beg' ? [{ id: 'x:alms', label: 'Give a coin' }] : []);
     /** Menus inside Play: a person's card from tapping them, crafts and cooking at the place itself. */
     const menuVerbs = (t: Target): Verb[] => {
       if (!bridge?.openSheet) return [];
@@ -906,6 +909,12 @@ function PlaceView({
         return;
       }
       switch (verb) {
+        case 'x:alms': {
+          bridge?.did?.(`gave a coin to ${name}, a beggar in the street`);
+          audio.play('coin');
+          say(t.kind === 'actor' ? t.id : 'player', ALMS[Math.floor(Math.random() * ALMS.length)]!, performance.now());
+          return;
+        }
         case 'x:log':
           bridge?.addLog?.();
           audio.play('log');

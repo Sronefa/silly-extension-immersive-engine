@@ -280,6 +280,13 @@ export class Crowd {
       w.idle = 12 + this.rand() * 10;
       return;
     }
+    if (k === 'beg') {
+      // Sat by a wall with a bowl, asking whoever passes.
+      a.pose = 'sit';
+      this.faceNearest(w);
+      w.idle = 15;
+      return;
+    }
     if (k === 'sit') {
       a.pose = 'sit';
       w.idle = 20;
