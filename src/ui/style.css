@@ -205,6 +205,10 @@
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   animation: iee-slide 0.15s ease-out;
+  /* Many tiles: scroll inside the drawer instead of running off short screens. */
+  max-height: calc(100dvh - var(--topBarBlockSize, 40px) - 56px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 @keyframes iee-slide {
@@ -839,6 +843,8 @@
 .iee-talk__chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .iee-top { display: flex; flex-direction: column; align-items: stretch; pointer-events: none; width: min(var(--sheldWidth, 50vw), 100vw); max-width: 100vw; }
 .iee-top > .iee-hud, .iee-top > .iee-talk { width: 100%; }
+/* An open strip (talk, market, travel) scrolls inside itself instead of running off a short screen. */
+.iee-talk[open] { max-height: calc(100dvh - var(--topBarBlockSize, 40px) - 96px); overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 1000px) {
   .iee-top { width: 100vw; }
   .iee-talk { border-radius: 8px; }

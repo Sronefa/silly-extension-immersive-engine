@@ -1,4 +1,3 @@
-import './noautoboot';
 import { effect, signal } from '@preact/signals';
 import { render } from 'preact';
 import type { EngineApp } from '../app';

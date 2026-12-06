@@ -156,7 +156,7 @@ describe('engine content', () => {
 });
 
 describe('browser test fixtures', () => {
-  it('keeps the plain creator draft of st-game-look.spec.ts valid', async () => {
+  it('keeps the plain creator draft of game-look.spec.ts valid', async () => {
     const { DraftSchema } = await import('../../src/systems/creator/schema');
     const { readFileSync } = await import('node:fs');
     const raw = JSON.parse(readFileSync(new URL('../browser/fixtures/draft.json', import.meta.url), 'utf8')) as unknown;

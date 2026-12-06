@@ -129,8 +129,8 @@ export function startContent(app: EngineApp): () => void {
     if (on && prev !== true) void run(prev === false);
   });
 
-  // In the narrator's chats the engine persona and the world's player share one name: before the creator has
-  // run, the world takes the persona's name; after it, the persona takes the character's name (so {{user}} matches).
+  // In the narrator's chats the engine persona and the world's player share one name: a world with no player name
+  // takes the persona's; after that, the persona takes the world's (so {{user}} matches).
   const syncName = () => {
     const world = app.world.value;
     if (!world || app.status.value !== 'ready' || !app.settings.value.enabled) return;
@@ -138,10 +138,12 @@ export function startContent(app: EngineApp): () => void {
     const persona = port.personaName(PERSONA_AVATAR) ?? '';
     if (persona === '[Unnamed Persona]') return;
     const name = world.player.name.trim();
-    if (!world.character.created) {
+    if (!name) {
+      // A world without a player name yet takes the persona's.
       if (persona && app.host.getNames().user !== persona) void port.renamePersona(PERSONA_AVATAR, persona);
-      if (persona && name !== persona) app.dispatch([{ type: 'player.set', payload: { name: persona } }], { source: 'engine' });
-    } else if (name && (persona !== name || app.host.getNames().user !== name)) {
+      if (persona) app.dispatch([{ type: 'player.set', payload: { name: persona } }], { source: 'engine' });
+    } else if (persona !== name || app.host.getNames().user !== name) {
+      // Once the world has a name (the creator's character, or one set in the edit panel), the persona follows it.
       void port.renamePersona(PERSONA_AVATAR, name.slice(0, 100)).catch((e) => console.warn('[Immersive Engine] persona rename failed', e));
     }
   };

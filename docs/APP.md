@@ -1,7 +1,7 @@
 # The standalone app
 
-The Immersive Engine app runs the same engine as the extension, without SillyTavern, on PC (Windows, Linux) and
-Android phones and tablets. It is a [Tauri 2](https://v2.tauri.app/) app in `app/`, with its web side in
+The Immersive Engine app runs the engine on PC (Windows, Linux) and Android phones and tablets. It began as a
+SillyTavern extension; the app replaced it (phase F removed the SillyTavern host and the extension bundle). It is a [Tauri 2](https://v2.tauri.app/) app in `app/`, with its web side in
 `src/apphost/`.
 
 ## Layout
@@ -23,6 +23,7 @@ Android phones and tablets. It is a [Tauri 2](https://v2.tauri.app/) app in `app
 
     npm run app:serve        # the app in a browser at http://127.0.0.1:5173 (rebuilds on change)
     npm run app:test         # browser tests in tests/app against the stub model
+    npm run test:browser     # the engine's browser tests (tests/browser) on the app
     cd app && npx tauri dev  # the real app window (needs Rust and the Tauri system packages)
     cd app && npx tauri build
 
@@ -64,3 +65,11 @@ world gives (`worldCard`), and character card import ("bring a character in"). F
 `.github/workflows/app-release.yml` builds signed PC installers and a signed APK on a tag `app-v<version>`;
 `src/apphost/update.ts` checks for newer releases (Tauri updater on PC, the releases list + APK on Android).
 See [RELEASES.md](RELEASES.md); keys come from `scripts/app-keys.mjs`.
+
+## SillyTavern removed (phase F)
+
+The SillyTavern host (`src/host/sillytavern.ts`, `stContent.ts`), the extension bundle (`dist/`, `manifest.json`,
+`scripts/build.mjs`) and the SillyTavern CI job are gone. The engine's browser tests (`tests/browser/`) now run on
+the app (`playwright.engine.config.ts`, CI job `engine`). The engine still talks to its host only through
+`HostAdapter` (`src/host/types.ts`), so another host could come back later. Names in the engine's UI and settings
+that still say SillyTavern (the HostKind values, some comments, the theme's variable overrides) are harmless leftovers.

@@ -5,7 +5,7 @@ import { connectStub } from './helpers';
 const STUB = process.env.STUB_URL ?? 'http://127.0.0.1:5005';
 
 /**
- * Next steps, phase C (the slice's feel) in the standalone app on a phone-sized screen (ported from tests/browser/st-slice.spec.ts): the Tallow Candle in the
+ * Next steps, phase C (the slice's feel) in the standalone app on a phone-sized screen (ported from tests/browser/slice.spec.ts): the Tallow Candle in the
  * evening fills with patrons, the keeper greets you and reacts to you coming in soaked (and remembers it), the
  * fire takes a log, the plates job earns a meal and a bed, a friendly game of dice, and at closing time the keeper
  * asks you to take a room or leave.

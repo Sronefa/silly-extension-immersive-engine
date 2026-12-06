@@ -1,7 +1,9 @@
 # Immersive Engine
 
-A simulation-driven state tracker and game layer for [SillyTavern](https://github.com/SillyTavern/SillyTavern)
-and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The engine decides, the LLM narrates.
+A simulation-driven living-world roleplay game, built mobile first: a standalone app for PC (Windows, Linux),
+Android phones and tablets (Tauri 2). The engine decides, the LLM narrates. It started as a SillyTavern extension;
+since the app (see [docs/APP.md](docs/APP.md)) the SillyTavern host is gone, and the parts below that name
+SillyTavern describe what the app's own host now does in its place.
 
 > Status: **Phase 10 (fantasy depth).** Two new screens, Magic and Crafts. Magic is component spells (essence,
 > form, effect, power, extras) with costs the engine works out from your inner mana pool and your feel for each
@@ -141,27 +143,22 @@ and [TauriTavern](https://tauritavern.github.io/en/), built mobile first. The en
 
 ## Install
 
-In SillyTavern or TauriTavern: **Extensions → Install extension**, paste
-
-```
-https://github.com/Sronefa/silly-extension-immersive-engine
-```
-
-No build step is needed: the built bundle in `dist/` is committed. There is no server plugin, so it works
-in TauriTavern on Android and iOS too.
+Download the PC installer or the Android APK from the
+[releases](https://github.com/Sronefa/silly-extension-immersive-engine/releases); the app updates itself after
+that. How releases are made: [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Develop
 
-Requires Node 20+.
+Requires Node 20+ (and Rust plus the Tauri prerequisites for native builds).
 
 ```sh
 npm ci
-npm run dev        # rebuild dist/ on every change
-npm run check      # lint + typecheck + unit tests + build
-npm run test:browser  # smoke test against a running SillyTavern, see docs/TESTING.md
+npm run dev           # serve the app in a browser with live rebuilds (plays the native side itself)
+npm run check         # lint + typecheck + unit tests + build
+npm run app:test      # the app's own browser tests (tests/app)
+npm run test:browser  # the engine's browser tests on the app (tests/browser), see docs/TESTING.md
+npm run tauri dev     # the real desktop window
 ```
-
-Commit `dist/` together with source changes (CI fails if it is stale, and rebuilds it on `main`).
 
 ## Code layout
 
@@ -180,10 +177,12 @@ from SillyTavern, the DOM or the other layers.
 | `src/systems/creator/` | Engine core | creator packs, the draft schema, look words and image prompts, the point budget, and building a world from a draft |
 | `src/media/` | Media | the per-world album (`MediaStore`), image prompts, the `ImageStudio`, shrink and background cut-out |
 | `src/begin.ts` | wiring | begin a story from the creator: new chat, cast, world, lorebook entry, portrait, opening scene |
-| `src/host/` | Host adapter | `SillyTavernHost` (the only code touching SillyTavern) and `FakeHost` for tests |
+| `src/host/` | Host adapter | the `HostAdapter` contract and `FakeHost` for tests |
+| `src/apphost/` | App host | `AppHost` (chats, prompt builder, providers, memory, worlds, saves, updates) and the app's shell UI |
+| `src/memory/` | Memory | the app's memory system: events, facts, links, hybrid recall, story tree, bench |
 | `src/app.ts`, `src/sync.ts` | wiring | loads/saves the open chat's world, keeps it in step with the chat (replies, swipes, edits, deletes), never writes one chat's world into another |
 | `packs/` | data | `core/` and `fantasy/` content packs |
-| `tests/` | | Vitest unit tests; `tests/browser/` Playwright smoke tests in a real SillyTavern |
+| `tests/` | | Vitest unit tests; `tests/browser/` the engine's Playwright tests on the app; `tests/app/` the app shell's |
 
 ### Storage
 

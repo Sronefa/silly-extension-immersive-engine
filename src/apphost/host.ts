@@ -588,6 +588,15 @@ export class AppHost implements HostAdapter {
     this.lastMemory.value = null;
     this.emit('chat-changed', chat?.id ?? null);
     void this.memory.open(chat?.id ?? null).then(() => this.memorySync());
+    if (chat) void this.store.set('last-chat', chat.id);
+  }
+
+  /** Open the story played last (Continue); false when there is none. */
+  async continueLast(): Promise<boolean> {
+    const last = (await this.store.get('last-chat')) as string | undefined;
+    if (last && (await this.openChat(last))) return true;
+    const latest = this.chats.value[0];
+    return !!latest && (await this.openChat(latest.id));
   }
 
   /** Open a saved story (or none: back to the title screen). */
@@ -793,8 +802,7 @@ export class AppHost implements HostAdapter {
       openCardAvatar: () => (this.chat.value ? NARRATOR_AVATAR : null),
       openCard: async (avatar) => {
         if (avatar !== NARRATOR_AVATAR) return false;
-        const latest = this.chats.value[0];
-        if (latest && (await this.openChat(latest.id))) return true;
+        if (await this.continueLast()) return true;
         const id = await this.newChat();
         this.freshChat = id;
         return id !== null;
