@@ -1752,6 +1752,18 @@ function PlaceView({
     raf2 = requestAnimationFrame(life);
 
     return () => {
+      // Whatever goes wrong while tearing down, the renderer (and its GPU context) is freed and the handle dropped.
+      try {
+        teardown();
+      } catch (error) {
+        console.error('[Immersive Engine] game teardown failed', error);
+      } finally {
+        if (handle.current) renderer.destroy();
+        handle.current = null;
+        if (g.ImmersiveEngine) g.ImmersiveEngine.game = null;
+      }
+    };
+    function teardown() {
       cancelAnimationFrame(raf2);
       unprefs();
       window.removeEventListener('pointerdown', wake, true);
@@ -1781,10 +1793,7 @@ function PlaceView({
       window.removeEventListener('keydown', kd, true);
       window.removeEventListener('keyup', ku, true);
       window.removeEventListener('blur', blur);
-      if (handle.current) renderer.destroy();
-      handle.current = null;
-      if (g.ImmersiveEngine) g.ImmersiveEngine.game = null;
-    };
+    }
   }, []);
 
   const s = stats.value;

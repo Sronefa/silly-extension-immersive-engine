@@ -1,0 +1,14 @@
+{
+  "format": "immersive-engine-world",
+  "version": 1,
+  "id": "brasswork",
+  "name": "Brasswork Isles",
+  "tagline": "Steam ferries between storm-wrapped islands.",
+  "description": "A small test world: islands, ferries and clockwork guilds.",
+  "genre": "fantasy",
+  "narrator": {
+    "name": "The Ferryman",
+    "firstMessage": "Fog lifts off the harbour of Cogsend as the morning ferry blows its whistle."
+  },
+  "start": { "place": "the harbour of Cogsend", "note": "Gulls, brass and salt." }
+}

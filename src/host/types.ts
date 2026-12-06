@@ -1,7 +1,7 @@
 import type { ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
 
-export type HostKind = 'sillytavern' | 'tauritavern' | 'fake';
+export type HostKind = 'sillytavern' | 'tauritavern' | 'app' | 'fake';
 
 /** Where an extension prompt is inserted. Mirrors SillyTavern's extension_prompt_types. */
 export type PromptPosition = 'in-prompt' | 'in-chat' | 'before-prompt';

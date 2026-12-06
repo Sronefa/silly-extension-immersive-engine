@@ -1,7 +1,7 @@
 # game/
 
 Isometric game module (track G). Loaded on demand from the drawer's **Play** tile, so PixiJS and the
-painted art never slow SillyTavern's startup (`dist/chunks/`).
+painted art never slow the app's startup (`app/dist/chunks/`).
 
 G1: renderer, movement and one hand-made place. G2: layered chibis driven by the look builder and the tracker.
 G3: interactions and body physics (verb ring, push, hide, climb, sit, doors, floor items, jumps and falls).
