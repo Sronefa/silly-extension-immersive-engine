@@ -769,6 +769,15 @@ export class AppHost implements HostAdapter {
   async command(input: string): Promise<string | null> {
     const m = /^\/(\S+)\s*([\s\S]*)$/.exec(input.trim());
     if (!m) return null;
+    if (m[1] === 'del') {
+      // Built in, as in SillyTavern: /del N deletes the last N messages.
+      const c = this.chat.value;
+      const n = Math.max(1, Math.floor(Number(m[2]) || 1));
+      if (!c || c.messages.length === 0) return 'Nothing to delete.';
+      const gone = Math.min(n, c.messages.length);
+      await this.deleteFrom(c.messages.length - gone);
+      return `Deleted ${gone} message(s).`;
+    }
     const cmd = this.commands.get(m[1]!);
     if (!cmd) return `Unknown command /${m[1]}. Known: ${[...this.commands.keys()].map((k) => `/${k}`).join(', ') || 'none'}.`;
     return String(await cmd.run(m[2] ?? ''));

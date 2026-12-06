@@ -51,6 +51,11 @@ describe('AppHost', () => {
     expect(swiped).toEqual([2, 2]);
     await host.deleteFrom(1);
     expect(host.getChat()).toHaveLength(1);
+    // /del N deletes the last N messages.
+    await host.sendAsPlayer('Again');
+    expect(host.getChat()).toHaveLength(3);
+    expect(await host.command('/del 2')).toBe('Deleted 2 message(s).');
+    expect(host.getChat()).toHaveLength(1);
   });
 
   it('keeps chats, settings and the header across a restart', async () => {
