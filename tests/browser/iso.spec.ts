@@ -328,7 +328,8 @@ test('plays the painted tavern: tap, keys and joystick, within the phone budget'
   await page.getByTestId('iee-game-leave').click();
   await expect(page.locator('#iee-game-root')).toHaveCount(0);
   await expect(page.getByTestId('iee-hud')).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as GameWin).ImmersiveEngine.game ?? null)).toBeNull();
+  // The handle goes with the renderer's teardown, which can land a moment after the layer leaves the page.
+  await expect.poll(() => page.evaluate(() => (window as unknown as GameWin).ImmersiveEngine.game ?? null)).toBeNull();
 
   // Opening it again works (fresh renderer), with the saved lighter mode.
   await page.getByTestId('iee-menu').click();
