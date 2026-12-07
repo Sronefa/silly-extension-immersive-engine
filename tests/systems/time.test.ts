@@ -31,14 +31,14 @@ describe('calendar', () => {
     expect(fromSeconds(toSeconds({ year: 1248, month: 2, day: 29, hour: 23, minute: 59 }))).toMatchObject({ year: 1248, month: 2, day: 29, hour: 23, minute: 59 });
   });
 
-  it('starts new worlds on 14 Bloomtide 1247 at 08:00', () => {
-    expect(fromSeconds(DEFAULT_START_SECONDS)).toMatchObject({ year: 1247, month: 5, day: 14, hour: 8, minute: 0 });
+  it('starts new worlds on 14 Bloomtide 1452 at 08:00', () => {
+    expect(fromSeconds(DEFAULT_START_SECONDS)).toMatchObject({ year: 1452, month: 5, day: 14, hour: 8, minute: 0 });
     expect(toSeconds({ ...cal.start })).toBe(DEFAULT_START_SECONDS);
-    expect(formatDate(DEFAULT_START_SECONDS, cal)).toMatch(/^\w+day|Midweek, 14th of Bloomtide, 1247 AR$/);
+    expect(formatDate(DEFAULT_START_SECONDS, cal)).toMatch(/^\w+day|Midweek, 14th of Bloomtide, 1452 AV$/);
   });
 
   it('uses real weekdays (1 January 2000 was a Saturday, the 6th weekday)', () => {
-    expect(formatDate(toSeconds({ year: 2000, month: 1, day: 1 }), cal)).toBe('Marketday, 1st of Deepwinter, 2000 AR');
+    expect(formatDate(toSeconds({ year: 2000, month: 1, day: 1 }), cal)).toBe('Marketday, 1st of Deepwinter, 2000 AV');
   });
 
   it('follows the real moon', () => {

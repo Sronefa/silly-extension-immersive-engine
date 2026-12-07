@@ -182,6 +182,8 @@ describe('G6: fights on the iso map', () => {
     expect(fell || t.events.some((e) => e.type === 'line' && e.kind === 'fall')).toBe(true);
     const line = t.events.find((e) => e.type === 'line' && e.kind === 'fall');
     expect(line && line.type === 'line' && line.text).toMatch(/falls 1\.2 m/);
+    // Let the fall finish (it can land on the last moment of the fight).
+    for (let i = 0; i < 30; i++) t.session.update(1 / 30, { dx: 0, dy: 0 });
     const [mr, mc] = tileOf(mira.x, mira.y);
     expect(levelOf(g, mr, mc) * LEVEL_M).toBeLessThan(0.5);
   });

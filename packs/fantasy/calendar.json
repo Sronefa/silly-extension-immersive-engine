@@ -1,7 +1,7 @@
 {
   "id": "fantasy",
-  "era": "AR",
-  "eraName": "After the Reckoning",
+  "era": "AV",
+  "eraName": "After Verad",
   "months": [
     { "name": "Deepwinter", "days": 31 },
     { "name": "Icewane", "days": 28, "leapDays": 1 },
@@ -31,6 +31,6 @@
     { "name": "Night of Lanterns", "month": 10, "day": 31, "about": "The dead are remembered with lanterns at every door." },
     { "name": "Midwinter Night", "month": 12, "day": 21, "about": "Longest night; hearths are kept burning until dawn." }
   ],
-  "start": { "year": 1247, "month": 5, "day": 14, "hour": 8 },
+  "start": { "year": 1452, "month": 5, "day": 14, "hour": 8 },
   "latitude": 48
 }

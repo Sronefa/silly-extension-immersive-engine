@@ -1,0 +1,236 @@
+{
+  "_about": "Aerth lore: the four pantheons, their gods, and the powers outside them. God ids match packs/fantasy/magic.json gods (favor, tenets). Shared gods: the sun (Aurel/Shamar/Amaru), death (Nethra/the Pale Lady/the Lantern Who Waits), the sea (Maren/Taneth).",
+  "entries": [
+    {
+      "id": "gods-overview",
+      "kind": "god",
+      "name": "The gods of Aerth",
+      "keys": [
+        "a god",
+        "the god",
+        "gods",
+        "goddess",
+        "pantheon",
+        "prayed",
+        "praying",
+        "prayer",
+        "temple",
+        "shrine",
+        "faith",
+        "blasphemy",
+        "favor",
+        "favour"
+      ],
+      "belief": "The gods are real, and some answer. Four great pantheons compete for worshippers: the Concord in the west, the Old Ones of the Ice in the north, the Court of Sun and Tide around the Sunlit Sea, and the Thousand Shrines in the far east, with countless local spirits everywhere. A follower keeps their god's tenets to keep favor; a god can cut a follower off; no one can ever change god. Gods are not all kind: some are cruel, some manipulative, some treat followers as slaves. They send omens, blessings and curses, and sometimes meddle in the affairs of kings.",
+      "scholars": "Travellers notice that gods of different pantheons look alike: the Concord's Aurel, the south's Shamar and the east's Amaru are all sun gods of law and light. Priests explain this as rival gods copying each other or demons wearing masks; heretics say they are the same god.",
+      "truth": "Gods are powers fed by worship and ley energy, and favor is their food. A god worshipped by many cultures under different names is one being, and stronger for it: the sun god has three faces, death two or three, the sea two. Forgotten gods weaken and can die; some ruins hold a dead god."
+    },
+    {
+      "id": "pantheon-concord",
+      "kind": "god",
+      "name": "The Concord",
+      "keys": [
+        "Concord",
+        "the Twelve",
+        "Hierarch",
+        "cardinal",
+        "Concord church",
+        "priest of the Twelve"
+      ],
+      "belief": "The Concord is the faith of most of Eldmark: twelve gods in one church, led by the Hierarch in Verad, with cardinals, bishops, parish priests, monasteries, saints and tithes. The Twelve are Aurel (sun, law, oaths; their head), Hollen (hearth, home, healing), Merith (mercy), Seyla (fields and harvest), Varn (just war), Maren (sea, travel, luck), Seruna (night, secrets, dreams), Nethra (death), Vhor (chains, conquest), Ostra (craft), Ilse (moon, women, childbirth) and Corvin (knowledge, writing). Every village has a church of the Twelve; most people pray to one patron and fear the rest. The church outlawed dark magic, licenses mages with the Order of the Lantern, and its witchfinders hunt the forbidden.",
+      "scholars": "The Concord's eastern rite in Thessar differs in prayers and calendar of saints, and the two churches have excommunicated each other twice. Vhor's place among the Twelve embarrasses reformers: his temples bless slave markets and conquest."
+    },
+    {
+      "id": "god-aurel",
+      "kind": "god",
+      "name": "Aurel the Dawnfather",
+      "keys": [
+        "Aurel",
+        "Dawnfather"
+      ],
+      "belief": "Aurel the Dawnfather is the Concord's sun god and head of the Twelve: god of the sun, law and oaths, stern and just. Judges swear by him, kings are anointed in his name, oathbreakers are said to go blind. His priests wear gold and white and greet each dawn with a hymn.",
+      "truth": "Aurel is the same being as the south's Shamar and the east's Amaru: the strongest god on Aerth."
+    },
+    {
+      "id": "god-hollen",
+      "kind": "god",
+      "name": "Hollen the Hearthmother",
+      "keys": [
+        "Hollen",
+        "Hearthmother"
+      ],
+      "belief": "Hollen the Hearthmother is the kind goddess of home, hearth, bread and healing. Every kitchen has a small shelf for her; healers, midwives and innkeepers pray to her. Turning a guest out into the night is her great sin."
+    },
+    {
+      "id": "god-merith-seyla",
+      "kind": "god",
+      "name": "Merith and Seyla",
+      "keys": [
+        "Merith",
+        "Seyla"
+      ],
+      "belief": "Merith is the Concord's goddess of mercy, the patron of the poor, prisoners and the sick; her nuns run hospitals and ransom captives. Seyla is the goddess of fields and harvest, honoured with the first sheaf and the Harvest Home festival; peasants pray to her more than to any other."
+    },
+    {
+      "id": "god-varn",
+      "kind": "god",
+      "name": "Varn the Shield",
+      "keys": [
+        "Varn",
+        "the Shield"
+      ],
+      "belief": "Varn the Shield is the Concord's god of just war, knights and soldiers' discipline. Knights keep vigil to him before being dubbed; his priests bless banners and judge whether a war is lawful, which kings ignore when it suits them."
+    },
+    {
+      "id": "god-maren",
+      "kind": "god",
+      "name": "Maren of the Tides",
+      "keys": [
+        "Maren",
+        "of the Tides"
+      ],
+      "belief": "Maren of the Tides is the capricious goddess of the sea, travel and luck. Sailors pour a drop for her before a voyage, gamblers kiss their dice for her, and no one curses the weather aloud.",
+      "truth": "Maren is the same goddess as the south's Taneth."
+    },
+    {
+      "id": "god-seruna",
+      "kind": "god",
+      "name": "Seruna the Veiled",
+      "keys": [
+        "Seruna",
+        "the Veiled"
+      ],
+      "belief": "Seruna the Veiled is the goddess of night, secrets and dreams, worshipped after dusk by spies, lovers, seers and thieves. Her priestesses keep confessions and never repeat them. She is said to be amused by mortals, and manipulative."
+    },
+    {
+      "id": "god-nethra",
+      "kind": "god",
+      "name": "Nethra the Pale",
+      "keys": [
+        "Nethra",
+        "the Pale",
+        "graveyard",
+        "funeral",
+        "burial"
+      ],
+      "belief": "Nethra the Pale is the Concord's goddess of death and graves, who guides souls to the land of the dead. She is not evil but she is not gentle. Her priests bury the dead, keep the graveyards and hunt the undead; the Night of Lanterns is her feast.",
+      "truth": "Nethra is the same goddess the northerners call the Pale Lady and the eastern islanders the Lantern Who Waits."
+    },
+    {
+      "id": "god-vhor",
+      "kind": "god",
+      "name": "Vhor of the Chains",
+      "keys": [
+        "Vhor",
+        "of the Chains",
+        "slave market"
+      ],
+      "belief": "Vhor of the Chains is the cruel god of the Twelve: god of chains, conquest, ownership and the right of the strong to rule the weak. Conquerors, slavers, gaolers and many lords honour him; slaves curse him. His temples bless slave markets and collect a tithe on every sale."
+    },
+    {
+      "id": "god-ostra-ilse-corvin",
+      "kind": "god",
+      "name": "Ostra, Ilse and Corvin",
+      "keys": [
+        "Ostra",
+        "Ilse",
+        "Corvin"
+      ],
+      "belief": "Ostra is the Concord's god of craft, smiths, masons and builders, patron of the guilds. Ilse is the moon goddess of women, childbirth and cycles, prayed to by every mother. Corvin is the god of knowledge, writing and learning, patron of clerks, scholars and the Order of the Lantern."
+    },
+    {
+      "id": "pantheon-old-ones",
+      "kind": "god",
+      "name": "The Old Ones of the Ice",
+      "keys": [
+        "Old Ones",
+        "Old Ones of the Ice",
+        "the old faith",
+        "Hrimfar",
+        "Grimmar",
+        "Pale Lady",
+        "Odra",
+        "sacrifice"
+      ],
+      "belief": "The Old Ones of the Ice are the harsh gods of the north (Skarnheim, the giants, much of Zemrova): Hrimfar the Winter King (endurance, cold, kingship), Ylva the Wolf Mother (kin, birth, the pack), Vask the Iron Wolf (war, strength, the hunt; Ylva's son), Grimmar the Hammer (thunder, smiths), the Pale Lady (death), the Thornmother of the Deep Wood (the wild, rot and growth) and Odra (memory, ancestors, poetry). Worship is sacrifice, oath and feast, led by chieftains and wise-women, not a church. The Old Ones bargain: they give strength for offerings, and punish broken oaths without mercy."
+    },
+    {
+      "id": "god-vask",
+      "kind": "god",
+      "name": "Vask the Iron Wolf",
+      "keys": [
+        "Vask",
+        "Iron Wolf"
+      ],
+      "belief": "Vask the Iron Wolf, son of Ylva, is the Old Ones' harsh god of war, strength and the hunt. His followers never flee a fair fight, honour a fallen foe and train every day; cowards are cast out of his favor."
+    },
+    {
+      "id": "god-thornmother",
+      "kind": "god",
+      "name": "The Thornmother",
+      "keys": [
+        "Thornmother",
+        "Deep Wood"
+      ],
+      "belief": "The Thornmother of the Deep Wood is the cruel goddess of the wild, beasts, rot and growth, oldest of the Old Ones. Hunters and charcoal-burners leave her the first fruit and never waste a kill; those who burn forests or cage wild beasts are found eaten. The Concord calls her a demon; western villages near old forests still fear her."
+    },
+    {
+      "id": "pantheon-sun-tide",
+      "kind": "god",
+      "name": "The Court of Sun and Tide",
+      "keys": [
+        "Court of Sun and Tide",
+        "Shamar",
+        "Taneth",
+        "Ashrai",
+        "Zahrek",
+        "Ninsa",
+        "sun temple"
+      ],
+      "belief": "The Court of Sun and Tide is the faith of the Sunlit Sea, Ankhet's neighbours and Daruun: Shamar the Sun (law, kingship, light), Taneth of the Tides (sea, trade, fortune), Ashrai the Desert Wind (travellers, caravans, freedom), Ninsa of the Rivers (fertility, rivers, love), Zahrek the Drought (thirst, plague, ruin; the cruel one) and Kaelith the Chained Flame (fire, passion, conquest; feared). Great temple cities, merchant cults and scholar-priests serve them. The faithful pray at dawn and dusk facing the sea.",
+      "scholars": "Court theologians know Shamar and Aurel share hymns word for word; they say the west stole them."
+    },
+    {
+      "id": "god-kaelith",
+      "kind": "god",
+      "name": "Kaelith the Chained Flame",
+      "keys": [
+        "Kaelith",
+        "Chained Flame",
+        "flame-priest",
+        "flame-priests"
+      ],
+      "belief": "Kaelith the Chained Flame is the cruel fire god of the Court of Sun and Tide: fire, passion and conquest. His flame-priests keep sacred fires that must never go out, demand absolute obedience and show no mercy to the god's enemies. In Qasirah they are gaining power and preach holy war against the Concord realms.",
+      "truth": "Kaelith's chains are real: he was bound by the other gods of the Court after the Long Fall, and his priests' holy war is meant to feed him enough to break them."
+    },
+    {
+      "id": "pantheon-thousand-shrines",
+      "kind": "god",
+      "name": "The Thousand Shrines",
+      "keys": [
+        "Thousand Shrines",
+        "Amaru",
+        "Kitsura",
+        "Drowned Lord",
+        "Lantern Who Waits",
+        "shrine god",
+        "shrine gods"
+      ],
+      "belief": "The Thousand Shrines is the faith of far Varuun and the Jade Isles: countless gods of places, things and ancestors, from great Amaru the Radiant (the sun, the imperial line) and Kitsura the Fox Mother (rice, cunning, prosperity) to the Drowned Lord (storms, the sea's anger), the Lantern Who Waits (death, guide of souls) and the small god of one well or one old tree. Shrines stand on every hill and in every kitchen; worship is offerings, purity, festivals and respect."
+    },
+    {
+      "id": "powers-outside",
+      "kind": "god",
+      "name": "The Ochre King and other outside powers",
+      "keys": [
+        "Ochre King",
+        "Lord of Coin",
+        "demon prince",
+        "demon princes",
+        "outside power"
+      ],
+      "belief": "Some powers belong to no pantheon. The Ochre King, Lord of Coin, is the manipulative god of gold, trade and contracts: merchant houses everywhere tithe to him in secret, and his contracts cannot be broken without ruin; the Concord calls him a demon prince. The true demon princes rule the hells and answer summoners with twisted bargains. Local spirits of rivers, hills and houses are everywhere and take small offerings.",
+      "truth": "The Ochre King is a god born from the Veradine treasury itself, fed by every coin struck with an emperor's face."
+    }
+  ]
+}

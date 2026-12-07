@@ -1,0 +1,135 @@
+{
+  "_about": "Aerth lore: realms around the Sunlit Sea and the Middle Sea's south and east (detailed region), plus a sketch of the farther realms.",
+  "entries": [
+    {
+      "id": "realm-sunlit-coast",
+      "kind": "realm",
+      "name": "The Sultanate of Qasirah",
+      "keys": [
+        "Qasirah",
+        "the Sultan",
+        "Sultan Haddad",
+        "sultanate",
+        "Sunlit Coast"
+      ],
+      "belief": "The Sultanate of Qasirah rules the rich northern shore of the Sunlit Sea and its strait to the Middle Sea, from the white city of Qasirah with its thousand domes. Sultan Haddad III is old, learned and cautious. Rice, cotton, sugar, glass, paper, steel and fine horses make it rich; it mints dirhams. Its people follow the Court of Sun and Tide, and its scholars are the best physicians and astronomers in the world. Lizardfolk work its river deltas, lamias trade from the deserts beyond, merfolk share its harbours.",
+      "scholars": "The Sultan's heir is a weak boy; the flame-priests of Kaelith grow powerful at court and preach war against the Concord realms. Haddad holds them back with gold and executions, for now.",
+      "links": [
+        "tension-holy-war",
+        "god-kaelith"
+      ]
+    },
+    {
+      "id": "realm-ankhet",
+      "kind": "realm",
+      "name": "Ankhet",
+      "keys": [
+        "Ankhet",
+        "the river kingdom",
+        "the delta",
+        "Queen Nefari"
+      ],
+      "belief": "Ankhet is an ancient river kingdom on the great river that flows north into the Middle Sea, older than Verad, with stone temples, tombs and a god-queen, Nefari, who rules from the delta city of Kemesh. Lizardfolk tend its marsh fields alongside humans. Grain, linen and papyrus from Ankhet feed half the Middle Sea. It bends its knee to whichever empire is strongest and outlives them all.",
+      "scholars": "Ankhet's priests keep their own old gods, whom they say are the true faces of the Court of Sun and Tide's gods; the Court's high priests call this heresy and take Ankhet's grain anyway.",
+      "echo": "the Nile"
+    },
+    {
+      "id": "realm-heavenwall-clans",
+      "kind": "realm",
+      "name": "The Heavenwall Clans",
+      "keys": [
+        "Heavenwall Clans",
+        "dragonkin clan",
+        "Eyrie",
+        "dragonkin"
+      ],
+      "belief": "The dragonkin of the Heavenwall live in clan eyries carved into the high shelves of the range. They answer to no sultan; they charge tolls on the passes, hire out as guards and messengers, and keep their own law of debts and vengeance. A dragonkin's word is good and a dragonkin's grudge lasts a lifetime."
+    },
+    {
+      "id": "realm-pirate-isles",
+      "kind": "realm",
+      "name": "The Corsair Isles",
+      "keys": [
+        "Corsair Isles",
+        "corsair",
+        "corsairs",
+        "pirate",
+        "pirates",
+        "Port Saffre"
+      ],
+      "belief": "The Corsair Isles are a scatter of reefs and drowned towns in the Sunlit Sea's east, where pirates of every faith and race shelter, sell their prizes and their captives in the free market of Port Saffre. They sail for whoever pays: Serenza, Lugara, the Sultan, or themselves. Captured sailors from the Concord realms are sold here every week."
+    },
+    {
+      "id": "realm-near-east",
+      "kind": "realm",
+      "name": "The Caliphate of Daruun and the caravan cities",
+      "keys": [
+        "Daruun",
+        "Caliph",
+        "caravan city",
+        "caravan cities",
+        "Saffan",
+        "Irem"
+      ],
+      "belief": "East of the Middle Sea lie the river lands and deserts of Daruun, ruled by a Caliph from the great round city of Saffan, and beyond them the caravan cities like Irem, where silk and spice from far Varuun meet silver from the west. Daruun follows the Court of Sun and Tide, is rich, old and full of scholars, and fears the steppe horde as much as Eldmark does. Lamias guide caravans across the deep deserts.",
+      "scholars": "The Caliph and the Sultan of Qasirah are rivals of the same faith; a Concord crusade would force them together, which is why wise men in both courts want peace.",
+      "echo": "Mesopotamia and Levant"
+    },
+    {
+      "id": "realm-azhara-interior",
+      "kind": "realm",
+      "name": "The kingdoms of inner Azhara",
+      "keys": [
+        "inner Azhara",
+        "Kuru",
+        "savanna kingdom",
+        "beastfolk kingdom",
+        "jungle"
+      ],
+      "belief": "South of the Sunlit Sea's hills lie rich kingdoms few westerners have seen: Kuru, a gold kingdom ruled by the Gold King whose pilgrimages scatter gold like dust; the beastfolk lion-clans and wolf-clans of the savanna; and the deep jungles where arachne queens rule web-cities in the canopy. Their gods are their own, many of them local spirits.",
+      "scholars": "Most western ideas about inner Azhara are wrong; its cities have libraries, universities and armies equal to any in Eldmark."
+    },
+    {
+      "id": "realm-far-varuun",
+      "kind": "realm",
+      "name": "The empires of far Varuun",
+      "keys": [
+        "Empire of Heaven",
+        "the Jade Throne",
+        "Hanzhou",
+        "far Varuun",
+        "silk empire",
+        "Rajah",
+        "Varuun realms"
+      ],
+      "belief": "Far east across the steppe and mountains lie the great empires of Varuun: the Empire of the Jade Throne, older and larger than all of Eldmark, with walled cities of a million people, paper money and gunpowder; the jungle rajahs of the south where catfolk and lizardfolk live; and the island empire of the Jade Isles beyond. They worship the Thousand Shrines and countless local gods. To them Eldmark is a poor, cold, quarrelsome edge of the world.",
+      "scholars": "The Jade Throne uses gunpowder far more than any western realm, but keeps the recipe as a state secret.",
+      "truth": "The ley lines of far Varuun's west are weakening, drying the steppe and pushing its peoples westward."
+    },
+    {
+      "id": "realm-jade-isles",
+      "kind": "realm",
+      "name": "The Jade Isles",
+      "keys": [
+        "Jade Isles",
+        "the Isles' Emperor",
+        "shrine island",
+        "Lord Protector"
+      ],
+      "belief": "The Jade Isles lie at the far eastern edge of Varuun: mountainous islands of cedar forests, rice terraces, volcanoes and a hundred thousand shrines. A sacred Emperor reigns and a warlord-regent, the Lord Protector, rules; clans of sworn swordsmen serve their lords to the death. Humans share the isles with oni clans in the mountains, catfolk in the port towns and foxkin who are said to be half spirits. Strangers are rare and closely watched.",
+      "scholars": "Each clan, valley and mountain has its own shrine gods of the Thousand Shrines; the oni clans keep a separate code of strength and debt, and serve the regent as shock troops."
+    },
+    {
+      "id": "realm-sunset-lands",
+      "kind": "realm",
+      "name": "The realms of the Sunset Lands",
+      "keys": [
+        "Tlaxa",
+        "pyramid city",
+        "feathered serpent",
+        "Sunset Lands realm"
+      ],
+      "belief": "Stories from the few ships that crossed the Western Ocean tell of Tlaxa, a lake city of stone pyramids and floating gardens ruled by a sun-king, of mountain empires in Quellan joined by roads of stairs, and of forest peoples in Tlanor who live in great longhouses. Their gods are their own and demand much."
+    }
+  ]
+}

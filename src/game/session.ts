@@ -698,7 +698,10 @@ export class PlaceSession {
       p.moving = false;
       p.vel = { x: 0, y: 0 };
     }
-    for (const a of this.actors) this.think(a, dt);
+    for (const a of this.actors) {
+      if (a.tween) this.runTween(a, dt); // knocked over an edge, vaulting...: the move plays out first
+      else this.think(a, dt);
+    }
     for (const v of this.vehicles) if (v !== this.riding) this.rest(v, dt);
     for (const a of this.everyone) {
       if (a === p && this.riding) continue;

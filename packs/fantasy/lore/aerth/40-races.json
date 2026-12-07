@@ -1,0 +1,398 @@
+{
+  "_about": "Aerth lore: every people in the character creator (packs/fantasy/creator/looks.json), with homeland, way of life and how others treat them. Keys avoid short substrings (' elf', not 'elf').",
+  "entries": [
+    {
+      "id": "race-humans",
+      "kind": "race",
+      "name": "Humans",
+      "keys": [
+        "humans",
+        "mankind",
+        "human realm"
+      ],
+      "belief": "Humans are the most numerous people on every continent and rule most realms. They live about 60 years if war, plague and childbirth spare them, breed fast, and quarrel faster. Each human land has its own look, language and customs; humans judge each other by accent and faith as harshly as they judge other races."
+    },
+    {
+      "id": "race-high-elves",
+      "kind": "race",
+      "name": "High elves",
+      "keys": [
+        "high elf",
+        "high elves",
+        "elven court"
+      ],
+      "belief": "High elves live five to eight hundred years, mostly in Sylvarren's forest courts and a few old houses in Skarnheim and Albrenn. They are tall, slender, pale-haired, patient and proud, carry grudges for centuries and think humans are clever children. Their magic and their memory are both long. Few leave home; those who do are exiles, scholars or envoys.",
+      "scholars": "High elves have few children, perhaps two in a lifetime; every elven death is a disaster to them, which is why they avoid wars and never forgive a killing."
+    },
+    {
+      "id": "race-wood-elves",
+      "kind": "race",
+      "name": "Wood elves",
+      "keys": [
+        "wood elf",
+        "wood elves",
+        "forest folk"
+      ],
+      "belief": "Wood elves live four to six hundred years in the great eastern forests of the Vyslan Commonwealth and Zemrova, in villages built in and under trees. They hunt, herd forest deer, are deadly archers, and trade furs, honey and herbs at the forest edge. They are warmer and wilder than the high elves, who look down on them. Human woodcutters and wood elves have fought over the forests for centuries."
+    },
+    {
+      "id": "race-dark-elves",
+      "kind": "race",
+      "name": "Dark elves",
+      "keys": [
+        "dark elf",
+        "dark elves",
+        "underdark",
+        "deep places"
+      ],
+      "belief": "Dark elves are grey-skinned, white-haired, red-eyed elves of the deep caves under the Dravic mountains and the Anvil highlands. They see in total darkness and are blinded by noon sun. Surface folk believe they are cruel slavers and poisoners, and some are; their cave cities are ruled by matriarch houses that trade mushrooms, silk, poisons and slaves to anyone who comes to their gates by night.",
+      "scholars": "Dark elves split from the other elves in the Long Kindling, when their ancestors followed a ley line underground; they keep arachnes as allies and share the deep roads with dwarves in an uneasy truce."
+    },
+    {
+      "id": "race-half-elves",
+      "kind": "race",
+      "name": "Half-elves",
+      "keys": [
+        "half-elf",
+        "half-elves",
+        "half elf"
+      ],
+      "belief": "Half-elves have no homeland. Born of human and elf, they live around 150 years, look almost human with pointed ears, and belong fully to neither people: elves see them as short-lived, humans as strange. Many become wanderers, envoys, traders or mercenaries, and many hide their ears."
+    },
+    {
+      "id": "race-dwarves",
+      "kind": "race",
+      "name": "Dwarves",
+      "keys": [
+        "dwarf",
+        "dwarves",
+        "dwarven",
+        "Khazar"
+      ],
+      "belief": "Dwarves are short, broad and very strong for their size, live about 250 years, and rule closed mountain cities: Dun Hallen under the Hallen mountains and the holds of the Iron Urals. They mine, smith the best steel in Eldmark, keep exact accounts of every debt and grudge, and speak Khazar among themselves. Outsiders trade at the gate-towns; few see inside. Dwarves in human cities are smiths, bankers' guards and engineers, respected and resented.",
+      "scholars": "Dwarven holds are ruled by councils of guild elders, not kings. A dwarf who breaks an oath is shaved and exiled, and those exiles are the dwarves most humans meet."
+    },
+    {
+      "id": "race-gnomes",
+      "kind": "race",
+      "name": "Gnomes",
+      "keys": [
+        "gnome",
+        "gnomes",
+        "gnomish"
+      ],
+      "belief": "Gnomes are a small people, about a metre tall, who live around 300 years in the wooded hill country of the Holy Crown's east, in burrow-villages under hills and in the workshops of its cities. They are tinkerers, clockmakers, illusionists and pranksters, curious about everything and bad at keeping quiet. Many human towns have a gnome quarter full of workshops and strange smells."
+    },
+    {
+      "id": "race-halflings",
+      "kind": "race",
+      "name": "Halflings",
+      "keys": [
+        "halfling",
+        "halflings"
+      ],
+      "belief": "Halflings are a small people, a little over a metre tall, who live about 100 years. Their homeland is the Fenmark, where they make up half the League, live in mound-houses, fish, farm and smuggle. They are practical, sociable, hard to frighten and fond of food, family and good bargains. Halflings abroad work as cooks, boatmen, innkeepers and quiet thieves."
+    },
+    {
+      "id": "race-orcs",
+      "kind": "race",
+      "name": "Orcs",
+      "keys": [
+        "orc ",
+        "orcs",
+        "orcish"
+      ],
+      "belief": "Orcs are big, grey-green, tusked people of the eastern steppe, living about 50 years. Their clans herd horses, fight, and honour strength, courage and blood-oaths. Most western folk fear them as raiders, and the rising Khurgan horde is half orc. In the west orcs are hired as soldiers and labourers and treated as brutes, which they are not: orc clan law is strict and orc poets are famous on the steppe."
+    },
+    {
+      "id": "race-half-orcs",
+      "kind": "race",
+      "name": "Half-orcs",
+      "keys": [
+        "half-orc",
+        "half-orcs",
+        "half orc"
+      ],
+      "belief": "Half-orcs have no homeland of their own. Children of orcs and humans, often born of war, they are strong, short-lived and distrusted by both peoples. In the steppe clans they are accepted if they prove themselves; in the west they are mercenaries, dockworkers, prizefighters and outlaws."
+    },
+    {
+      "id": "race-goblins",
+      "kind": "race",
+      "name": "Goblins",
+      "keys": [
+        "goblin",
+        "goblins"
+      ],
+      "belief": "Goblins have no homeland. They are small, green, sharp-eared and quick, live about 40 years, breed fast and survive anywhere: in city sewers, old mines, ruins and the wild hills. Most folk see them as thieves and vermin and drive them out; goblins in turn steal, scavenge, trade in junk and information, and remember every insult. Goblin gangs run the underbelly of many cities."
+    },
+    {
+      "id": "race-tieflings",
+      "kind": "race",
+      "name": "Tieflings",
+      "keys": [
+        "tiefling",
+        "tieflings",
+        "demon blood",
+        "demon-blooded"
+      ],
+      "belief": "Tieflings have no homeland. They are humans with demon blood a few generations back: horns, a thin tail, odd skin and eyes. They are born by chance to ordinary families, who often abandon them. Priests call them cursed and many towns bar them; they live as outcasts, performers, mercenaries and scholars of forbidden things. Dark cults try to recruit them."
+    },
+    {
+      "id": "race-catfolk",
+      "kind": "race",
+      "name": "Catfolk",
+      "keys": [
+        "catfolk",
+        "cat-folk",
+        "cat ears"
+      ],
+      "belief": "Catfolk have cat ears, tails and slit eyes, live about 70 years, and come from the Jade Isles and the warm southern coasts of Varuun, where they are sailors, merchants and temple dancers. In Eldmark they are rare, exotic and often taken for courtesans or thieves. They are proud, curious and hate being owed a favour."
+    },
+    {
+      "id": "race-wolfkin",
+      "kind": "race",
+      "name": "Wolfkin",
+      "keys": [
+        "wolfkin",
+        "wolf-kin",
+        "wolf ears"
+      ],
+      "belief": "Wolfkin have wolf ears, tails and keen noses, live about 60 years, and live in packs in the northern forests and high passes of Zemrova, Arvány and Skarnheim. They are hunters, trackers, scouts and mercenaries, loyal to their pack to death. Villagers fear them as werewolves, which they are not, and hunt them when sheep go missing."
+    },
+    {
+      "id": "race-foxkin",
+      "kind": "race",
+      "name": "Foxkin",
+      "keys": [
+        "foxkin",
+        "fox-kin",
+        "fox ears",
+        "many-tailed"
+      ],
+      "belief": "Foxkin have fox ears and tails and live in the Jade Isles and the eastern coasts of Varuun. People say old foxkin grow extra tails with wisdom and magic, and that they are half spirits who serve the fox mother Kitsura. They are clever, playful and famous illusionists. In Eldmark they are almost unknown."
+    },
+    {
+      "id": "race-bunnyfolk",
+      "kind": "race",
+      "name": "Bunnyfolk",
+      "keys": [
+        "bunnyfolk",
+        "bunny-folk",
+        "rabbit ears",
+        "harefolk"
+      ],
+      "belief": "Bunnyfolk have no homeland. They have long rabbit ears and quick legs, live about 50 years, and travel in caravan clans across Eldmark and the Near East as tinkers, musicians, horse traders and fortune tellers. Settled folk distrust them and blame them for every theft; bunnyfolk keep their own laws and their own secret roads."
+    },
+    {
+      "id": "race-lizardfolk",
+      "kind": "race",
+      "name": "Lizardfolk",
+      "keys": [
+        "lizardfolk",
+        "lizard-folk",
+        "lizardman",
+        "lizardmen"
+      ],
+      "belief": "Lizardfolk are scaled, cold-blooded people of the hot river deltas and marshes: the delta of Ankhet, the Sunlit Sea's marsh coasts and the southern swamps of Varuun. They grow sluggish in cold and cannot survive an Eldmark winter outdoors. They farm marsh rice, fish, and serve as boatmen and temple guards. Their faces are hard for others to read, so others think them cold."
+    },
+    {
+      "id": "race-dragonkin",
+      "kind": "race",
+      "name": "Dragonkin",
+      "keys": [
+        "dragonkin",
+        "dragon-kin",
+        "dragonborn"
+      ],
+      "belief": "Dragonkin are tall, scaled, horned people with draconic faces, living about 150 years in clan eyries on the Heavenwall. Some can breathe a short gout of fire, frost or lightning. They are proud, honourable and touchy about debts and insults. Many hire out as guards, mercenaries and couriers across the Sunlit Sea lands; in Eldmark they are rare and stared at."
+    },
+    {
+      "id": "race-minotaurs",
+      "kind": "race",
+      "name": "Minotaurs",
+      "keys": [
+        "minotaur",
+        "minotaurs"
+      ],
+      "belief": "Minotaurs are huge bull-headed people of Thessar's southern islands and the Anvil highlands, living in labyrinth towns built so that only those born there can find their way. They are stonemasons, bronze-smiths, wrestlers and fierce soldiers. Others fear their size and temper; minotaurs value hospitality above everything and are deeply offended by fear."
+    },
+    {
+      "id": "race-harpies",
+      "kind": "race",
+      "name": "Harpies",
+      "keys": [
+        "harpy",
+        "harpies"
+      ],
+      "belief": "Harpies are winged people with bird legs and feathered arms, nesting on the sea cliffs of Thessar's islands and the Middle Sea coasts. They fly, sing beautifully and loudly, steal shiny things, and are hired as messengers and lookouts. Sailors think they are bad luck; harpies think sailors are rude."
+    },
+    {
+      "id": "race-lamias",
+      "kind": "race",
+      "name": "Lamias",
+      "keys": [
+        "lamia",
+        "lamias",
+        "snake-folk",
+        "serpent body"
+      ],
+      "belief": "Lamias have a human upper body and a long serpent's lower body, live about 120 years, and come from the deserts around the Sunlit Sea and Daruun. They guide caravans, trade spices and venoms, and keep the desert wells. Their gaze is said to charm. Western folk tell horror stories of them; in the south they are respected merchants."
+    },
+    {
+      "id": "race-centaurs",
+      "kind": "race",
+      "name": "Centaurs",
+      "keys": [
+        "centaur",
+        "centaurs"
+      ],
+      "belief": "Centaurs have a human upper body on a horse's body, live about 70 years, and roam the plains of Arvány and the Long Grass north of the Black Mere in clan herds under old treaties with the kings. They are superb archers and runners, proud, fond of wine and poetry, and cannot climb stairs, enter most houses or ride ships easily. Towns build special stables and gates for them, or do not."
+    },
+    {
+      "id": "race-arachnes",
+      "kind": "race",
+      "name": "Arachnes",
+      "keys": [
+        "arachne",
+        "arachnes",
+        "spider-folk",
+        "spiderfolk"
+      ],
+      "belief": "Arachnes have a human upper body on a great spider's body. They live in the deep jungles of inner Azhara, in web-cities in the canopy ruled by arachne queens, and in the caves of the dark elves as their allies. They weave silk finer than any loom and are feared everywhere else; most people have never seen one and would run."
+    },
+    {
+      "id": "race-merfolk",
+      "kind": "race",
+      "name": "Merfolk",
+      "keys": [
+        "merfolk",
+        "mermaid",
+        "merman",
+        "mermaids",
+        "mermen"
+      ],
+      "belief": "Merfolk have a human upper body and a fish's tail, live in the Sunlit Sea and the Middle Sea in reef towns and kelp halls, and come to the surface to trade pearls, coral, fish and salvage. They can only stay out of water for a few hours. They have their own sea kings and laws, guide or wreck ships depending on who has paid, and hate fishing nets."
+    },
+    {
+      "id": "race-scyllas",
+      "kind": "race",
+      "name": "Scyllas",
+      "keys": [
+        "scylla",
+        "scyllas",
+        "tentacle",
+        "tentacles"
+      ],
+      "belief": "Scyllas have a human upper body over a mass of octopus-like tentacles, live in the deep straits of the Middle Sea and the Sunlit Sea, and are rarely seen. Sailors fear them as ship-takers; in truth they demand tolls for passage and drown those who refuse. They are intelligent, solitary and very old."
+    },
+    {
+      "id": "race-ogres",
+      "kind": "race",
+      "name": "Ogres",
+      "keys": [
+        "ogre",
+        "ogres"
+      ],
+      "belief": "Ogres are huge, three metres tall and immensely strong, living in clans in the high valleys of the Kharz mountains and the Dravic mountains. They herd, raid, eat enormous amounts and hire out as soldiers and siege-breakers. Lowlanders think them stupid; ogres think lowlanders are small and noisy. A hired ogre is worth ten men and eats like twenty."
+    },
+    {
+      "id": "race-giants",
+      "kind": "race",
+      "name": "Giants",
+      "keys": [
+        "giant",
+        "giants",
+        "giantess",
+        "giantesses"
+      ],
+      "belief": "Giants are five to eight metres tall and live in the far north of Skarnheim, in stone halls in the mountains and on the ice. They live three hundred years, keep herds of great elk and mammoths, and follow the Old Ones of the Ice. The Skarn trade with them, fight them and sometimes serve them. A giant's step can kill a careless human, and some giants keep small folk as servants or pets; the world treats size realistically."
+    },
+    {
+      "id": "race-pixies",
+      "kind": "race",
+      "name": "Pixies",
+      "keys": [
+        "pixie",
+        "pixies",
+        "sprite",
+        "sprites"
+      ],
+      "belief": "Pixies are fey a hand tall, with insect wings, who come from the fey realm and live in old groves, stone rings and wild meadows on its edge. They are mischievous, vain, bound by every promise they make, and dangerous in swarms. Country folk leave them milk and honey; townsfolk catch them and sell them in cages, which is a crime the fey avenge."
+    },
+    {
+      "id": "race-dryads",
+      "kind": "race",
+      "name": "Dryads",
+      "keys": [
+        "dryad",
+        "dryads",
+        "tree spirit"
+      ],
+      "belief": "Dryads are fey bound to one great tree each, appearing as women and men with bark skin and leaf hair. They live in the oldest groves of Eldmark and cannot go far from their tree; if it is felled, they die. They protect their grove, bargain with those who ask politely, and curse woodcutters."
+    },
+    {
+      "id": "race-vampires",
+      "kind": "race",
+      "name": "Vampires",
+      "keys": [
+        "vampire",
+        "vampires",
+        "blood-drinker",
+        "undead"
+      ],
+      "belief": "Vampires have no homeland except the Night Marches of Arvány, where the lord Strigoa rules openly. Elsewhere they hide in cities as nobles, merchants or recluses. They drink blood, burn in sunlight, do not age, and are hunted by the Concord's witchfinders. Most people think them pure evil; some vampires are, and some only want to survive.",
+      "scholars": "A vampire is made by being drained and fed vampire blood; turning takes days and can be stopped by holy rites early on. Vampires are counted among evil-born races and do not lose their minds to dark magic."
+    },
+    {
+      "id": "race-demons",
+      "kind": "race",
+      "name": "Demons",
+      "keys": [
+        "demon",
+        "demons",
+        "fiend",
+        "succubus",
+        "incubus",
+        "summoned"
+      ],
+      "belief": "Demons come from the hells. They reach Aerth through summoning rituals, dark rites and thin places at sites of great slaughter, and some stay. They are strong, cunning, bound by bargains they twist, and every realm burns those who summon them. A few live hidden among mortals, wearing illusions. Demons have true names, and a true name gives power over them."
+    },
+    {
+      "id": "race-celestials",
+      "kind": "race",
+      "name": "Celestials",
+      "keys": [
+        "celestial",
+        "celestials",
+        "angel",
+        "angels"
+      ],
+      "belief": "Celestials come from the heavens: radiant, winged beings who appear at the holiest sites, at a god's command, or are born rarely to mortal parents who are touched by a god. Few mortals ever meet one. Churches claim them as proof of their own god's favour, and fight over which god they serve."
+    },
+    {
+      "id": "race-slimes",
+      "kind": "race",
+      "name": "Slimes",
+      "keys": [
+        "slime",
+        "slimes",
+        "ooze",
+        "jelly-folk"
+      ],
+      "belief": "Slimes have no homeland. They are born in wild magic zones from puddles and rot; most are mindless and dangerous, but a few wake to thought and learn to hold a body shape, even a person's. Awakened slimes are very rare and live hidden, because people kill any slime on sight."
+    },
+    {
+      "id": "race-oni",
+      "kind": "race",
+      "name": "Oni",
+      "keys": [
+        " oni ",
+        " oni,",
+        " oni.",
+        "oni clan",
+        "an oni"
+      ],
+      "belief": "Oni are tall, horned, red- or blue-skinned people of the mountain clans of the Jade Isles. They are strong, hot-tempered, fond of drink and wrestling, and keep a code of strength and debt; the Isles' regent uses oni clans as shock troops. Villagers in the Isles fear them as demons; in Eldmark they are almost unknown and taken for demons outright."
+    }
+  ]
+}

@@ -10,7 +10,9 @@
  * Bump CONTENT_VERSION when any text here changes: installs older than it are updated in place.
  */
 
-export const CONTENT_VERSION = 1;
+import { AERTH_ENTRIES } from './lore';
+
+export const CONTENT_VERSION = 2;
 
 /** Marker in the card's `extensions` and the persona's title, so the engine finds its own content again. */
 export const CONTENT_TAG = 'immersive_engine';
@@ -95,31 +97,11 @@ interface WorldEntry {
 }
 
 /**
- * The world's lasting basics. Deliberately thin and swappable: the engine's handmade world lore (continents,
- * realms, history) is still being designed and will replace or extend these entries (bump CONTENT_VERSION).
- * Triggered by keywords only (no constant entries besides the tiny tone note), so a
- * quiet scene costs almost nothing. Consistent with packs/fantasy (calendar, gods, essences, money, law).
+ * The world's lore: a few engine-wide rules (tone, law, travel) plus Aerth's world lorebook (src/content/lore.ts,
+ * packs/fantasy/lore/aerth). Keyword-triggered except two short constant entries, so a quiet scene costs little.
+ * Consistent with packs/fantasy (calendar, gods, essences, money, law). Bump CONTENT_VERSION when it changes.
  */
 export const WORLD_ENTRIES: WorldEntry[] = [
-  {
-    comment: 'Tone and realism',
-    keys: [],
-    constant: true,
-    order: 50,
-    content: `[World: grounded medieval fantasy. Distances are walked or ridden in days. Most people are farmers, laborers or servants and cannot read. Strangers are met with caution, nobles with deference. Night without a light source is truly dark.]`,
-  },
-  {
-    comment: 'Calendar and festivals',
-    keys: ['calendar', 'month', 'festival', 'holiday', 'year', 'Bloomtide', 'Harvestide', 'Yulemonth'],
-    order: 100,
-    content: `[Calendar: years are counted After the Reckoning (AR). Months: Deepwinter, Icewane, Thawmoon, Seedtide, Bloomtide, Highsun, Goldmonth, Harvestide, Fallowmonth, Leafturn, Mistmonth, Yulemonth. Weekdays: Moonday, Toilday, Midweek, Thornday, Freeday, Marketday, Restday (Restday is for temple and rest). Festivals: Year's Turning (debts settled), Thawfeast, Blossom Fair (markets, dancing, matchmaking).]`,
-  },
-  {
-    comment: 'Money and trade',
-    keys: ['coin', 'coins', 'silver', 'gold', 'price', 'pay', 'buy', 'sell', 'market', 'merchant', 'mark', 'marks', 'penny', 'pennies', 'debt', 'loan'],
-    order: 100,
-    content: `[Money: coins are worth the metal in them, and every realm mints its own (marks and bits, pennies and farthings, gold crowns). Far from home a coin is weighed, and clipped or debased coins are refused or discounted; money changers take a cut. A laborer earns about a mark a day; a cheap room and a meal cost a few bits. Merchants have limited cash and stock and haggle. Debts carry interest and collectors, and unpaid debt can end in debt slavery.]`,
-  },
   {
     comment: 'Law and punishment',
     keys: ['law', 'guard', 'guards', 'crime', 'arrest', 'thief', 'steal', 'stolen', 'magistrate', 'court', 'trial', 'prison', 'jail', 'gaol', 'bounty', 'wanted'],
@@ -127,29 +109,12 @@ export const WORLD_ENTRIES: WorldEntry[] = [
     content: `[Law: each realm and city has its own laws, and some are local customs a stranger cannot know. A crime only exists if someone saw it or evidence points to it; witnesses may be wrong, bribed or lying. Justice ranges from a guard's summary judgment to magistrates, noble courts, ordeals and trial by combat. Fines, flogging, branding, forced labor and penal slavery are common; executions are rare but real. Courts in poor countries sell convicts.]`,
   },
   {
-    comment: 'Magic',
-    keys: ['magic', 'spell', 'spells', 'mage', 'wizard', 'witch', 'sorcer', 'mana', 'enchant', 'arcane', 'essence', 'ritual'],
-    order: 100,
-    content: `[Magic: rare, learned slowly and paid for in mana from the caster's own pool; at zero mana no spell can be cast. Essences: fire, water, earth, air, frost, lightning, life, mind, illusion, light, and raw mana. Most mages master one or two. Dark magic is far stronger, costs sanity, is illegal and hunted. Divine magic comes from a god and costs that god's favor. Enchantments fade with time. Common folk fear and distrust open spellcasting.]`,
-  },
-  {
-    comment: 'Gods and faith',
-    keys: ['god', 'gods', 'goddess', 'temple', 'priest', 'pray', 'prayer', 'shrine', 'faith', 'Aurel', 'Maren', 'Hollen', 'Vask', 'Seruna'],
-    order: 100,
-    content: `[Faith: the gods are real and some answer. Aurel the Dawnfather (sun, law, oaths, stern), Maren of the Tides (sea, travel, luck, capricious), Hollen the Hearthmother (home, harvest, healing, kind), Vask the Iron Wolf (war, strength, the hunt, harsh), Seruna the Veiled (night, secrets, dreams, death), and darker powers such as the Ochre King and the Thornmother. A follower keeps their god's tenets to keep favor; a god can cut a follower off. No one changes gods.]`,
-  },
-  {
-    comment: 'Peoples',
-    keys: ['elf', 'elves', 'dwarf', 'dwarves', 'halfling', 'orc', 'goblin', 'gnome', 'pixie', 'vampire', 'beastfolk', 'lizardfolk', 'dragonkin', 'centaur', 'giant', 'ogre', 'race'],
-    order: 100,
-    content: `[Peoples: humans are the most numerous. Elves, dwarves, halflings, gnomes and orcs have their own lands and quarters in cities; beastfolk, lizardfolk, dragonkin, centaurs, merfolk and others are rarer and often met with suspicion. Pixies are a hand tall; giants and ogres can be several times human height, and the world treats size realistically. Vampires and other dark-born are feared and hunted. Each people sees in the dark, eats and tires in its own way.]`,
-  },
-  {
     comment: 'Travel and roads',
     keys: ['road', 'travel', 'journey', 'caravan', 'inn', 'map', 'wilderness', 'forest', 'mountain', 'river', 'ford', 'bandit', 'bandits'],
     order: 100,
     content: `[Travel: on foot about 30 km a day on a good road, less in hills, rain or snow. Roads have tolls, inns a day apart, and bandits where patrols are thin. Rivers are crossed at fords, ferries and bridges. Weather moves in fronts and can be read from signs. Maps are rare and often wrong; most people know only the next few villages.]`,
   },
+  ...AERTH_ENTRIES,
 ];
 
 export interface CardBundle {

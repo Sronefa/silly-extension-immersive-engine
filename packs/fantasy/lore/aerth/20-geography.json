@@ -1,0 +1,203 @@
+{
+  "_about": "Aerth lore: continents, seas, the magic-bent lands, great rivers and mountains. Real Earth shapes, own names.",
+  "entries": [
+    {
+      "id": "continents",
+      "kind": "place",
+      "name": "The continents",
+      "keys": [
+        "continent",
+        "continents",
+        "the world map",
+        "far lands",
+        "across the ocean"
+      ],
+      "belief": "Common folk know their own land and rumours of others. Learned people name the continents: Eldmark (the western lands, where most realms in these stories lie), Azhara (the vast south beyond the Sunlit Sea), Varuun (the endless east, whose far shore holds the Jade Isles), Tlanor and Quellan (the Sunset Lands across the Western Ocean, reached by only a few ships), Wirra (a far southern land of strange beasts, known from sailors' tales) and the White Silence (ice at the bottom of the world).",
+      "scholars": "Good maps exist only for Eldmark, the Middle Sea, the Sunlit Sea and the caravan roads of Varuun's west; everything beyond is guesswork, sea monsters drawn in the margins."
+    },
+    {
+      "id": "eldmark",
+      "kind": "place",
+      "name": "Eldmark",
+      "keys": [
+        "Eldmark",
+        "the western lands",
+        "the west"
+      ],
+      "belief": "Eldmark is the land of the twelve great realms: cold forests and fjords in the north, the rich river lands of the Holy Crown in the middle, the Hallen mountains, vineyards and olive coasts in the south, plains and taiga in the east. Its faith is mostly the Concord; its trade tongue is Veradic.",
+      "links": [
+        "realm-aldreich",
+        "realm-valoria",
+        "realm-albrenn",
+        "realm-fenmark",
+        "realm-castavar",
+        "realm-veradine-republics",
+        "realm-skarnheim",
+        "realm-sylvarren",
+        "realm-vyslan",
+        "realm-zemrova",
+        "realm-arvany",
+        "realm-thessar"
+      ]
+    },
+    {
+      "id": "azhara",
+      "kind": "place",
+      "name": "Azhara",
+      "keys": [
+        "Azhara",
+        "the south",
+        "southern continent",
+        "savanna",
+        "beyond the Sunlit Sea"
+      ],
+      "belief": "Azhara is the great southern continent. Its north is the green rim of the Sunlit Sea, with rich port cities and the Heavenwall; south of that lie dry hills, then savanna kingdoms of beastfolk and humans, then deep jungles where arachnes and stranger things live. Gold, ivory, salt, spices and slaves come north from Azhara.",
+      "scholars": "Inland Azhara holds old, powerful kingdoms that trade through the Sunlit Sea ports and keep their own gods and scripts; western chroniclers know little and invent much."
+    },
+    {
+      "id": "varuun",
+      "kind": "place",
+      "name": "Varuun",
+      "keys": [
+        "Varuun",
+        "the east",
+        "far east",
+        "the steppe",
+        "silk road",
+        "caravan road"
+      ],
+      "belief": "Varuun is the endless east. Its near west holds old desert and river kingdoms, caravan cities and the Court of Sun and Tide's temples; then come the great steppe of the orc and human clans, high mountains, and far away rich empires of silk and porcelain. On its farthest shore lie the Jade Isles. Silk, spice, porcelain and tea come west by caravan, very slowly and very dearly.",
+      "echo": "the Near East"
+    },
+    {
+      "id": "sunset-lands",
+      "kind": "place",
+      "name": "The Sunset Lands (Tlanor and Quellan)",
+      "keys": [
+        "Sunset Lands",
+        "Tlanor",
+        "Quellan",
+        "across the Western Ocean",
+        "new world"
+      ],
+      "belief": "Across the Western Ocean lie the Sunset Lands. Only a handful of Castavene and Albric ships have crossed and returned, with stories of forests without end, cities of stone pyramids, gold, feathered serpents and strange peoples. Most people think them half a myth.",
+      "scholars": "Tlanor (the northern Sunset Land) and Quellan (the southern) are real continents with their own realms, peoples and gods; the few charts are jealously guarded crown secrets."
+    },
+    {
+      "id": "wirra-white-silence",
+      "kind": "place",
+      "name": "Wirra and the White Silence",
+      "keys": [
+        "Wirra",
+        "White Silence",
+        "bottom of the world",
+        "southern ice"
+      ],
+      "belief": "Wirra is a land at the far south-east edge of the maps, known only from a few sailors' tales of red deserts, jumping beasts and people who walk dream-roads. The White Silence is the endless ice at the bottom of the world; no one who sailed for it came back."
+    },
+    {
+      "id": "sunlit-sea",
+      "kind": "place",
+      "name": "The Sunlit Sea",
+      "keys": [
+        "Sunlit Sea",
+        "inland sea",
+        "the southern sea"
+      ],
+      "belief": "The Sunlit Sea is a vast, shallow, warm sea in the middle of Azhara's north, linked to the Middle Sea by a strait. Its water is so clear you can see the sand ten fathoms down, and its coasts are green with palms, rice, cotton and orchards. Merfolk and scyllas live in it; rich port cities, temple towns and pirate coves ring it. Whoever controls its trade is rich.",
+      "scholars": "Elven records say this was once desert: over many centuries of the Long Kindling the ley knot beneath it drew the waters in. Its level still rises a little each century, slowly drowning old coastal towns whose towers stand in the shallows.",
+      "truth": "The Veradine senate tried to stop that rise with the seam under Verad; the sea won, and the backlash killed the empire."
+    },
+    {
+      "id": "fenmark-land",
+      "kind": "place",
+      "name": "The Fenmark (the land)",
+      "keys": [
+        "Fenmark",
+        "the fens",
+        "fenland",
+        "dike",
+        "dikes",
+        "peat"
+      ],
+      "belief": "The Fenmark is a broad low land of fens, peat bogs, reed islands and slow rivers between Albrenn and the Skarn coast, where the oldest elven maps show open sea. Its people live on mounds and behind dikes, cut peat, catch eels, and move by flat-bottomed boat. Fog is common; strangers get lost and drown.",
+      "scholars": "Ley lines under the Fenmark held the land up long ago, when the seas rose elsewhere; it sinks only where the lines weaken, and the fen folk read those places by the colour of the water."
+    },
+    {
+      "id": "drifting-isles",
+      "kind": "place",
+      "name": "The Drifting Isles",
+      "keys": [
+        "Drifting Isles",
+        "floating islands",
+        "flying islands",
+        "sky islands"
+      ],
+      "belief": "Far east across Varuun's ocean, islands float in the air above the sea, slowly drifting with the seasons. Waterfalls pour off their edges into mist. Some are inhabited by sky-folk who trade by rope and basket; most are wild. Sailors say anyone who reaches one is blessed.",
+      "scholars": "The isles rise a little every century and sit on the strongest ley knot known. Their drift follows the lines, not the wind.",
+      "truth": "Line power there is so strong that the land loses its weight. Lately something is draining the lines of the east, and the lowest isles have begun to sink."
+    },
+    {
+      "id": "heavenwall",
+      "kind": "place",
+      "name": "The Heavenwall",
+      "keys": [
+        "Heavenwall",
+        "the tallest mountains",
+        "dragonkin peaks"
+      ],
+      "belief": "The Heavenwall is a mountain range on Azhara's north-west, beside the Sunlit Sea, so tall its peaks stand above the clouds all year; no human has climbed them. The dragonkin live on its high shelves, and its passes are the only way between the sea coast and the western desert. Snowmelt from it waters the whole western shore of the Sunlit Sea.",
+      "scholars": "Elven records describe them as modest hills in the Long Kindling; ley pressure has pushed them up higher than any other range, and they still grow. The air on the upper passes kills the unprepared."
+    },
+    {
+      "id": "wild-magic-zones",
+      "kind": "place",
+      "name": "Wild magic zones",
+      "keys": [
+        "wild magic",
+        "wild zone",
+        "tangled lines",
+        "slime",
+        "slimes",
+        "misfire"
+      ],
+      "belief": "In a few places on each continent the ley lines tangle, and the land goes wrong: colours shift, sounds come back late, plants grow in spirals, and any spell cast there partly changes into something else. Slimes are born there from puddles and rot. Locals avoid them and warn travellers with cairns painted white. Known zones in Eldmark: the Twisting Heath in the Holy Crown's north, the Spiral Wood in the Night Marches of Arvány, and the Hollow Coast of Thessar."
+    },
+    {
+      "id": "seas-eldmark",
+      "kind": "place",
+      "name": "The seas of Eldmark",
+      "keys": [
+        "Middle Sea",
+        "Western Ocean",
+        "Grey Sea",
+        "Amber Sea",
+        "Black Mere",
+        "the sea"
+      ],
+      "belief": "The Middle Sea joins Eldmark, Azhara and Varuun and is the busiest sea in the world. The Western Ocean beats on the west coasts and is crossed by almost no one. The Grey Sea is the narrow cold sea between Albrenn, the Fenmark and Skarnheim. The Amber Sea is the quiet northern sea of fur, amber and herring. The Black Mere lies between Thessar, Zemrova and the steppe.",
+      "echo": "the Mediterranean; the Baltic; the Black Sea"
+    },
+    {
+      "id": "rivers-mountains-eldmark",
+      "kind": "place",
+      "name": "Great rivers and mountains of Eldmark",
+      "keys": [
+        "Rhaun",
+        "Daan",
+        "the Wend",
+        "Hallen mountains",
+        "Hallen",
+        "Iron Urals",
+        "great river",
+        "mountains"
+      ],
+      "belief": "The Rhaun is the great trade river of the Holy Crown, lined with toll castles and vineyards; its tributary the Wend runs through quiet farm valleys. The Daan runs east from the Holy Crown through Arvány to the Black Mere. The Hallen mountains are the snowy wall between the Holy Crown and the Veradine Republics, crossed by a few high passes and ruled underneath by dwarves. The Iron Urals mark the eastern edge of Eldmark.",
+      "links": [
+        "realm-aldreich",
+        "wend-vale"
+      ],
+      "echo": "the Rhine; the Danube; the Alps"
+    }
+  ]
+}

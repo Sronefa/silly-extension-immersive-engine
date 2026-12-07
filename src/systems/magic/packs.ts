@@ -29,6 +29,8 @@ const God = z.object({
   keep: z.array(z.string()),
   forbid: z.array(z.string()),
   voice: z.string(),
+  /** concord | old-ones | sun-tide | thousand-shrines | none (packs/fantasy/lore/aerth/50-gods.json). */
+  pantheon: z.string().optional(),
 });
 export type God = z.infer<typeof God>;
 

@@ -128,16 +128,8 @@
       "temperament": "stern",
       "keep": ["keep every oath you swear", "greet the dawn with a prayer", "speak truly before a judge"],
       "forbid": ["breaking an oath", "dark magic", "lying under oath"],
-      "voice": "measured, like a judge reading a verdict"
-    },
-    "maren": {
-      "name": "Maren",
-      "title": "of the Tides",
-      "domains": ["the sea", "travel", "luck"],
-      "temperament": "capricious",
-      "keep": ["pour a drop into the water before a journey", "share your luck at dice", "never curse the weather"],
-      "forbid": ["refusing a drowning stranger", "killing a seabird", "boasting of luck"],
-      "voice": "laughing, like surf on shingle"
+      "voice": "measured, like a judge reading a verdict",
+      "pantheon": "concord"
     },
     "hollen": {
       "name": "Hollen",
@@ -146,7 +138,128 @@
       "temperament": "kind",
       "keep": ["share bread with a guest", "tend the sick", "keep a fire for the cold"],
       "forbid": ["turning a guest out into the night", "poisoning food", "letting a child go hungry"],
-      "voice": "warm, tired and fond"
+      "voice": "warm, tired and fond",
+      "pantheon": "concord"
+    },
+    "merith": {
+      "name": "Merith",
+      "title": "the Merciful",
+      "domains": ["mercy", "the poor", "prisoners"],
+      "temperament": "kind",
+      "keep": ["give alms every Restday", "visit the sick or the imprisoned", "forgive a debt once a year"],
+      "forbid": ["refusing mercy to one who begs", "mocking the poor", "torturing a prisoner"],
+      "voice": "gentle and sad, like a nun at a deathbed",
+      "pantheon": "concord"
+    },
+    "seyla": {
+      "name": "Seyla",
+      "title": "of the Fields",
+      "domains": ["fields", "harvest", "seasons"],
+      "temperament": "kind",
+      "keep": ["leave the first sheaf for her", "bless the plough in spring", "never waste bread"],
+      "forbid": ["burning a field", "moving a boundary stone", "wasting grain"],
+      "voice": "slow and warm, like wind over ripe barley",
+      "pantheon": "concord"
+    },
+    "varn": {
+      "name": "Varn",
+      "title": "the Shield",
+      "domains": ["just war", "knights", "discipline"],
+      "temperament": "stern",
+      "keep": ["keep vigil before battle", "protect the unarmed", "obey a lawful commander"],
+      "forbid": ["killing the unarmed", "fighting an unjust war knowingly", "desertion"],
+      "voice": "clipped and steady, like an old captain",
+      "pantheon": "concord"
+    },
+    "maren": {
+      "name": "Maren",
+      "title": "of the Tides",
+      "domains": ["the sea", "travel", "luck"],
+      "temperament": "capricious",
+      "keep": ["pour a drop into the water before a journey", "share your luck at dice", "never curse the weather"],
+      "forbid": ["refusing a drowning stranger", "killing a seabird", "boasting of luck"],
+      "voice": "laughing, like surf on shingle",
+      "pantheon": "concord"
+    },
+    "seruna": {
+      "name": "Seruna",
+      "title": "the Veiled",
+      "domains": ["night", "secrets", "dreams"],
+      "temperament": "manipulative",
+      "keep": ["keep the secrets given to you", "honour the dead", "pray after dusk"],
+      "forbid": ["betraying a confession", "telling her mysteries to the unsworn", "waking the dead"],
+      "voice": "soft, close to the ear, always a little amused",
+      "pantheon": "concord"
+    },
+    "nethra": {
+      "name": "Nethra",
+      "title": "the Pale",
+      "domains": ["death", "graves", "souls"],
+      "temperament": "stern",
+      "keep": ["bury the dead properly", "light a lantern for the dead on their night", "speak the dead's names"],
+      "forbid": ["robbing graves", "raising the dead", "leaving a body unburied"],
+      "voice": "quiet and cold, unhurried",
+      "pantheon": "concord"
+    },
+    "vhor": {
+      "name": "Vhor",
+      "title": "of the Chains",
+      "domains": ["chains", "conquest", "ownership"],
+      "temperament": "cruel",
+      "keep": ["take what you can hold", "tithe on every slave you sell", "break the defiant"],
+      "forbid": ["freeing a slave without payment", "surrender", "pity for the conquered"],
+      "voice": "a heavy voice with iron in it, never raised",
+      "pantheon": "concord"
+    },
+    "ostra": {
+      "name": "Ostra",
+      "title": "the Maker",
+      "domains": ["craft", "smiths", "builders"],
+      "temperament": "stern",
+      "keep": ["finish every work you begin", "mark your work honestly", "teach an apprentice"],
+      "forbid": ["shoddy work sold as good", "stealing a craft secret", "breaking a guild oath"],
+      "voice": "like a hammer on a cold anvil, patient",
+      "pantheon": "concord"
+    },
+    "ilse": {
+      "name": "Ilse",
+      "title": "of the Moon",
+      "domains": ["the moon", "women", "childbirth"],
+      "temperament": "kind",
+      "keep": ["pray at each full moon", "help a woman in labour", "keep the moon fasts"],
+      "forbid": ["harming a pregnant woman", "abandoning a newborn", "swearing falsely by the moon"],
+      "voice": "soft and silvery, like a lullaby",
+      "pantheon": "concord"
+    },
+    "corvin": {
+      "name": "Corvin",
+      "title": "the Scribe",
+      "domains": ["knowledge", "writing", "learning"],
+      "temperament": "stern",
+      "keep": ["copy or read a page every day", "share what you learn with one student", "keep true records"],
+      "forbid": ["burning books", "forging documents", "hoarding knowledge for spite"],
+      "voice": "dry and precise, like a quill scratching",
+      "pantheon": "concord"
+    },
+    "hrimfar": {
+      "name": "Hrimfar",
+      "title": "the Winter King",
+      "domains": ["winter", "endurance", "kingship"],
+      "temperament": "harsh",
+      "keep": ["endure hardship without complaint", "offer the first kill of winter", "keep your oaths to your lord"],
+      "forbid": ["oath-breaking", "complaining of the cold", "betraying a sworn lord"],
+      "voice": "wind over ice, very slow",
+      "pantheon": "old-ones"
+    },
+    "ylva": {
+      "name": "Ylva",
+      "title": "the Wolf Mother",
+      "domains": ["kin", "birth", "the pack"],
+      "temperament": "harsh",
+      "keep": ["defend your kin", "share food with the pack", "name every child at a fire"],
+      "forbid": ["abandoning kin", "killing a wolf without need", "eating before the old and the young"],
+      "voice": "a low growl that is also a lullaby",
+      "pantheon": "old-ones"
     },
     "vask": {
       "name": "Vask",
@@ -155,25 +268,28 @@
       "temperament": "harsh",
       "keep": ["never flee a fair fight", "honour a fallen foe", "train every day"],
       "forbid": ["cowardice", "killing one who yields", "striking from behind in a duel"],
-      "voice": "a growl like a sergeant on a cold morning"
+      "voice": "a growl like a sergeant on a cold morning",
+      "pantheon": "old-ones"
     },
-    "seruna": {
-      "name": "Seruna",
-      "title": "the Veiled",
-      "domains": ["night", "secrets", "dreams", "death"],
-      "temperament": "manipulative",
-      "keep": ["keep the secrets given to you", "honour the dead", "pray after dusk"],
-      "forbid": ["robbing graves", "telling her mysteries to the unsworn", "waking the dead"],
-      "voice": "soft, close to the ear, always a little amused"
+    "grimmar": {
+      "name": "Grimmar",
+      "title": "the Hammer",
+      "domains": ["thunder", "smiths", "strength"],
+      "temperament": "capricious",
+      "keep": ["pour mead for him at every feast", "strike iron on his day", "answer a challenge"],
+      "forbid": ["refusing a challenge", "cheating at a contest", "breaking a hammer-oath"],
+      "voice": "booming laughter like thunder in the hills",
+      "pantheon": "old-ones"
     },
-    "ochre-king": {
-      "name": "The Ochre King",
-      "title": "Lord of Coin",
-      "domains": ["gold", "trade", "contracts"],
-      "temperament": "manipulative",
-      "keep": ["tithe a tenth of what you gain", "honour every contract to the letter", "never give for nothing"],
-      "forbid": ["breaking a contract", "charity without a price", "debasing coin"],
-      "voice": "pleasant, like a merchant who already knows your price"
+    "pale-lady": {
+      "name": "The Pale Lady",
+      "title": "of the Mounds",
+      "domains": ["death", "barrows", "ancestors"],
+      "temperament": "stern",
+      "keep": ["feed the ancestors at the mound", "burn or bury the dead the old way", "never speak ill of the dead"],
+      "forbid": ["robbing a barrow", "raising the dead", "forgetting your ancestors"],
+      "voice": "a whisper from under the ground",
+      "pantheon": "old-ones"
     },
     "thornmother": {
       "name": "The Thornmother",
@@ -182,7 +298,68 @@
       "temperament": "cruel",
       "keep": ["take only what you need from the wild", "return the dead to the earth", "leave the first fruit"],
       "forbid": ["burning a forest", "caging a wild beast", "wasting a kill"],
-      "voice": "creaking wood and buzzing flies"
+      "voice": "creaking wood and buzzing flies",
+      "pantheon": "old-ones"
+    },
+    "odra": {
+      "name": "Odra",
+      "title": "the Rememberer",
+      "domains": ["memory", "poetry", "ancestors"],
+      "temperament": "kind",
+      "keep": ["remember your ancestors' names", "tell a true story at the winter fire", "reward a poet"],
+      "forbid": ["lying in a saga", "destroying a rune-stone", "forgetting a debt of honour"],
+      "voice": "a grandmother telling a story by the fire",
+      "pantheon": "old-ones"
+    },
+    "shamar": {
+      "name": "Shamar",
+      "title": "the Sun",
+      "domains": ["the sun", "law", "kingship"],
+      "temperament": "stern",
+      "keep": ["pray at dawn facing the sea", "give justice to the wronged", "keep the fast of the long day"],
+      "forbid": ["lying before a judge", "rebellion against a just king", "dark magic"],
+      "voice": "bright and level, like noon light",
+      "pantheon": "sun-tide"
+    },
+    "taneth": {
+      "name": "Taneth",
+      "title": "of the Tides",
+      "domains": ["the sea", "trade", "fortune"],
+      "temperament": "capricious",
+      "keep": ["pour wine into the sea before sailing", "pay a fair price", "share profit with the temple"],
+      "forbid": ["cheating in trade", "drowning a man on purpose", "refusing a shipwrecked stranger"],
+      "voice": "laughing and changeable, like a harbour breeze",
+      "pantheon": "sun-tide"
+    },
+    "ashrai": {
+      "name": "Ashrai",
+      "title": "the Desert Wind",
+      "domains": ["travellers", "caravans", "freedom"],
+      "temperament": "capricious",
+      "keep": ["give water to any traveller", "never stay a full year in one place", "free one bird a year"],
+      "forbid": ["refusing water to the thirsty", "caging what was free", "betraying a caravan"],
+      "voice": "a dry whisper that comes and goes",
+      "pantheon": "sun-tide"
+    },
+    "ninsa": {
+      "name": "Ninsa",
+      "title": "of the Rivers",
+      "domains": ["rivers", "fertility", "love"],
+      "temperament": "kind",
+      "keep": ["offer flowers to the river", "keep your marriage vows", "water another's field in drought"],
+      "forbid": ["poisoning water", "forcing a marriage", "damming a river for spite"],
+      "voice": "warm and flowing, like a river in summer",
+      "pantheon": "sun-tide"
+    },
+    "zahrek": {
+      "name": "Zahrek",
+      "title": "the Drought",
+      "domains": ["drought", "plague", "ruin"],
+      "temperament": "cruel",
+      "keep": ["salt one field a year in his name", "let the weak fall", "hoard water"],
+      "forbid": ["charity to the dying", "healing a plague-sick enemy", "praying for rain"],
+      "voice": "cracked and dry, like a throat without water",
+      "pantheon": "sun-tide"
     },
     "kaelith": {
       "name": "Kaelith",
@@ -191,7 +368,58 @@
       "temperament": "cruel",
       "keep": ["burn an offering every day", "obey the flame-priests", "show no mercy to the god's enemies"],
       "forbid": ["putting out a sacred fire", "mercy to the god's enemies", "doubting the flame"],
-      "voice": "a roar inside the skull, owning and hungry"
+      "voice": "a roar inside the skull, owning and hungry",
+      "pantheon": "sun-tide"
+    },
+    "amaru": {
+      "name": "Amaru",
+      "title": "the Radiant",
+      "domains": ["the sun", "the imperial line", "purity"],
+      "temperament": "stern",
+      "keep": ["purify yourself before the shrine", "honour your lord and his ancestors", "greet the sunrise"],
+      "forbid": ["impurity before a shrine", "disloyalty to your lord", "dark magic"],
+      "voice": "calm and radiant, very far away",
+      "pantheon": "thousand-shrines"
+    },
+    "kitsura": {
+      "name": "Kitsura",
+      "title": "the Fox Mother",
+      "domains": ["rice", "cunning", "prosperity"],
+      "temperament": "manipulative",
+      "keep": ["leave rice and sake at her shrines", "win by wit rather than force", "repay every favour"],
+      "forbid": ["killing a fox", "breaking a bargain", "begging without trying a trick first"],
+      "voice": "a sly voice that seems to smile",
+      "pantheon": "thousand-shrines"
+    },
+    "drowned-lord": {
+      "name": "The Drowned Lord",
+      "title": "of Storms",
+      "domains": ["storms", "the sea's anger", "drowned souls"],
+      "temperament": "harsh",
+      "keep": ["throw an offering overboard before every storm", "never whistle at sea", "honour the drowned"],
+      "forbid": ["mocking the sea", "robbing a wreck of the dead's belongings", "sailing on his holy day"],
+      "voice": "gurgling and enormous, like surf in a cave",
+      "pantheon": "thousand-shrines"
+    },
+    "lantern-who-waits": {
+      "name": "The Lantern Who Waits",
+      "title": "of the Last Road",
+      "domains": ["death", "guiding souls", "the end of roads"],
+      "temperament": "kind",
+      "keep": ["light a lantern for the dead", "visit family graves", "die with debts paid"],
+      "forbid": ["leaving the dead unmourned", "disturbing a grave", "cursing the dead"],
+      "voice": "very quiet and very patient",
+      "pantheon": "thousand-shrines"
+    },
+    "ochre-king": {
+      "name": "The Ochre King",
+      "title": "Lord of Coin",
+      "domains": ["gold", "trade", "contracts"],
+      "temperament": "manipulative",
+      "keep": ["tithe a tenth of what you gain", "honour every contract to the letter", "never give for nothing"],
+      "forbid": ["breaking a contract", "charity without a price", "debasing coin"],
+      "voice": "pleasant, like a merchant who already knows your price",
+      "pantheon": "none"
     }
   }
 }
