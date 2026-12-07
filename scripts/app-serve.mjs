@@ -23,6 +23,11 @@ if (process.argv.includes('--watch') || process.argv.includes('--build')) {
   else await esbuild.build(appOptions);
 }
 
+// The page gets the app's real Content-Security-Policy (from tauri.conf.json), so anything the app's web view would
+// refuse (eval, a blocked host) fails here too, in development and in the tests. IEE_NO_CSP=1 leaves it off.
+const tauriConf = JSON.parse(await readFile(new URL('../app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+const CSP = process.env.IEE_NO_CSP ? null : tauriConf.app?.security?.csp ?? null;
+
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.map': 'application/json', '.wasm': 'application/wasm' };
 
 const saveSecrets = () => (secretsFile ? writeFile(secretsFile, JSON.stringify(Object.fromEntries(secrets))) : Promise.resolve());
@@ -98,7 +103,9 @@ const server = createServer(async (req, res) => {
     const path = normalize(join(root, decodeURIComponent(rel === '/' ? '/index.html' : rel)));
     if (!path.startsWith(root) || !existsSync(path)) return json(404, 'not found');
     const data = await readFile(path);
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': data.length, 'cache-control': 'no-store' });
+    const head = { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': data.length, 'cache-control': 'no-store' };
+    if (CSP && extname(path) === '.html') head['content-security-policy'] = CSP;
+    res.writeHead(200, head);
     res.end(data);
   } catch (error) {
     if (!res.headersSent) json(502, String(error?.message ?? error));

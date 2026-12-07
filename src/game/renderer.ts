@@ -1,3 +1,6 @@
+// Pixi compiles its shaders' glue code with new Function() unless this module is loaded; the app's content security
+// policy (no 'unsafe-eval', as on Android's web view) forbids that, so load the eval-free version first.
+import 'pixi.js/unsafe-eval';
 import { bakedPainting } from './artbake';
 import type { MeshSimple } from 'pixi.js';
 import { Application, BufferImageSource, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, UPDATE_PRIORITY } from 'pixi.js';
