@@ -21,7 +21,9 @@ No store: the app is published on this repository's GitHub Releases and updates 
 ## Signing keys (repository secrets)
 
 Make them once on your own computer with `node scripts/app-keys.mjs`: it writes the updater's public key into
-`tauri.conf.json` (commit that) and prints the four secrets to add. Until then the release workflow cannot sign.
+`tauri.conf.json` (commit that) and lists the four secrets to add. The Android key needs Java's `keytool` (any JDK, or
+Android Studio); without it the script makes the updater key only and says so. Run it again after installing Java:
+it keeps what it already made. Until all four secrets are set, the release workflow cannot sign.
 
 | secret | what |
 | --- | --- |
