@@ -42,7 +42,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "SET-BY-scripts/app-keys.mjs",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFMUU1QjlFQ0YwM0RGNzkKUldSNTN3UFBubHNlUG1EQk9hY2taZmd0YWpiN2xUaWorRDlsZEozb3RCN3VPdXk2WFJoSlJCV1YK",
       "endpoints": [
         "https://github.com/Sronefa/silly-extension-immersive-engine/releases/latest/download/latest.json"
       ],
