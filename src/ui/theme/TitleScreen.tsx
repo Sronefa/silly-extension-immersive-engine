@@ -60,7 +60,7 @@ export function TitleScreen({ app }: { app: EngineApp }) {
           Other stories
         </button>
       </div>
-      <p class="iee-title__hint">⚙ at the top left opens SillyTavern’s settings.</p>
+      <p class="iee-title__hint">{app.host.kind === 'app' ? '⚙ at the top left opens the settings.' : '⚙ at the top left opens SillyTavern’s settings.'}</p>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { clearReports, downloadReports, reportCount } from './report';
 
 declare const __IEE_VERSION__: string;
 
-const HOST_NAME: Record<string, string> = { sillytavern: 'SillyTavern', tauritavern: 'TauriTavern', fake: 'a test host' };
+const HOST_NAME: Record<string, string> = { sillytavern: 'SillyTavern', tauritavern: 'TauriTavern', app: 'the Immersive Engine app', fake: 'a test host' };
 
 /** One line telling the player what the engine is doing and what to do next. */
 function statusLine(app: EngineApp): string {

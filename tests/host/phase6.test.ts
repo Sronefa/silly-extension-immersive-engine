@@ -58,7 +58,9 @@ describe('Phase 6 exit: journeys walk in engine beats inside the chat', () => {
     await turn(host, app, 'Then I set off for Velmar.', 'You shoulder your pack and step out onto the road. ⟦d:leave⟧');
     expect(app.world.value!.travel.journey).toMatchObject({ to: vel.placeId });
 
-    app.act([{ type: 'travel.set', payload: { beat: 60 } }]);
+    // Mild weather: a live rain front could stop the beat early (seed-dependent).
+    app.act([{ type: 'travel.set', payload: { beat: 60 } }, { type: 'weather.set', payload: { mode: 'mild' } }]);
+    expect(app.world.value!.weather.mode).toBe('mild');
     const before = app.world.value!.clock.seconds;
     const o = await turn(host, app, 'I walk on.', 'The road winds east through wet fields. ⟦d:walked⟧');
     expect(o).toMatch(/\[Travel, already decided by the engine/);
