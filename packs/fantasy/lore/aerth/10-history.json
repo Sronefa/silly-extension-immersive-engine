@@ -1,0 +1,75 @@
+{
+  "_about": "Aerth lore: history from the Long Kindling to 1452 AV.",
+  "entries": [
+    {
+      "id": "long-kindling",
+      "kind": "event",
+      "name": "The Long Kindling",
+      "keys": [
+        "Long Kindling",
+        "before the count",
+        "ancient times",
+        "first age",
+        "age of magic"
+      ],
+      "belief": "Before the calendar began, in the Long Kindling, magic slowly woke in the world. Grandmothers say the gods shaped the land then: they filled the great southern desert with sea, lifted islands into the sky and piled the Heavenwall up to the clouds. The elder races remember those ages as songs.",
+      "scholars": "Elven records and drowned ruins show the changes took thousands of years, not days: the old southern desert flooded slowly into the Sunlit Sea over many lifetimes, and the Heavenwall still grows a finger's width a year. There was no single cataclysm, only the steady weight of magic bending the land along ley lines. The races settled their homelands in this age."
+    },
+    {
+      "id": "veradine-empire",
+      "kind": "event",
+      "name": "The Veradine Empire",
+      "keys": [
+        "Veradine Empire",
+        "the Empire of Verad",
+        "old empire",
+        "the Veradines",
+        "imperial ruins",
+        "Veradine road",
+        "Veradine ruin"
+      ],
+      "belief": "The Veradine Empire was the greatest realm that ever was. From the city of Verad it ruled every shore of the Middle Sea and the Sunlit Sea, built straight stone roads, aqueducts and great baths, and gave the world its calendar and the Veradic tongue. It fell about a thousand years ago to invaders, plague and the wars of its own mages. Its ruins are everywhere, and people still use its roads.",
+      "scholars": "Founded in 1 AV, the empire reached its height in the Veradine Peace (about 200 to 420 AV) under emperors who ruled with a senate of mages. The Long Fall took a generation (about 420 to 460 AV): a plague struck the mages first, the senate's archives were burned on purpose, the western provinces broke away and the eastern half survived as Thessar.",
+      "truth": "The mage senate tapped the great seam beneath Verad to hold back the flooding of the southern sea from the empire's grain coasts. The backlash poisoned the land around the capital: the plague was mana rot. The senate hid the cause and burned its records, and the empire bled out. The seam under Verad was sealed, not closed."
+    },
+    {
+      "id": "splintered-age",
+      "kind": "event",
+      "name": "The Splintered Age",
+      "keys": [
+        "Splintered Age",
+        "after the fall",
+        "successor kingdoms",
+        "dark ages"
+      ],
+      "belief": "After the empire fell came the Splintered Age (about 450 to 1100 AV): warlords, raiders and petty kings fought over its pieces. The Concord church held the west together, outlawed the dark arts everywhere, and crowned the first kings of Valoria, Albrenn and Castavar. The northern Skarn raided every coast; elves withdrew into their forests; dwarves sealed their gates.",
+      "scholars": "Most of today's realms took shape in this age. The four pantheons spread with traders and conquerors and first clashed for followers; the Order of the Lantern was founded (about 780 AV) to license mages after the last great mage war, the Burning of Lugara."
+    },
+    {
+      "id": "crowning-aldreich",
+      "kind": "event",
+      "name": "The Crowning of Aldreich",
+      "keys": [
+        "Crowning of Aldreich",
+        "first emperor",
+        "electors",
+        "prince-electors"
+      ],
+      "belief": "In about 1100 AV the princes of the Aldric lands chose an emperor to stand above them, and the Hierarch of the Concord crowned him in Verad as heir of the old empire. Ever since, the Holy Crown claims to be the Veradine Empire reborn, though everyone knows the emperor's real power ends at his own lands.",
+      "scholars": "Seven electors choose each emperor: three prince-bishops of the Concord and four secular princes. Every election is bought with land, privileges and promises, so each emperor is weaker than the last."
+    },
+    {
+      "id": "recent-history",
+      "kind": "event",
+      "name": "The last fifty years",
+      "keys": [
+        "recent war",
+        "last war",
+        "the war",
+        "years ago",
+        "in my father's time"
+      ],
+      "belief": "In living memory: the Hundred Banners War between Valoria and Albrenn ended in 1431 AV with Albrenn losing most of its lands on the mainland; a great plague year in 1438 AV killed one in six people in the Rhaun valley; the Serenzan and Lugaran fleets have fought on and off over the Sunlit Sea since 1440 AV; Emperor Konrad IV was elected in 1444 AV and has been ill for years; since 1449 AV refugees from the east speak of a horde on the steppe."
+    }
+  ]
+}

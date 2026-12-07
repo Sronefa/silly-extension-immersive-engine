@@ -3,8 +3,8 @@ import type { World } from '../core/world';
 
 /**
  * The first polished slice (next steps): the Tallow Candle, the village of Hollowmere around it, and the east road
- * out to Ashford. The slice is meant to be a real spot on the handmade atlas; the atlas waits on the world and lore
- * brainstorm, so for now it sits on a PLACEHOLDER spot (SLICE.atlas) that moves once the atlas is baked.
+ * out to Ashford, in the Wend Vale of the Holy Crown of Aldreich (packs/fantasy/lore/aerth/80-places.json). The
+ * atlas is not baked yet, so for now the slice sits on a PLACEHOLDER spot (SLICE.atlas) that moves once it is.
  */
 export const SLICE = {
   startId: 'slice-tallow-candle',

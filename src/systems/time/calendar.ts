@@ -237,7 +237,7 @@ export function weekdayName(pack: CalendarPack, seconds: number): string {
   return pack.weekdays[weekdayIndex(seconds)] ?? '';
 }
 
-/** "Restday, 14th of Bloomtide, 1247 AR" */
+/** "Freeday, 14th of Bloomtide, 1452 AV" */
 export function formatDate(seconds: number, pack: CalendarPack): string {
   const p = fromSeconds(seconds);
   return `${weekdayName(pack, seconds)}, ${ordinal(p.day)} of ${monthName(pack, p.month)}, ${p.year} ${pack.era}`;

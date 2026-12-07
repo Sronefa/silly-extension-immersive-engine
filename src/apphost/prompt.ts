@@ -92,17 +92,23 @@ export function macros(text: string, names: { user: string; char: string }): str
   return text.replace(/\{\{user\}\}/gi, names.user).replace(/\{\{char\}\}/gi, names.char).replace(/<USER>/g, names.user).replace(/<BOT>/g, names.char);
 }
 
-/** Card lore whose keywords appear in the last few messages (plus constant entries), in insertion order. */
-export function scanLore(card: NarratorCard, chat: ChatMessage[], depth = 4): string[] {
-  const recent = chat
-    .slice(-depth)
-    .map((m) => m.text)
-    .join('\n')
-    .toLowerCase();
-  return card.lore
-    .filter((e) => e.constant || e.keys.some((k) => k.trim() && recent.includes(k.toLowerCase())))
-    .sort((a, b) => a.order - b.order)
-    .map((e) => e.content);
+/**
+ * Card lore whose keywords appear in the last few messages (plus constant entries), in insertion order. At most
+ * `max` keyword entries go in (a big world lorebook can match many): those named in the newest messages win.
+ */
+export function scanLore(card: NarratorCard, chat: ChatMessage[], depth = 4, max = 12): string[] {
+  const recent = chat.slice(-depth).map((m) => m.text.toLowerCase());
+  const lastHit = (keys: string[]) => {
+    for (let i = recent.length - 1; i >= 0; i--) if (keys.some((k) => k.trim() && recent[i]!.includes(k.toLowerCase()))) return i;
+    return -1;
+  };
+  const hits = card.lore
+    .map((e, at) => ({ e, at, hit: e.constant ? Infinity : lastHit(e.keys) }))
+    .filter((x) => x.hit >= 0);
+  const keyword = hits.filter((x) => x.hit !== Infinity).sort((a, b) => b.hit - a.hit || a.at - b.at).slice(0, max);
+  return [...hits.filter((x) => x.hit === Infinity), ...keyword]
+    .sort((a, b) => a.e.order - b.e.order || a.at - b.at)
+    .map((x) => x.e.content);
 }
 
 const pick = (override: string | undefined, base: string) => (override?.trim() ? override : base);

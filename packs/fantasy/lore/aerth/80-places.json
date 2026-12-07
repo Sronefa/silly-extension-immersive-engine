@@ -1,0 +1,158 @@
+{
+  "_about": "Aerth lore: great cities and the slice region (the Wend Vale). Keys are the place names.",
+  "entries": [
+    {
+      "id": "city-achenburg",
+      "kind": "place",
+      "name": "Achenburg",
+      "keys": [
+        "Achenburg"
+      ],
+      "belief": "Achenburg is the imperial city of the Holy Crown, on a hill above the Rhaun: a great cathedral of the Twelve, the old imperial palace where the dying Emperor Konrad lies, hot springs, crowded half-timbered streets and about 30,000 people. A prince-bishop rules the city; the emperor only lives there. A tower of the Order of the Lantern stands opposite the cathedral, and since the split mages walk its streets in pairs."
+    },
+    {
+      "id": "city-aurelle",
+      "kind": "place",
+      "name": "Aurelle",
+      "keys": [
+        "Aurelle"
+      ],
+      "belief": "Aurelle, capital of Valoria, is the largest city of Eldmark's west with around 150,000 people, on islands and banks of a slow river: a royal palace, the cathedral of Aurel, a famous university, markets of everything and terrible poverty in its outer quarters. Fashions start here and spread across Eldmark a year later."
+    },
+    {
+      "id": "city-lundmere",
+      "kind": "place",
+      "name": "Lundmere",
+      "keys": [
+        "Lundmere"
+      ],
+      "belief": "Lundmere is Albrenn's capital and great port on a tidal river: a stone bridge lined with houses, the queen's tower, wool warehouses, the Amber League's walled trading hall and about 50,000 people. It is rainy, busy, and full of soldiers back from the lost mainland war."
+    },
+    {
+      "id": "city-serenza",
+      "kind": "place",
+      "name": "Serenza",
+      "keys": [
+        "Serenza",
+        "Serenzan"
+      ],
+      "belief": "Serenza is a city built on a hundred islands in a lagoon, with canals instead of streets, about 110,000 people, palaces of merchant families, glassworks, the great Arsenal that builds a galley a day in wartime, and a slave market hidden behind respectable doors. It is ruled by an elected Lagoon Prince and a council of old families, and masked during its carnival."
+    },
+    {
+      "id": "city-lugara",
+      "kind": "place",
+      "name": "Lugara",
+      "keys": [
+        "Lugara",
+        "Lugaran"
+      ],
+      "belief": "Lugara is the banker city of the Veradine Republics, rebuilt after the Burning of Lugara in the last great mage war: red-tiled domes, bank halls, guild palaces, workshops of painters and sculptors, and about 70,000 people. The Castellani bank rules it in all but name. Duels between Lantern mages have made its streets dangerous at night."
+    },
+    {
+      "id": "city-verad",
+      "kind": "place",
+      "name": "Verad",
+      "keys": [
+        "Verad",
+        "holy city",
+        "the Hierarch"
+      ],
+      "belief": "Verad is the ancient capital of the Veradine Empire and the holy city of the Concord. Only about 40,000 people live among ruins built for a million: broken aqueducts, the great arena, overgrown forums and the vast cathedral of the Twelve where the Hierarch lives. Pilgrims come from all of Eldmark. Locals say the old city's lowest crypts are cursed, and nothing grows on the Senate Hill.",
+      "truth": "The sealed seam that killed the empire lies beneath the cathedral's oldest crypts, and the Hollow Crown has a member in the Hierarch's court."
+    },
+    {
+      "id": "city-myrandos",
+      "kind": "place",
+      "name": "Myrandos",
+      "keys": [
+        "Myrandos"
+      ],
+      "belief": "Myrandos, capital of Thessar, is the greatest city of the world's west in walls and age: triple land walls no army has broken, a golden-domed cathedral of the eastern rite, a harbour chained shut in war, and about 50,000 people where once there were half a million. Silk, spice and relics pass through it. Everyone expects a siege within a generation."
+    },
+    {
+      "id": "city-qasirah",
+      "kind": "place",
+      "name": "Qasirah",
+      "keys": [
+        "city of Qasirah",
+        "thousand domes"
+      ],
+      "belief": "Qasirah, city of a thousand domes, is the Sultan's white capital on the Sunlit Sea's strait: about 200,000 people, palaces and gardens, the House of Stars, bazaars of everything from steel to slaves, bath houses and the great fire temple of Kaelith where the sacred flame has burned for six centuries. Concord merchants live in a walled quarter by the harbour."
+    },
+    {
+      "id": "city-saffan",
+      "kind": "place",
+      "name": "Saffan",
+      "keys": [
+        "Saffan",
+        "round city"
+      ],
+      "belief": "Saffan is the Caliph of Daruun's round city between two great rivers: concentric walls, the Caliph's green dome at the centre, libraries, paper mills and caravanserais. With about 300,000 people it is one of the largest cities on Aerth."
+    },
+    {
+      "id": "city-volkograd",
+      "kind": "place",
+      "name": "Volkograd",
+      "keys": [
+        "Volkograd"
+      ],
+      "belief": "Volkograd is the Grand Prince of Zemrova's capital: a wooden city around a stone kremlin of onion domes on a broad river, about 30,000 people, fur markets and bell towers. Its winters are brutal, its frozen river becomes a road, and refugees from the south crowd its outskirts."
+    },
+    {
+      "id": "city-others",
+      "kind": "place",
+      "name": "Other capitals",
+      "keys": [
+        "Castara",
+        "Krolewo",
+        "Varda",
+        "Kemesh"
+      ],
+      "belief": "Castara is Castavar's hill capital of churches and old southern palaces, ringed by a river gorge. Krolewo is the Vyslan Commonwealth's royal city of brick and grain warehouses on the river, with a castle on a hill and a famous university. Varda is Arvány's twin city on the Daan, with hot baths and a royal castle facing the plains. Kemesh is the delta capital of Ankhet, half temple, half market, sinking slowly into the mud."
+    },
+    {
+      "id": "place-hollowmere",
+      "kind": "place",
+      "name": "Hollowmere",
+      "keys": [
+        "Hollowmere"
+      ],
+      "belief": "Hollowmere is a village of about 140 people in the Wend Vale, County of Wendmark, in the Holy Crown of Aldreich, where the east road crosses the river Wend by a ford and a small timber bridge. Thatch and grey stone houses, a mill, a smithy, a small church of the Twelve with a shrine to Seyla, common fields and orchards. The village owes rent and labour to Count Leopold of Wendmark and tithe to the church. Its inn, the Tallow Candle, is the only one between the Rhaun and Ashford, so carters, pilgrims, soldiers and refugees all stop there.",
+      "links": [
+        "wend-vale",
+        "place-ashford",
+        "place-tallow-candle"
+      ]
+    },
+    {
+      "id": "place-tallow-candle",
+      "kind": "place",
+      "name": "The Tallow Candle",
+      "keys": [
+        "Tallow Candle",
+        "Odo Brack",
+        "Lisbet"
+      ],
+      "belief": "The Tallow Candle is Hollowmere's inn: low smoke-blackened beams, a wide hearth, tallow candles on every table, a stable, and three small rooms upstairs plus straw in the loft. Odo Brack, the innkeeper, is broad, slow-spoken and fair; Lisbet, the serving girl, is quick and sharp-eyed and hears everything. A bed costs a few bits, ale one bit, a hot meal two."
+    },
+    {
+      "id": "place-ashford",
+      "kind": "place",
+      "name": "Ashford",
+      "keys": [
+        "Ashford"
+      ],
+      "belief": "Ashford is the small walled market town of the Wend Vale, about 14 km east of Hollowmere along the east road, at a stone bridge over the Wend. About 2,500 people, a Marketday market, guilds of weavers and tanners, a count's bailiff and a small watch, a church of the Twelve, and two inns. Count Leopold's toll-keepers take a bit for every cart on the bridge."
+    },
+    {
+      "id": "place-wendmark",
+      "kind": "place",
+      "name": "The County of Wendmark",
+      "keys": [
+        "Wendmark",
+        "Count Leopold"
+      ],
+      "belief": "Wendmark is a small county of the Holy Crown that holds the Wend Vale. Count Leopold of Wendmark is a careful, indebted lord who owes service to the Count Palatine of the Rhaun and plays for time while the great princes choose sides for the imperial election. His castle, Wendstein, stands on a crag at the valley's head."
+    }
+  ]
+}

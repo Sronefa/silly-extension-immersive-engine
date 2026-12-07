@@ -123,7 +123,7 @@ describe('diegetic views', () => {
 
   it('tells the narrator the truth in words, marking what the player does not know', () => {
     const text = stateInWords(secretWorld(), tracker, ctx);
-    expect(text).toMatch(/Time: early morning \(08:0\d\), \w+, 14th of Bloomtide, 1247 AR; mid spring/);
+    expect(text).toMatch(/Time: early morning \(08:0\d\), \w+, 14th of Bloomtide, 1452 AV; mid spring/);
     expect(text).toMatch(/Seraphine \(\{\{user\}\} does not know this name and thinks of them as "the masked rider"\)/);
     expect(text).toMatch(/\[Hidden from \{\{user\}\}: is the duke in disguise\]/);
     expect(text).toMatch(/Hollow of Vesk \(\{\{user\}\} only knows it as "a dark hollow"\), in Blackwood/);

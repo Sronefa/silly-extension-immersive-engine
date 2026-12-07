@@ -1,0 +1,143 @@
+{
+  "_about": "Aerth lore: orders, churches, guilds, cults and other powers that cross borders.",
+  "entries": [
+    {
+      "id": "order-lantern",
+      "kind": "order",
+      "name": "The Order of the Lantern",
+      "keys": [
+        "Order of the Lantern",
+        "the Lantern",
+        "Lantern mage",
+        "Lanterns",
+        "Keepers",
+        "Open Hand"
+      ],
+      "belief": "The Order of the Lantern is the largest mage order of Eldmark, founded around 780 AV after the Burning of Lugara. It trains mages, licenses spellcasting with the church's blessing, serves kings as advisers, and hunts unlicensed and dark mages. Its towers stand in every capital. Lately the Order has split: the Keepers want strict licenses and obedience to crowns and church; the Open Hand want free study of ley lines and magic for all who have the gift. Mages take sides, licenses are revoked, and there have been duels in the streets of Lugara and Achenburg.",
+      "scholars": "The split began in 1447 AV, when Open Hand scholars published measurements showing ley lines in the east are weakening. The Keepers burned the books.",
+      "truth": "The Open Hand's leader, Archmage Ilsabet Vorn, knows the eastern lines are being drained and suspects the dark cult; the Keepers' Grand Master, Aldous Crane, knows what really ended the Veradine Empire and wants it never studied again."
+    },
+    {
+      "id": "order-witchfinders",
+      "kind": "order",
+      "name": "The Witchfinders",
+      "keys": [
+        "witchfinder",
+        "witchfinders",
+        "witch hunt",
+        "witch hunter",
+        "inquisitor",
+        "Grey Brothers"
+      ],
+      "belief": "The Witchfinders, called the Grey Brothers for their robes, are the Concord's hunters of dark magic, demons, vampires and heresy. They can arrest anyone, use torture, and burn the guilty. They do find real dark mages; they also burn midwives, tieflings and inconvenient people. Even lords fear an accusation."
+    },
+    {
+      "id": "order-house-of-stars",
+      "kind": "order",
+      "name": "The House of Stars",
+      "keys": [
+        "House of Stars",
+        "astrologer",
+        "astrologers",
+        "star-reader"
+      ],
+      "belief": "The House of Stars in Qasirah is the great school of astronomers, physicians and mages of the Sunlit Sea, older than the Order of the Lantern and in many things wiser. Its scholars read omens, cure diseases western doctors cannot, and serve the Sultan. Its library is the second greatest in the world."
+    },
+    {
+      "id": "order-loremasters",
+      "kind": "order",
+      "name": "The Loremasters of Sylvarren",
+      "keys": [
+        "Loremaster",
+        "Loremasters",
+        "elven library"
+      ],
+      "belief": "The Loremasters are the high elves' keepers of memory and magic in Sylvarren, guarding the oldest library in the world. They know more about ley lines and the Long Kindling than anyone, and share almost nothing with humans."
+    },
+    {
+      "id": "order-hanse",
+      "kind": "order",
+      "name": "The Amber League",
+      "keys": [
+        "Amber League",
+        "hanse",
+        "merchant league",
+        "kontor"
+      ],
+      "belief": "The Amber League is a league of merchant towns around the Amber Sea and the Grey Sea, with trading halls in every port from Lundmere to Volkograd. It trades herring, grain, furs, wax, timber and cloth, runs its own courts and ships, and has gone to war against kings who taxed it too much, and won."
+    },
+    {
+      "id": "order-banks",
+      "kind": "order",
+      "name": "The Veradine banks",
+      "keys": [
+        "banker",
+        "bankers",
+        "banking house",
+        "banker",
+        "bankers",
+        "Castellani",
+        "letter of credit",
+        "loan"
+      ],
+      "belief": "The banking houses of Lugara and Serenza, above all the Castellani, lend to kings, cardinals and princes across Eldmark and keep branches in every great city. A letter of credit from them is as good as gold from Lundmere to Qasirah. They fund wars on both sides and are paid either way; they also secretly tithe to the Ochre King."
+    },
+    {
+      "id": "order-guilds",
+      "kind": "order",
+      "name": "Guilds",
+      "keys": [
+        "guild",
+        "guilds",
+        "guildmaster",
+        "apprentice",
+        "journeyman",
+        "master craftsman"
+      ],
+      "belief": "In every town craftsmen and merchants belong to guilds that set prices, quality and who may work. An apprentice serves a master for years, becomes a journeyman who travels, and may one day pay to become a master. Working a guild trade without membership is a crime in most towns. Guilds run charities, feasts and town councils, and fight each other over precedence in processions."
+    },
+    {
+      "id": "order-condottieri",
+      "kind": "order",
+      "name": "Mercenary companies",
+      "keys": [
+        "mercenary",
+        "mercenaries",
+        "free company",
+        "sellsword",
+        "sellswords"
+      ],
+      "belief": "Wars in Eldmark are fought largely by mercenary companies: Veradine hired captains and their companies, Aldric pikemen in slashed doublets, Albric archers, ogre and orc companies, and dragonkin guards in the south. They fight for pay, change sides when unpaid, and plunder the land in between wars. Joining one is the quickest way for a poor man to get rich or dead."
+    },
+    {
+      "id": "order-dark-cult",
+      "kind": "order",
+      "name": "The Hollow Crown cult",
+      "keys": [
+        "Hollow Crown",
+        "dark cult",
+        "cultist",
+        "cultists",
+        "black mass",
+        "dark rite"
+      ],
+      "belief": "Rumours speak of a cult of dark mages, the Hollow Crown, whose sign is an empty circlet. Disappearances, strange deaths and drained corpses are blamed on it, and witch hunts follow. Most people think it is a scare story the witchfinders use.",
+      "scholars": "The cult is real and old: its sign appears in Veradine ruins and its members use the old senate's ritual Veradic.",
+      "truth": "The Hollow Crown descends from the inner circle of the Veradine mage senate. It drains ley lines in the east through hidden rites to gather power, and its goal is to reopen the seam under Verad and finish what the senate began. It has members in the Order of the Lantern, the Veradine banks and the Hierarch's own court."
+    },
+    {
+      "id": "order-thieves",
+      "kind": "order",
+      "name": "Thieves and the underworld",
+      "keys": [
+        "thieves' guild",
+        "thieves guild",
+        "smugglers",
+        "underworld",
+        "gang",
+        "gangs"
+      ],
+      "belief": "Every big city has an underworld: gangs of cutpurses, fences, smugglers, brothel-keepers and moneylenders, often run by goblin or halfling families, paying off the watch. In Serenza and Lugara the gangs are almost guilds, with ranks and fees. A stranger who steals in their streets without paying soon regrets it."
+    }
+  ]
+}

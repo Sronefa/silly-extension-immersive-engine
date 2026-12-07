@@ -1,0 +1,143 @@
+{
+  "_about": "Aerth lore: cultures, names, dress, food and customs by region, plus money, slavery and dark magic. Consistent with packs/fantasy economy, law and magic.",
+  "entries": [
+    {
+      "id": "culture-aldric",
+      "kind": "culture",
+      "name": "Aldric customs",
+      "keys": [
+        "Aldric",
+        "Aldric name",
+        "Aldric custom"
+      ],
+      "belief": "Aldric folk (the Holy Crown) value order, hard work, guild rank and proper greetings: a stranger is greeted with a nod and a 'Hollen keep you'. Common names: Konrad, Albrecht, Leopold, Odo, Hans, Jörg, Ulrich, Greta, Lisbet, Adelheid, Mechthild, Anna. Food: rye bread, sausages, cabbage, beer and Rhaun wine. Dress: wool and linen, felt hats, slashed sleeves for the rich. Laws change from valley to valley, and every lord's toll must be paid."
+    },
+    {
+      "id": "culture-valorian",
+      "kind": "culture",
+      "name": "Valorian customs",
+      "keys": [
+        "Valorian"
+      ],
+      "belief": "Valorians prize wit, courtesy, fine food and wine, and the honour of their king. Names: Aubert, Gaspard, Thibault, Renaud, Margot, Isaure, Blanche, Clémence. Their knights joust, their peasants pay heavy taxes, and their cooks are hired by every court."
+    },
+    {
+      "id": "culture-albric",
+      "kind": "culture",
+      "name": "Albric customs",
+      "keys": [
+        "Albric"
+      ],
+      "belief": "Albric folk are stubborn, wry, fond of ale, archery and old songs; country people still leave milk for the hill spirits. Names: Maud, Edric, Wat, Godwin, Aelwen, Rowan, Tamsin, Hal. Pennies and shillings are their coin; every village has archery butts by law."
+    },
+    {
+      "id": "culture-veradine",
+      "kind": "culture",
+      "name": "Veradine customs",
+      "keys": [
+        "Veradine custom",
+        "carnival",
+        "Veradine name"
+      ],
+      "belief": "Veradine city folk are proud heirs of the empire: merchants, artists, schemers. They dress richly, talk with their hands, feud between families for generations, and settle grudges with knives and poison. Names: Lorenzo, Matteo, Giulia, Caterina, Bianca, Piero, Ottavio. The Concord's great feasts and the Serenzan carnival are wild."
+    },
+    {
+      "id": "culture-north",
+      "kind": "culture",
+      "name": "Skarn customs",
+      "keys": [
+        "Skarn custom",
+        "law-moot",
+        "longhouse",
+        "mead hall"
+      ],
+      "belief": "Skarn folk live in longhouses, settle disputes at the law-moot or by duel, swear oaths on rings and the Old Ones, and value courage, generosity and a good name above life. Guests are given salt and a place by the fire. Names: Eirik, Sigrun, Hallvard, Ylva, Torsten, Ragna, Bjarke. Food: fish, mutton, barley bread, mead."
+    },
+    {
+      "id": "culture-east",
+      "kind": "culture",
+      "name": "Vyslan and Zemrovan customs",
+      "keys": [
+        "Vyslan custom",
+        "Zemrovan",
+        "bread and salt"
+      ],
+      "belief": "In the eastern realms a guest is welcomed with bread and salt, nobles wear long coats and curved sabres, peasants are serfs bound to the land, and both the Concord and the Old Ones are honoured. Names: Kazimir, Wojciech, Jadwiga, Zofia, Mirek, Svetla, Dobromir, Olga, Yaroslav. Food: dark bread, kasha, pickles, sour soup, honey and vodka-like spirit called zhiv."
+    },
+    {
+      "id": "culture-south",
+      "kind": "culture",
+      "name": "Sunlit Coast customs",
+      "keys": [
+        "Sunlit Coast custom",
+        "bazaar",
+        "caravanserai",
+        "hammam",
+        "bathhouse"
+      ],
+      "belief": "Around the Sunlit Sea people pray at dawn and dusk toward the water, bathe often in public bath houses, haggle as a pleasure, and treat hospitality as sacred: a guest under your roof is protected for three days. Names: Haddad, Yusra, Karim, Nadira, Tariq, Samira, Zayn, Laila. Food: flatbread, rice, dates, olives, lamb, spices and sweet mint drinks. Dress: light cotton robes, head-cloths against the sun."
+    },
+    {
+      "id": "culture-isles",
+      "kind": "culture",
+      "name": "Jade Isles customs",
+      "keys": [
+        "Jade Isles custom",
+        "tea ceremony"
+      ],
+      "belief": "In the Jade Isles people bow by rank, remove shoes indoors, purify themselves before shrines, and value duty, face and restraint. Sworn swordsmen serve their lords to death; merchants are rich but despised. Food: rice, fish, pickles, soy, tea. Strangers who ignore etiquette are treated as barbarians."
+    },
+    {
+      "id": "money-aerth",
+      "kind": "custom",
+      "name": "Money across Aerth",
+      "keys": [
+        "coin",
+        "coins",
+        "money",
+        "marks",
+        "penny",
+        "pennies",
+        "dirham",
+        "dirhams",
+        "thaler",
+        "thalers",
+        "money changer"
+      ],
+      "belief": "Coins are worth the metal in them, and each realm mints its own: Aldric marks, bits and gold crowns in the Holy Crown; Albric pennies, shillings and gold nobles; dirhams in the Sunlit Sea lands; thalers in the Vyslan Commonwealth and Arvány; other realms strike their own. Far from home a coin is weighed; clipped and debased coins are refused or discounted, and money changers take a cut. A labourer earns about a mark a day; a cheap room and a meal cost a few bits. Banks in Lugara and Serenza issue letters of credit."
+    },
+    {
+      "id": "slavery-aerth",
+      "kind": "custom",
+      "name": "Slavery and bondage",
+      "keys": [
+        "slave",
+        "slaves",
+        "slavery",
+        "serf",
+        "serfs",
+        "debt slave",
+        "bondage",
+        "owner",
+        "enslaved"
+      ],
+      "belief": "Slavery is legal in most realms of Aerth. People become slaves through war, piracy, debt, crime (penal slavery) and birth; slave markets operate in Serenza, Port Saffre, Qasirah, Myrandos and many smaller towns, blessed by Vhor's temples in the west. Laws differ: some realms let slaves buy freedom or forbid killing them; others give owners full power. Serfs are not slaves but are bound to their lord's land. Escaped slaves are hunted, branded and returned. Merith's nuns ransom captives; abolitionist preachers are few and unpopular."
+    },
+    {
+      "id": "dark-magic",
+      "kind": "mystery",
+      "name": "Dark magic",
+      "keys": [
+        "dark magic",
+        "necromancy",
+        "necromancer",
+        "blood magic",
+        "forbidden magic",
+        "dark arts"
+      ],
+      "belief": "Dark magic is the forbidden art: necromancy, blood magic, demon summoning and eldritch rites. It is far more powerful than ordinary magic, and it eats the caster's mind: whispers, nightmares, visions, compulsions, madness. It is outlawed in every realm and pantheon; dark mages are burned. No god grants it.",
+      "scholars": "Dark magic grows stronger with sacrifices and in places of great death. Races born to darkness, like vampires, do not lose their minds to it.",
+      "truth": "Dark magic is raw power pulled straight through the seams from the hells. It is godless because no god stands between the caster and the source, and that unfiltered contact is what breaks the mind."
+    }
+  ]
+}

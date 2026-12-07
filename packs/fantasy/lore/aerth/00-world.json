@@ -1,0 +1,115 @@
+{
+  "_about": "Aerth lore: the world as a whole, calendar, languages, magic in society, other planes. Entry layers: belief = what common folk say; scholars = what educated people and books know; truth = hidden, never sent to the narrator until the engine says the character knows it.",
+  "entries": [
+    {
+      "id": "aerth",
+      "kind": "world",
+      "name": "Aerth",
+      "constant": true,
+      "order": 40,
+      "keys": [],
+      "belief": "Aerth is the world: a late-medieval world in the year 1452 AV. Plate armour, castles, sailing cogs and carracks, water mills, early printing presses in a few rich cities, and a very rare, costly arquebus. Most people farm, labour or serve, cannot read, and never travel more than a day from home; distances are walked or ridden in days. Strangers are met with caution, nobles with deference, and night without a light is truly dark. Life can be hard and cruel (war, slavery, hunger, corrupt lords), and it also holds quiet joys: markets, feasts, love, good bread. Magic is real but rare, gods are real and some answer prayers, and many peoples besides humans live here."
+    },
+    {
+      "id": "calendar",
+      "kind": "custom",
+      "name": "The Veradine calendar",
+      "keys": [
+        "calendar",
+        "what year",
+        "the year",
+        "Veradine count",
+        "Year's Turning",
+        "festival"
+      ],
+      "belief": "All of Eldmark and the lands around the Sunlit Sea count years the same way: After Verad (AV), from the founding of the city of Verad. The year is 1452 AV. Twelve months: Deepwinter, Icewane, Thawmoon, Seedtide, Bloomtide, Highsun, Goldmonth, Harvestide, Fallowmonth, Leafturn, Mistmonth, Yulemonth. Seven days: Moonday, Toilday, Midweek, Thornday, Freeday, Marketday, Restday (for temple and rest). Common festivals: Year's Turning (debts settled), Thawfeast, Blossom Fair, Midsummer, Harvest Home, the Night of Lanterns (the dead remembered), Midwinter Night.",
+      "scholars": "The Veradine Empire spread the calendar along its roads and kept it as a tax calendar; when the empire fell, the Concord church kept it for its feasts, so even realms that never obeyed Verad use it. Far eastern lands (Varuun, the Jade Isles) also know the AV year from merchants but keep older reign-year counts at home."
+    },
+    {
+      "id": "veradic",
+      "kind": "language",
+      "name": "Veradic, the trade tongue",
+      "keys": [
+        "Veradic",
+        "trade tongue",
+        "common tongue",
+        "language",
+        "languages",
+        "speak",
+        "interpreter",
+        "translate"
+      ],
+      "belief": "Veradic is the trade tongue: merchants, sailors, soldiers, priests and innkeepers on the big roads speak it, often badly. Villagers mostly speak only their own language (Aldric in the Holy Crown, Valorian, Albric, Castavene, Vyslan, Zemrovan, Skarn, Thessaric, Sunlit Coast speech, and many more), and races keep their own tongues (Elvish, Dwarvish Khazar-speech, Orcish, Gnomish cant). Without a shared tongue people use gestures, an interpreter, or a costly translation spell. Most people cannot read; clerks, priests and merchants can.",
+      "scholars": "Written Veradic is the language of law, the Concord church and scholarship, and has hardly changed in a thousand years; spoken Veradic has split into dialects that can barely understand each other. Most western languages borrowed heavily from it."
+    },
+    {
+      "id": "magic-in-society",
+      "kind": "custom",
+      "name": "Magic in everyday life",
+      "keys": [
+        "magic",
+        "mage",
+        "mages",
+        "wizard",
+        "witch",
+        "sorcer",
+        "spell",
+        "hedge-witch",
+        "magic license",
+        "licence"
+      ],
+      "belief": "About one person in twenty can do a little magic: warm a hand, find water, ease a fever, spoil milk. Most never train it. Trained mages are rare, belong to an order or serve a court, and common folk respect and fear them in equal measure. In most western realms open spellcasting needs a license from the Order of the Lantern or a lord; unlicensed village witches are tolerated until something goes wrong. Magic is learned slowly, by study and practice, and costs the caster's own strength (mana). Dark magic is forbidden everywhere and punished by death or worse; witch hunts sometimes catch innocents.",
+      "scholars": "Talent for magic runs in families and races but is never certain; training matters more than birth beyond the first spark. Spells come from essences (fire, water, earth, air, frost, lightning, life, mind, illusion, light, raw mana); divine magic comes from a god and costs that god's favor; dark magic is godless. Ley lines strengthen magic where they cross, and enchantments always fade."
+    },
+    {
+      "id": "ley-lines",
+      "kind": "mystery",
+      "name": "Ley lines",
+      "keys": [
+        "ley line",
+        "ley lines",
+        "ley-line",
+        "leyline",
+        "line-crossing",
+        "wild magic",
+        "thin place"
+      ],
+      "belief": "Ley lines are invisible rivers of magic under the land. Mages feel them as a hum; animals avoid some of them; old shrines, stone rings and towers stand where lines cross. Where lines tangle the air goes strange: spells misfire, slimes are born, compasses spin. Priests say the lines are gifts of the gods.",
+      "scholars": "Lines follow old fault lines, coasts and mountain roots, and grow stronger where many cross. Mana recovers faster on a crossing. Over thousands of years the strongest crossings reshaped the land itself: the Sunlit Sea, the Heavenwall and the Drifting Isles all sit on great knots of lines. Thin places, where people vanish or strange beings appear, lie only on lines.",
+      "truth": "Aerth lies where several planes overlap. Ley lines are the seams between those worlds, and thin places are where a seam has worn through. Dark magic is power pulled straight through a seam from the hells."
+    },
+    {
+      "id": "planes",
+      "kind": "mystery",
+      "name": "The other planes",
+      "keys": [
+        "plane",
+        "planes",
+        "the hells",
+        "the heavens",
+        "fey realm",
+        "faerie",
+        "land of the dead",
+        "portal",
+        "otherworld"
+      ],
+      "belief": "Beyond the world lie other realms: the burning hells of the demons, the bright heavens of the celestials, the fey realm under the hills, and the grey land of the dead. Stories tell of people stolen under the hill for a night that lasted a hundred years, and of summoners dragged into the hells. Reaching them is possible but rare: great rituals, old portals, or thin places on a ley line on the right night. Few who go come back unchanged.",
+      "scholars": "Each plane bleeds into Aerth at certain places: the fey realm in ancient groves and stone rings, the hells at places of great slaughter or dark rites, the heavens at the holiest sites, the land of the dead in barrows and battlefields. Time and rules differ in each; the fey keep bargains to the letter, demons twist them."
+    },
+    {
+      "id": "tone-everyday",
+      "kind": "custom",
+      "name": "Everyday life",
+      "keys": [
+        "peasant",
+        "farmer",
+        "serf",
+        "village life",
+        "harvest",
+        "tithe",
+        "manor"
+      ],
+      "belief": "Most people live in villages, work the fields of a lord or a temple, pay rent and tithe in coin, grain or days of labour, and know the land a day's walk around. Bread, porridge, beer, cabbage, beans and seasonal fruit are daily food; meat is for feast days. Serfs are bound to their lord's land; slaves are owned outright and are legal in most realms. Towns have walls, guilds and markets, and smell of smoke, dung and tanneries. People wake at dawn, sleep after dark, and judge strangers by their clothes, accent and race."
+    }
+  ]
+}

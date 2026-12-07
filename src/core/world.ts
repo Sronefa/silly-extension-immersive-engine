@@ -26,8 +26,8 @@ import { JsonSchema } from './json';
  */
 export const WORLD_SCHEMA_VERSION = 12;
 
-/** Default start: 14 Bloomtide 1247, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
-export const DEFAULT_START_SECONDS = 39_331_440_000 + 8 * 3600;
+/** Default start: 14 Bloomtide 1452 AV, 08:00 (seconds since 1 January of year 1). Set by the time system's pack. */
+export const DEFAULT_START_SECONDS = 45_800_640_000 + 8 * 3600;
 
 export const ClockSchema = z.object({
   /** Master clock in game seconds since 1 January of year 1, 00:00. Only the engine moves it. */

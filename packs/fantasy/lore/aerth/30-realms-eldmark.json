@@ -1,0 +1,222 @@
+{
+  "_about": "Aerth lore: the twelve realms of Eldmark and the peoples beyond them. Fewer, bigger realms; duchies and cities are sub-factions. Coins match packs/fantasy/economy.json templates where named.",
+  "entries": [
+    {
+      "id": "realm-aldreich",
+      "kind": "realm",
+      "name": "The Holy Crown of Aldreich",
+      "keys": [
+        "Aldreich",
+        "Holy Crown",
+        "the Crown",
+        "the emperor",
+        "Emperor Konrad",
+        "Aldric",
+        "imperial city",
+        "Achenburg"
+      ],
+      "belief": "The Holy Crown of Aldreich is the great realm in the heart of Eldmark: river valleys, dark forests, vineyards on the Rhaun, walled free cities, hundreds of castles. It is an empire in name only. Emperor Konrad IV of House Ebersfeld, old and ill, rules from Achenburg; real power belongs to some forty princes, prince-bishops and free cities who make their own laws, mint their own marks and fight each other over tolls and inheritances. Its people speak Aldric, worship the Concord, are proud, hard-working and suspicious of outsiders. Gnomes live in its eastern hills; dwarves trade from the Hallen mountains in the south.",
+      "scholars": "Seven electors choose the emperor: the prince-bishops of Achenburg, Rhaunfels and Kolmund, and the Duke of Saxmark, the Count Palatine of the Rhaun, the Margrave of Brandt and the King of Hradmark. Konrad has no adult son, and every elector is already selling his vote for the next election. The Crown's law is a patchwork: imperial law in theory, local law in practice, so a stranger can be legal in one valley and a criminal in the next.",
+      "links": [
+        "wend-vale",
+        "tension-fractured-west"
+      ],
+      "echo": "Germany, the Low Countries and Bohemia"
+    },
+    {
+      "id": "realm-valoria",
+      "kind": "realm",
+      "name": "Valoria",
+      "keys": [
+        "Valoria",
+        "Valorian",
+        "King Aubert",
+        "Aurelle"
+      ],
+      "belief": "Valoria is the strongest single kingdom of Eldmark: wide wheat plains, vineyards, great cathedrals of the Concord, the best heavy cavalry in the world and the richest court, in the city of Aurelle. King Aubert VII is young, clever and ambitious; he wants the Rhaun as his border and the imperial crown for himself. Valorians think themselves the most civilised people alive and say so.",
+      "scholars": "Valoria won the Hundred Banners War against Albrenn in 1431 AV and is now the only realm with a standing paid army. Its kings keep the church close and the nobles closer: rebellious dukes are invited to court and never leave.",
+      "echo": "France"
+    },
+    {
+      "id": "realm-albrenn",
+      "kind": "realm",
+      "name": "Albrenn",
+      "keys": [
+        "Albrenn",
+        "Albric",
+        "Queen Maud",
+        "Lundmere"
+      ],
+      "belief": "Albrenn is the island kingdom of the north-west: green, wet, sheep and wool, longbowmen, stone keeps and old standing stones where people still leave gifts for the hill spirits. It mints pennies and shillings. Queen Maud rules from Lundmere after losing most mainland lands in the Hundred Banners War; her barons blame her and quarrel. Albrenn claims the Fenmark as its own, but the fen folk ignore it.",
+      "scholars": "The western island of Albrenn and the northern highlands are only half-conquered: clan chiefs there keep their own laws and old gods. The wool trade with the Holy Crown's cloth towns pays for the crown.",
+      "echo": "Britain and Ireland"
+    },
+    {
+      "id": "realm-fenmark",
+      "kind": "realm",
+      "name": "The Fenmark League",
+      "keys": [
+        "Fenmark League",
+        "fen towns",
+        "fen folk",
+        "eels",
+        "smuggler"
+      ],
+      "belief": "The Fenmark League is a free league of fen towns and mound villages in the Fenmark, run by elected dike-wardens. Halflings and humans live side by side here, halflings a little more than half. Everyone pays the dike-tax and serves on the dikes, rich or poor. The League lives from eels, peat, salt, wool trade and smuggling between Albrenn, the Holy Crown and Skarnheim. Strangers are welcome to trade and expected to leave.",
+      "scholars": "The League has no king, no army beyond its boatmen, and survives because no realm can march an army through the fens. Its law is harsh on one crime above all: damaging a dike is punished by drowning."
+    },
+    {
+      "id": "realm-castavar",
+      "kind": "realm",
+      "name": "Castavar",
+      "keys": [
+        "Castavar",
+        "Castavene",
+        "King Rodrigo",
+        "Castara"
+      ],
+      "belief": "Castavar is a dry, proud peninsula of crusading crowns joined by marriage, ruled by King Rodrigo and Queen Ysabel from Castara. For centuries its knights fought the southern realms of the Court of Sun and Tide; the war is over on land but alive at sea. Its ships are the boldest in the world, and a few have crossed the Western Ocean to the Sunset Lands.",
+      "scholars": "Castavar's cities still hold large communities of Sunlit Coast faith and blood, tolerated by old treaties that the new crown priests want torn up. That is one spark of the brewing holy war.",
+      "echo": "Spain and Portugal"
+    },
+    {
+      "id": "realm-veradine-republics",
+      "kind": "realm",
+      "name": "The Veradine Republics",
+      "keys": [
+        "Veradine Republics",
+        "Serenza",
+        "Lugara",
+        "Verad",
+        "republic",
+        "merchant princes"
+      ],
+      "belief": "The Veradine Republics are rich city states on the old imperial heartland: Serenza on its lagoon, Lugara the banker city, and Verad itself, the holy city of the Concord where the Hierarch lives. Merchant families, banks, galleys and hired mercenary captains run them, not kings. They fight each other constantly over the trade of the Middle and Sunlit Seas. Art, glass, banking and poison are their famous crafts.",
+      "scholars": "Serenza is ruled by an elected Lagoon Prince and a council of old families; Lugara by the banking house of Castellani in all but name; Verad by the Hierarch and his cardinals. The republics fund half the wars of Eldmark through loans.",
+      "truth": "The seam under Verad lies beneath the oldest crypts of the Hierarch's own cathedral.",
+      "echo": "Italy"
+    },
+    {
+      "id": "realm-skarnheim",
+      "kind": "realm",
+      "name": "Skarnheim",
+      "keys": [
+        "Skarnheim",
+        "Skarn",
+        "jarl",
+        "jarls",
+        "High King Eirik",
+        "fjord"
+      ],
+      "belief": "Skarnheim is the cold north of fjords, pine forests, long winters and short bright summers. Its High King Eirik rules through sworn jarls who obey him when it suits them. The Skarn worship the Old Ones of the Ice, settle quarrels by duel and law-moot, and once raided every coast of Eldmark; now they trade fish, iron, timber and furs. Giants live in the far mountains of the north, and the Skarn trade and fight with them both.",
+      "scholars": "Concord missionaries have converted the southern ports, and the old faith and the new now share the same towns uneasily.",
+      "echo": "Scandinavia"
+    },
+    {
+      "id": "realm-sylvarren",
+      "kind": "realm",
+      "name": "Sylvarren",
+      "keys": [
+        "Sylvarren",
+        "elven court",
+        "high elf court",
+        "Queen Ithiel"
+      ],
+      "belief": "Sylvarren is the realm of the high elves in the deep forests and lakes of the Amber Sea's north shore. Its Queen Ithiel has reigned for over six hundred years. Sylvarren is closed: outsiders may trade at three border towns only, and trespassers in the deep woods disappear. Elves there remember the Veradine Empire from their grandparents' stories and think human realms are children quarrelling.",
+      "scholars": "Sylvarren keeps the oldest library in the world and the best records of the Long Kindling. Its loremasters know more about ley lines than the Order of the Lantern and share almost nothing.",
+      "echo": "Baltic coast and Finland"
+    },
+    {
+      "id": "realm-vyslan",
+      "kind": "realm",
+      "name": "The Vyslan Commonwealth",
+      "keys": [
+        "Vyslan",
+        "Commonwealth",
+        "King Kazimir",
+        "Krolewo"
+      ],
+      "belief": "The Vyslan Commonwealth is a huge realm of plains, rivers and forests, ruled by an elected king, Kazimir IV, and a noble parliament, the Diet, where any noble can block any law. Its nobles are many, proud and armed; its peasants are serfs. Wood elves live in its eastern forests under their own treaties. It mints thalers, trades grain down its rivers, and stands first in the path of the steppe horde.",
+      "scholars": "The Commonwealth tolerates many faiths and peoples, which makes it a refuge for anyone persecuted further west, and a target for preachers of holy war.",
+      "echo": "Poland and Lithuania"
+    },
+    {
+      "id": "realm-zemrova",
+      "kind": "realm",
+      "name": "Zemrova",
+      "keys": [
+        "Zemrova",
+        "Zemrovan",
+        "Grand Prince",
+        "Volkograd",
+        "taiga"
+      ],
+      "belief": "Zemrova is a vast land of taiga, rivers and wooden towns, a loose crown of rival princes under the Grand Prince of Volkograd. Furs, wax, honey and timber are its wealth. Its people keep both the Concord and the Old Ones, sometimes in the same house. Wood elves and wolfkin live in its forests. The steppe horde has already burned its southern towns.",
+      "scholars": "For two centuries the southern princes paid tribute to steppe khans; now the Khurgan horde demands it again, and the Grand Prince must choose between paying and fighting.",
+      "echo": "Russia"
+    },
+    {
+      "id": "realm-arvany",
+      "kind": "realm",
+      "name": "Arvány",
+      "keys": [
+        "Arvány",
+        "Arvany",
+        "King Zoltan",
+        "Varda",
+        "Night Marches",
+        "Strigoa",
+        "vampire lord"
+      ],
+      "belief": "Arvány is a kingdom of wide grass plains, horse herds and mountain-ringed valleys, ruled from Varda by King Zoltan the Black, a clever soldier-king. Centaur clans roam its plains under old treaties. Its eastern mountains are the Night Marches, where the vampire lord Strigoa has held the passes for three hundred years; villages there pay a tithe of blood and are left in peace. Arvány mints thalers.",
+      "scholars": "Strigoa is officially an outlaw; in practice the kings of Arvány have used him as a wall against the east, and he has never broken a treaty.",
+      "echo": "Hungary, Carpathians and Balkans"
+    },
+    {
+      "id": "realm-thessar",
+      "kind": "realm",
+      "name": "Thessar",
+      "keys": [
+        "Thessar",
+        "Thessaric",
+        "Myrandos",
+        "eastern empire"
+      ],
+      "belief": "Thessar is the last heir of the Veradine Empire's eastern half: a golden, ancient, shrinking empire ruled by Emperor Ioannes from the great walled city of Myrandos on its straits. It worships the Concord in its own eastern rite and trades with everyone. Harpies nest on its island cliffs, minotaurs keep their labyrinth towns on its southern isles. Everyone knows Thessar is dying; no one knows who will take Myrandos.",
+      "scholars": "Thessar's lands are now little more than the city, a few islands and coasts. The steppe horde, the southern sultans and the Veradine banks all circle it.",
+      "echo": "Greece and Constantinople"
+    },
+    {
+      "id": "peoples-beyond-realms",
+      "kind": "realm",
+      "name": "Peoples beyond the realms",
+      "keys": [
+        "Khurgan",
+        "the horde",
+        "steppe horde",
+        "Dun Hallen",
+        "dwarven hold",
+        "ogre valleys",
+        "Caucasus"
+      ],
+      "belief": "Not every people of Eldmark lives in a realm. The Khurgan horde of orcs and humans rides the eastern steppe under Khan Toghrul, and it is growing. The dwarves rule only their mountains: Dun Hallen under the Hallen mountains and the holds of the Iron Urals, each a closed city of stone that trades steel and gems at its gates. The ogre clans hold the high valleys of the Kharz mountains beyond the Black Mere and hire out as soldiers.",
+      "links": [
+        "tension-steppe-horde"
+      ]
+    },
+    {
+      "id": "wend-vale",
+      "kind": "place",
+      "name": "The Wend Vale",
+      "keys": [
+        "Wend Vale",
+        "the Wend",
+        "Hollowmere",
+        "Ashford",
+        "Tallow Candle"
+      ],
+      "belief": "The Wend Vale is a quiet farming valley of the Holy Crown of Aldreich, in the County of Wendmark, where the small river Wend runs down to the Rhaun. Low wooded hills, wheat and barley fields, orchards, water mills, grey stone and thatch. Hollowmere is a small village where the east road crosses the Wend, with an inn called the Tallow Candle; the market town of Ashford, with its stone bridge, lies about 14 km east. The vale pays tolls and taxes to Count Leopold of Wendmark, and coin here is the Aldric mark.",
+      "scholars": "The vale is a crossroads: the east road from the Rhaun to the Daan passes through it, so news, soldiers and refugees pass too."
+    }
+  ]
+}

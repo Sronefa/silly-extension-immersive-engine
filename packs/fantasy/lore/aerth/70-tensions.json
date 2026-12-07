@@ -1,0 +1,88 @@
+{
+  "_about": "Aerth lore: the six tensions running in 1452 AV. These are the director engine's starting cause chains.",
+  "entries": [
+    {
+      "id": "tension-fractured-west",
+      "kind": "tension",
+      "name": "The fractured west",
+      "keys": [
+        "succession",
+        "next emperor",
+        "election",
+        "the electors",
+        "the princes"
+      ],
+      "belief": "Emperor Konrad IV is dying without an heir, and the princes of the Holy Crown are already choosing sides for the next election: Duke Albrecht of Saxmark, the Count Palatine of the Rhaun, and King Aubert of Valoria, who bribes electors openly. Meanwhile princes skirmish over tolls and inheritances. For ordinary people that means new tolls on every river, soldiers on the roads, levies and press gangs, and lords who change every few years."
+    },
+    {
+      "id": "tension-steppe-horde",
+      "kind": "tension",
+      "name": "The rising horde",
+      "keys": [
+        "horde",
+        "Khan Toghrul",
+        "refugees",
+        "refugee",
+        "steppe raiders"
+      ],
+      "belief": "Khan Toghrul has united the orc and human clans of the Khurgan steppe into a horde of a hundred thousand riders. Southern Zemrova burned in 1450 AV; the Vyslan border is next. Refugees stream west with stories of burned towns; grain prices rise; recruiters for every army roam the roads.",
+      "scholars": "The horde moves earlier and faster than famine alone explains: the steppe itself is drying up.",
+      "truth": "The eastern ley lines are dying, drained by the Hollow Crown cult; the steppe is failing and the horde is fleeing as much as conquering. Toghrul's shamans know the land is dying but not why."
+    },
+    {
+      "id": "tension-sunlit-sea-war",
+      "kind": "tension",
+      "name": "The war for the Sunlit Sea",
+      "keys": [
+        "Sunlit Sea war",
+        "privateer",
+        "privateers",
+        "letter of marque",
+        "galley",
+        "galleys",
+        "naval war"
+      ],
+      "belief": "Serenza and Lugara have fought since 1440 AV for the trade of the Sunlit Sea, with galleys, privateers and hired corsairs, while Castavar and the Sultan of Qasirah both profit. Ships are taken, sailors sold in Port Saffre, spice and silk prices jump with every battle. Captains carry letters of marque that make piracy legal against the enemy."
+    },
+    {
+      "id": "tension-mage-split",
+      "kind": "tension",
+      "name": "The split in the Order of the Lantern",
+      "keys": [
+        "mage split",
+        "license revoked",
+        "mage duel",
+        "Keepers and the Open Hand"
+      ],
+      "belief": "The Order of the Lantern is splitting between the strict Keepers and the free-thinking Open Hand. Licenses are revoked, mages are expelled, apprentices must choose a side, and duels have killed mages in Lugara and Achenburg. Kings are picking sides too: Valoria backs the Keepers, Serenza courts the Open Hand."
+    },
+    {
+      "id": "tension-dark-cult",
+      "kind": "tension",
+      "name": "The spreading darkness",
+      "keys": [
+        "disappearances",
+        "strange deaths",
+        "drained corpse",
+        "witch trial"
+      ],
+      "belief": "Across Eldmark people vanish, corpses are found drained and grey, and sigils of an empty crown appear on church doors. Witchfinders burn suspects in public; mixed towns turn on tieflings and outsiders. Most people blame witches, vampires or foreigners."
+    },
+    {
+      "id": "tension-holy-war",
+      "kind": "tension",
+      "name": "The brewing holy war",
+      "keys": [
+        "holy war",
+        "crusade",
+        "crusader",
+        "crusaders",
+        "infidel",
+        "heretic",
+        "heretics"
+      ],
+      "belief": "Preachers on both sides call for holy war between the Concord and the Court of Sun and Tide. In Qasirah the flame-priests of Kaelith grow stronger; in Castavar and Verad crusade preachers promise forgiveness of sins for anyone who takes the cross-sun badge. Foreign temples are burned, merchants of the other faith are robbed, mixed towns split into quarters with walls.",
+      "truth": "Kaelith wants the war to feed on it and break his chains; the Hollow Crown wants it because war hides its work."
+    }
+  ]
+}

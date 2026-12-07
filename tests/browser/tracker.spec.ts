@@ -161,7 +161,7 @@ test('plays a 100-message chat with consistent state, exact swipes and an honest
   // Calendar and Backstage open.
   await page.getByTestId('iee-menu').click();
   await page.getByTestId('iee-tile-calendar').click();
-  await expect(page.getByTestId('iee-cal-date')).toContainText('Bloomtide, 1247 AR');
+  await expect(page.getByTestId('iee-cal-date')).toContainText('Bloomtide, 1452 AV');
   await page.screenshot({ path: 'test-results/tracker-calendar.png' });
   await page.getByTestId('iee-sheet-close').click();
   await page.getByTestId('iee-menu').click();
