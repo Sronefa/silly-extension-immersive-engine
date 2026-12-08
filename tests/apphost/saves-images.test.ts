@@ -73,3 +73,12 @@ describe('picture makers', () => {
     expect((wf['5'] as { inputs: { width: number } }).inputs.width).toBe(1024);
   }, 10_000);
 });
+
+describe('file dialogs', () => {
+  it("a cancelled Android picker (it rejects with 'File picker cancelled') is no pick, not an error", async () => {
+    const { dialog } = await import('../../src/apphost/saves');
+    await expect(dialog(() => Promise.reject('File picker cancelled'))).resolves.toBeNull();
+    await expect(dialog(() => Promise.resolve('content://x'))).resolves.toBe('content://x');
+    await expect(dialog(() => Promise.reject(new Error('Permission denied')))).rejects.toThrow('Permission denied');
+  });
+});

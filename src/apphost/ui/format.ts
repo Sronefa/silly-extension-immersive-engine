@@ -7,6 +7,7 @@ export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
  */
 export function storyHtml(text: string): string {
   return text
+    .replace(/\r\n?/g, '\n')
     .trim()
     .split(/\n{2,}/)
     .map((para) => {

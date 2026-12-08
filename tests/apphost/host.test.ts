@@ -116,4 +116,38 @@ describe('AppHost', () => {
     await host.memory.idle();
     expect(host.memory.db.current()).toEqual([]);
   });
+
+  it('a story renamed while a reply is written keeps its new name; deleting messages stops the reply', async () => {
+    let release: () => void = () => undefined;
+    const gate = () => new Promise<void>((r) => (release = r));
+    let wait: Promise<void> | null = null;
+    const bridge = memoryBridge(async () => {
+      if (wait) await wait;
+      return reply('A reply.');
+    });
+    const host = await AppHost.create(bridge, { app: new MemoryKV(), bulk: new MemoryKV() });
+    host.setAiConfig({ providers: [{ id: 'p1', kind: 'openai', name: 'Test', baseUrl: 'http://x/v1', hasKey: false, models: ['m'] }], story: 'p1::m', side: '', decider: '', context: 8000, reply: 300, stream: false });
+    host.memoryConfig.value = { ...host.memoryConfig.value, enabled: false };
+    const id = (await host.newChat())!;
+    const start = host.getChat().length;
+
+    wait = gate();
+    const sent = host.sendAsPlayer('Hello');
+    await new Promise((r) => setTimeout(r, 20));
+    await host.renameChat(id, 'The long road');
+    release();
+    await sent;
+    expect(host.chat.value!.title).toBe('The long road');
+    expect(host.chats.value.find((c) => c.id === id)!.title).toBe('The long road');
+    expect(host.getChat()).toHaveLength(start + 2);
+
+    wait = gate();
+    const again = host.sendAsPlayer('Once more');
+    await new Promise((r) => setTimeout(r, 20));
+    await host.deleteFrom(start);
+    release();
+    await again;
+    expect(host.getChat()).toHaveLength(start);
+    expect(host.generating.value).toBe(false);
+  });
 });

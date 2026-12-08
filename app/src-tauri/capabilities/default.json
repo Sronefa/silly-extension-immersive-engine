@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The app window: core calls; save files through the system's own open/save dialogs. Network and secrets go through the app's own commands.",
+  "description": "The app window: core calls; save files through the system's own open/save dialogs. Network and secrets go through the app's own commands. Leaving on a second press of Android's Back button.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
+    "core:app:allow-exit",
     "dialog:allow-save",
     "dialog:allow-open",
     "fs:allow-write-text-file",

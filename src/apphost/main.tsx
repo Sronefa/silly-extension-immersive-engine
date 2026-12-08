@@ -3,6 +3,7 @@ import { render } from 'preact';
 import type { EngineApp } from '../app';
 import { boot } from '../index';
 import { defaultBridge, inTauri } from './bridge';
+import { createBackHandler, exitApp, onBackButton } from './back';
 import { checkForUpdate } from './update';
 import { AppHost } from './host';
 import { openStores } from './store';
@@ -81,6 +82,14 @@ async function start(): Promise<void> {
         .catch((e: unknown) => console.warn('[Immersive Engine] update check failed', e));
     }
   }
+  // Android's Back button closes what is open instead of the whole app (ImmersiveEngine.back presses it in tests).
+  const back = createBackHandler({
+    hasChat: () => !!host.chat.value,
+    notify: (text) => host.notify(text),
+    exit: () => void host.memory.rest().catch(() => undefined).finally(() => void exitApp()),
+  });
+  (g.ImmersiveEngine as { back?: typeof back }).back = back;
+  if (inTauri()) void onBackButton(back).catch((e: unknown) => console.warn('[Immersive Engine] back button', e));
   // Leaving the app (or a phone screen going off) closes the open scene in the memory.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void host.memory.rest();

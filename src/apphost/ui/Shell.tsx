@@ -256,6 +256,8 @@ function SendForm({ host }: { host: AppHost }) {
           if (
             e.key === "Enter" &&
             !e.shiftKey &&
+            // Not while an input method is composing a word (Chinese, Japanese, Korean keyboards on PC).
+            !e.isComposing &&
             !matchMedia("(pointer: coarse)").matches
           ) {
             e.preventDefault();

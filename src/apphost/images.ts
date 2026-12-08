@@ -1,6 +1,6 @@
 import type { ImagePort, ImageRequest } from '../host/types';
 import type { Bridge } from './bridge';
-import { errorOf, ProviderError } from './providers';
+import { errorOf, ProviderError, withScheme } from './providers';
 import type { HttpCall } from './providers';
 
 /**
@@ -27,7 +27,7 @@ export const IMAGE_BASE: Record<Exclude<ImageKind, 'off'>, string> = {
   comfyui: 'http://127.0.0.1:8188',
 };
 
-const base = (c: ImageConfig) => (c.baseUrl.trim() || (c.kind === 'off' ? '' : IMAGE_BASE[c.kind])).replace(/\/+$/, '');
+const base = (c: ImageConfig) => (withScheme(c.baseUrl) || (c.kind === 'off' ? '' : IMAGE_BASE[c.kind])).replace(/\/+$/, '');
 const snap = (n: number | undefined, d: number) => Math.max(256, Math.min(2048, Math.round((n ?? d) / 64) * 64));
 
 /** The size an OpenAI-style API accepts closest to the wanted shape. */

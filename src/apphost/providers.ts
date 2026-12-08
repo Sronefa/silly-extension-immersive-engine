@@ -65,7 +65,18 @@ export const KIND_LABEL: Record<ProviderKind, string> = {
 };
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
-export const baseOf = (p: Pick<ProviderConfig, 'kind' | 'baseUrl'>) => trimSlash(p.baseUrl.trim() || DEFAULT_BASE[p.kind]);
+/**
+ * An address typed without its scheme ("192.168.1.20:1234/v1", "openrouter.ai/api/v1") gets one: http for a local
+ * server (an IP, localhost or .local name, or one with a port), https for anything else.
+ */
+export function withScheme(url: string): string {
+  const u = url.trim();
+  if (!u || /^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return u;
+  const host = u.replace(/^\/\//, '').split('/')[0]!;
+  const local = /^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d+)?$/i.test(host) || /\.(local|lan|home)(:\d+)?$/i.test(host) || /:\d+$/.test(host);
+  return `${local ? 'http' : 'https'}://${u.replace(/^\/\//, '')}`;
+}
+export const baseOf = (p: Pick<ProviderConfig, 'kind' | 'baseUrl'>) => trimSlash(withScheme(p.baseUrl) || DEFAULT_BASE[p.kind]);
 
 /**
  * Fold the conversation into strict alternation, first turn from the user: system turns after the first become

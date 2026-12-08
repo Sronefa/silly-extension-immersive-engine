@@ -2,7 +2,7 @@
  * Isometric game module (track G), loaded on demand: PixiJS and the painted assets are only fetched
  * when the player opens the game view, so SillyTavern's startup stays light.
  */
-export { mountGame } from './GameScreen';
+export { gameBack, mountGame } from './GameScreen';
 export type { GameHandle, GameOptions } from './GameScreen';
 export { playerSpec } from './chibi/fromWorld';
 export type { ChibiSpec } from './chibi/spec';

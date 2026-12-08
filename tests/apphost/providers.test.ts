@@ -84,3 +84,18 @@ describe('answers', () => {
     expect(errorOf(401, JSON.stringify({ error: { message: 'invalid x-api-key' } })).message).toBe('401: invalid x-api-key (check the API key)');
   });
 });
+
+describe('addresses typed without http', () => {
+  it('local servers get http, the rest https; full addresses stay as typed', async () => {
+    const { withScheme, baseOf } = await import('../../src/apphost/providers');
+    expect(withScheme('192.168.1.20:1234/v1')).toBe('http://192.168.1.20:1234/v1');
+    expect(withScheme('localhost:11434/v1')).toBe('http://localhost:11434/v1');
+    expect(withScheme('my-pc.local:5001/v1')).toBe('http://my-pc.local:5001/v1');
+    expect(withScheme('openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1');
+    expect(withScheme('https://api.openai.com/v1')).toBe('https://api.openai.com/v1');
+    expect(withScheme('http://10.0.0.2:8080')).toBe('http://10.0.0.2:8080');
+    expect(withScheme('')).toBe('');
+    expect(baseOf({ kind: 'openai', baseUrl: ' 192.168.1.20:1234/v1/ ' })).toBe('http://192.168.1.20:1234/v1');
+    expect(baseOf({ kind: 'anthropic', baseUrl: '' })).toBe('https://api.anthropic.com');
+  });
+});
