@@ -1,6 +1,6 @@
 [package]
 name = "immersive-engine"
-version = "0.1.1"
+version = "0.1.2"
 description = "Immersive Engine: a living-world roleplay game"
 edition = "2021"
 publish = false
