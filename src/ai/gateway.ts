@@ -155,6 +155,16 @@ export class AiGateway {
     }
   }
 
+  /**
+   * Record a call that ran outside the queue (a decision model's typed answers), so the Backstage job list and the
+   * stats show it next to the language model's jobs.
+   */
+  log(type: string, profileId: string | undefined, ms: number, status: 'ok' | 'failed', error?: string, estTokensIn = 0): void {
+    const record: JobRecord = { id: this.nextId++, type, profileId, status, attempts: 1, estTokensIn, estTokensOut: 0, ms };
+    if (error) record.error = error;
+    this.remember(record);
+  }
+
   private async execute(job: QueuedJob): Promise<void> {
     const { spec, record } = job;
     const maxTokens = spec.maxTokens ?? 400;

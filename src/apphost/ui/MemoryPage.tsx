@@ -13,7 +13,7 @@ export function MemoryPage({ host }: { host: AppHost }) {
   const set = (p: Partial<typeof mc>) => host.setMemoryConfig({ ...mc, ...p });
   const prog = host.deviceProgress.value;
   const pm = splitProfile(mc.providerModel);
-  const providers = host.aiConfig.value.providers.filter((p) => p.kind !== 'anthropic');
+  const providers = host.aiConfig.value.providers.filter((p) => p.kind !== 'anthropic' && p.kind !== 'decisions');
   const [busy, setBusy] = useState(false);
 
   return (

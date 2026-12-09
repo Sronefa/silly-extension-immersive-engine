@@ -91,6 +91,11 @@ export const bladderModule: TrackerModule = {
   about: 'Tracks the need to relieve yourself, with accidents when you cannot.',
   optional: true,
   keywords: ['piss', 'pee', 'urinat', 'privy', 'latrine', 'chamber pot', 'toilet', 'relieve', 'bladder', 'bowel'],
+  ask: {
+    instructions: "Does the player character relieve themselves, look for a place to do it, or hold it in?",
+    true: 'Using a privy, a bush, a pot; asking where to go; squirming to hold it; an accident.',
+    false: 'Nothing about relieving oneself; drinking or eating alone does not count.',
+  },
   defaultState: (w) => bladderState(w),
   relevance: (w) => Math.max(bladderState(w).bladder, bladderState(w).bowels) / 100 + 0.05,
   patches: [bladderElapse, bladderRelieve],

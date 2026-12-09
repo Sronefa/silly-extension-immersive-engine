@@ -122,17 +122,13 @@ function activation(db: MemoryDb, seeds: Map<string, number>, useLinks: boolean)
   return act;
 }
 
-/**
- * Hybrid recall: keyword (BM25), meaning (vectors, when there are any) and the entity graph give relevance; importance,
- * recency and emotional weight add to it. Important facts about who is in the scene are pinned first. Results are
- * packed into the token budget, near-duplicates skipped.
- */
-export function recall(db: MemoryDb, o: RecallOptions): RecallResult {
+/** Every recallable item scored for this moment (the first half of recall). */
+export function scoreItems(db: MemoryDb, o: RecallOptions): Recalled[] {
   const w = { ...DEFAULT_WEIGHTS, ...o.weights };
   const halfLife = o.halfLife ?? 40;
   const visibleFrom = o.visibleFrom ?? Infinity;
   const all = itemsOf(db).filter((i) => (i.kind === 'event' ? i.turn < visibleFrom : i.kind === 'fact' || i.kind === 'old-fact' ? true : i.turn < visibleFrom));
-  if (all.length === 0 || o.budget <= 0) return { items: [], text: '', tokens: 0 };
+  if (all.length === 0 || o.budget <= 0) return [];
 
   const seeds = new Map<string, number>();
   for (const k of db.mentioned(o.query)) seeds.set(k, 1);
@@ -145,7 +141,7 @@ export function recall(db: MemoryDb, o: RecallOptions): RecallResult {
   const presentKeys = new Set([...(o.present ?? []).flatMap((n) => db.mentioned(n))]);
 
   const kw = bm25(all, words(o.query));
-  const scored: Recalled[] = all.map((item, i) => {
+  return all.map((item, i) => {
     let rel = kw[i]!;
     if (o.vectors && o.queryVector) {
       const v = o.vectors.get(item.id, item.text);
@@ -159,7 +155,11 @@ export function recall(db: MemoryDb, o: RecallOptions): RecallResult {
     const pinned = item.kind === 'fact' && item.importance >= 0.7 && item.keys.some((k) => presentKeys.has(k));
     return { item, score, parts: { rel, ent, rec, pinned } };
   });
+}
 
+/** Pack scored items into the budget: pinned facts first (up to 40%), then the best of the rest (the second half). */
+export function pack(db: MemoryDb, scored: Recalled[], budget: number): RecallResult {
+  if (scored.length === 0 || budget <= 0) return { items: [], text: '', tokens: 0 };
   // Pinned facts first (up to 40% of the budget), then the best of the rest.
   const chosen: Recalled[] = [];
   const sets: Set<string>[] = [];
@@ -174,10 +174,19 @@ export function recall(db: MemoryDb, o: RecallOptions): RecallResult {
     used += cost;
   };
   const byScore = [...scored].sort((a, b) => b.score - a.score);
-  for (const r of byScore.filter((r) => r.parts.pinned)) take(r, o.budget * 0.4);
+  for (const r of byScore.filter((r) => r.parts.pinned)) take(r, budget * 0.4);
   const floor = 0.18;
-  for (const r of byScore) if (!chosen.includes(r) && r.score >= floor) take(r, o.budget);
+  for (const r of byScore) if (!chosen.includes(r) && r.score >= floor) take(r, budget);
   return { items: chosen, text: formatRecall(db, chosen), tokens: used };
+}
+
+/**
+ * Hybrid recall: keyword (BM25), meaning (vectors, when there are any) and the entity graph give relevance; importance,
+ * recency and emotional weight add to it. Important facts about who is in the scene are pinned first. Results are
+ * packed into the token budget, near-duplicates skipped.
+ */
+export function recall(db: MemoryDb, o: RecallOptions): RecallResult {
+  return pack(db, scoreItems(db, o), o.budget);
 }
 
 /** Day label of game seconds, counted from the story's first known time. */

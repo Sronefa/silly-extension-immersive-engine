@@ -45,11 +45,14 @@ async function start(): Promise<void> {
     const side = host.aiConfig.value.side;
     if (app && app.settings.peek().gateway.side !== side) app.updateSettings((s) => ({ ...s, gateway: { ...s.gateway, side } }));
   });
-  // The decider slot also takes the engine's own decider call.
+  // The decider slot also takes the engine's own decider call when it holds a language model. A decision model (Jev)
+  // is asked by the engine itself (host.decisions()); the decider call's writing then stays with the side model.
   effect(() => {
     const app = engine.value;
-    const decider = host.aiConfig.value.decider;
+    const raw = host.aiConfig.value.decider;
+    const decider = host.ai.isDecisionProfile(raw) ? '' : raw;
     if (!app) return;
+    host.decisionLog = (type, ms, error) => app.gateway.log(type, raw, ms, error ? 'failed' : 'ok', error);
     const routes = app.settings.peek().gateway.routes;
     if ((routes.decider ?? '') === decider) return;
     const next = { ...routes };

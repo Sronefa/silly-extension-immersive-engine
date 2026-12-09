@@ -1,3 +1,4 @@
+import type { DecisionPort } from '../ai/decisions';
 import type { ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
 
@@ -99,6 +100,11 @@ export interface HostAdapter {
   readonly header: HeaderPort;
   readonly bulk: BulkPort;
   readonly model: ModelPort;
+  /**
+   * The decision model (Jev) for typed answers, or null when none is set up. When it answers, the engine uses it for
+   * what a move needs, which optional trackers wake, and the memory's scores; the language model does the rest.
+   */
+  decisions?(): DecisionPort | null;
   readSettings(): unknown;
   writeSettings(settings: unknown): void;
   /** Subscribe to a host event; returns an unsubscribe function. */

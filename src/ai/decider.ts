@@ -26,6 +26,8 @@ export interface DeciderInput {
   before: string;
   /** The approach chip the player tapped, if any. */
   approach?: string | null;
+  /** What the decision model (Jev) already read from the move, as a hint. */
+  hint?: string;
 }
 
 /** The hidden call that tags a player message for the engine (step 1 of a turn in classic chat). */
@@ -54,6 +56,7 @@ export function deciderJob(input: DeciderInput): JobSpec<Decision> {
   if (input.before.trim()) lines.push('The story just before:', input.before.trim().slice(-1200), '');
   lines.push(`${who} writes:`, input.message.trim().slice(0, 1500), '');
   if (input.approach) lines.push(`The player marked this line's approach as "${input.approach}".`);
+  if (input.hint) lines.push(input.hint);
   lines.push(
     'Fields: kind; what (the attempt, a few words); for check: skill (an id above), attribute, difficulty, modifiers (real circumstances, -2..2), hands, sight; for minigame: game and difficulty; for social: social { npc, game, goal, approach, fit, wording, offer, asked, item, currency, playerSells, objection, lie, insult, leave }; for spell: spell { name, target, counter, essence, effect, form, power, scroll }.',
     'fit and wording judge the line itself: does this approach suit this person now, and is it well put?',

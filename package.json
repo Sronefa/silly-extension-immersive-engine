@@ -17,7 +17,8 @@
     "app:serve": "node scripts/app-serve.mjs --watch",
     "app:test": "playwright test -c playwright.app.config.ts --trace off",
     "tauri": "tauri",
-    "memory:bench": "vitest run tests/memory/bench.test.ts --silent=false"
+    "memory:bench": "vitest run tests/memory/bench.test.ts --silent=false",
+    "jev:bench": "vitest run tests/jev/live.test.ts --silent=false"
   },
   "engines": {
     "node": ">=20"

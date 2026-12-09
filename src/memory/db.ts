@@ -83,39 +83,65 @@ export class MemoryDb {
     return this.doc.facts.filter((f) => f.until === null && (about === undefined || f.about === about));
   }
 
+  /** The holder key a fact would get ("story" or a known person's key), without making anything. */
+  private holderKey(holder: string | undefined): string {
+    const name = holder?.trim();
+    if (!name || /^(story|world|narrator|everyone)$/i.test(name)) return 'story';
+    const key = entityKey(name);
+    return this.doc.entities[key] ? key : 'story';
+  }
+
+  /** Facts held now about the same subject by the same holder as this proposed fact (read only). */
+  heldFor(input: Pick<FactInput, 'about' | 'holder'>): Fact[] {
+    const about = entityKey(input.about);
+    if (!about || !this.doc.entities[about]) return [];
+    const holder = this.holderKey(input.holder);
+    return this.doc.facts.filter((f) => f.until === null && f.about === about && f.holder === holder);
+  }
+
   /**
    * Add a fact, Mem0-style against what is held about the same subject by the same holder: a restatement reinforces
-   * the old fact, a named or contradicting one supersedes it (dated, kept), anything else is added.
+   * the old fact, a named or contradicting one supersedes it (dated, kept), anything else is added. A verdict from the
+   * decision model (add, same as fact X, changes fact X) takes the place of the word matching when there is one.
    */
-  addFact(input: FactInput, turn: number, at: number | null): { kind: 'add' | 'reinforce' | 'supersede'; fact: Fact } | null {
+  addFact(input: FactInput, turn: number, at: number | null, verdict?: { kind: 'add' } | { kind: 'same' | 'update'; target: string } | null): { kind: 'add' | 'reinforce' | 'supersede'; fact: Fact } | null {
     const text = input.text.trim();
     const aboutEnt = this.entity(input.about, turn);
     if (!text || !aboutEnt) return null;
     const holderName = input.holder?.trim();
     const holder = !holderName || /^(story|world|narrator|everyone)$/i.test(holderName) ? 'story' : (this.entity(holderName, turn)?.key ?? 'story');
     const holding = this.doc.facts.filter((f) => f.until === null && f.about === aboutEnt.key && f.holder === holder);
+    const target = verdict && verdict.kind !== 'add' ? holding.find((f) => f.id === verdict.target) : undefined;
+    const reinforce = (f: Fact) => {
+      f.seen++;
+      f.importance = Math.max(f.importance, clamp(input.importance ?? 0));
+      return { kind: 'reinforce' as const, fact: f };
+    };
     const t = wordSet(text);
     let best: { f: Fact; s: number } | null = null;
     for (const f of holding) {
       const s = jaccard(t, wordSet(f.text));
       if (!best || s > best.s) best = { f, s };
     }
-    if (best && best.s >= 0.75 && NEGATION.test(text) === NEGATION.test(best.f.text)) {
-      best.f.seen++;
-      best.f.importance = Math.max(best.f.importance, clamp(input.importance ?? 0));
-      return { kind: 'reinforce', fact: best.f };
-    }
     let old: Fact | null = null;
-    if (input.replaces?.trim()) {
-      const r = wordSet(input.replaces);
-      let m: { f: Fact; s: number } | null = null;
-      for (const f of holding) {
-        const s = jaccard(r, wordSet(f.text));
-        if (!m || s > m.s) m = { f, s };
+    if (verdict && (verdict.kind === 'add' || target)) {
+      if (verdict.kind === 'same' && target) return reinforce(target);
+      // Even on "add", a word-for-word repeat is the same fact.
+      if (verdict.kind === 'add' && best && best.s >= 0.9) return reinforce(best.f);
+      if (verdict.kind === 'update' && target) old = target;
+    } else {
+      if (best && best.s >= 0.75 && NEGATION.test(text) === NEGATION.test(best.f.text)) return reinforce(best.f);
+      if (input.replaces?.trim()) {
+        const r = wordSet(input.replaces);
+        let m: { f: Fact; s: number } | null = null;
+        for (const f of holding) {
+          const s = jaccard(r, wordSet(f.text));
+          if (!m || s > m.s) m = { f, s };
+        }
+        if (m && m.s >= 0.3) old = m.f;
       }
-      if (m && m.s >= 0.3) old = m.f;
+      if (!old && best && best.s >= 0.45 && NEGATION.test(text) !== NEGATION.test(best.f.text)) old = best.f;
     }
-    if (!old && best && best.s >= 0.45 && NEGATION.test(text) !== NEGATION.test(best.f.text)) old = best.f;
     const fact: Fact = { id: this.id('f'), about: aboutEnt.key, text, holder, turn, at, until: null, supersededBy: null, importance: clamp(input.importance ?? 0.5), seen: 1 };
     if (old) {
       old.until = turn;
