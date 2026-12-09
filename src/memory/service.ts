@@ -1,7 +1,10 @@
+import type { Answers, ChoiceQuestion, Question } from '../ai/decisions';
+import { factQuestion, memoryQuestions, readFact, readMemory, readRerank, rerankQuestions, RERANK_TOP, RERANK_WEIGHT } from '../ai/jev';
+import type { FactVerdict } from '../ai/jev';
 import { MemoryDb } from './db';
 import { VectorIndex } from './embed';
 import type { Embedder, VectorFile } from './embed';
-import { itemsOf, recall } from './recall';
+import { itemsOf, pack, recall, scoreItems } from './recall';
 import type { RecallResult } from './recall';
 import { consolidate, plainSummary, storySoFar } from './story';
 import type { Summarize } from './story';
@@ -31,6 +34,11 @@ export interface MemoryDeps {
   /** The scene as the engine sees it now (after it has taken the reply in). */
   view?: () => Promise<SceneView | null> | SceneView | null;
   embedder?: () => Embedder | null;
+  /**
+   * The decision model (Jev), when one is set up: it scores each exchange's importance and feeling, judges each new
+   * fact against what is held (add, same, update), and re-reads the best recall candidates for the scene.
+   */
+  ask?: <Q extends Record<string, Question>>(purpose: string, state: string | Record<string, unknown>, questions: Q) => Promise<Answers<Q>>;
   log?: (msg: string, error?: unknown) => void;
 }
 
@@ -122,21 +130,45 @@ export class MemoryService {
     const key = hash(`${x.said}\u0000${x.reply}`);
     const cache = (this.db.doc.cache ??= {});
     let w = cache[key] ? (cache[key] as WriteResult) : null;
-    if (!w && this.deps.complete) {
-      try {
-        const text = await this.deps.complete({ type: 'memory', system: WRITE_SYSTEM, prompt: writePrompt(this.db, x, view), maxTokens: 500, jsonSchema: { name: 'memory', value: WRITE_JSON_SCHEMA as unknown as Record<string, unknown> } });
-        w = parseWrite(text);
-        if (w) {
-          cache[key] = w;
-          const keys = Object.keys(cache);
-          if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete cache[k];
+    if (!w) {
+      // The writer (a language model) and the decision model's scores run side by side.
+      const scores = this.deps.ask ? this.deps.ask('memory', exchangeState(x, view), memoryQuestions()).then(readMemory) : Promise.resolve(null);
+      if (this.deps.complete) {
+        try {
+          const text = await this.deps.complete({ type: 'memory', system: WRITE_SYSTEM, prompt: writePrompt(this.db, x, view), maxTokens: 500, jsonSchema: { name: 'memory', value: WRITE_JSON_SCHEMA as unknown as Record<string, unknown> } });
+          w = parseWrite(text);
+        } catch (error) {
+          this.deps.log?.('memory writer failed', error);
         }
-      } catch (error) {
-        this.deps.log?.('memory writer failed', error);
+      }
+      const s = await scores;
+      if (w && s) {
+        // The decision model's scale is the steadier one: it replaces the writer's own guesses.
+        if (s.importance !== null) w = { ...w, importance: s.importance };
+        if (s.emotion !== null) w = { ...w, emotion: s.emotion };
+      }
+      if (w) {
+        cache[key] = w;
+        const keys = Object.keys(cache);
+        if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete cache[k];
       }
     }
-    applyWrite(this.db, x, view, w ?? fallbackWrite(x));
+    const verdicts = w && w.facts.length ? await this.factVerdicts(w) : [];
+    applyWrite(this.db, x, view, w ?? fallbackWrite(x), verdicts);
     this.written.set(x.turn, x.reply);
+  }
+
+  /** The decision model's verdict on each new fact against what is held about the same thing (one request). */
+  private async factVerdicts(w: WriteResult): Promise<(FactVerdict | null)[]> {
+    if (!this.deps.ask) return [];
+    const held = w.facts.map((f) => this.db.heldFor({ about: f.about, holder: f.holder ?? 'story' }).slice(-6).map((h) => ({ id: h.id, text: h.text })));
+    const questions: Record<string, ChoiceQuestion> = {};
+    w.facts.forEach((f, i) => {
+      if (held[i]!.length) questions[`f${i}`] = factQuestion(f.text, held[i]!);
+    });
+    if (Object.keys(questions).length === 0) return [];
+    const a = await this.deps.ask('memory-facts', { held_facts_are_listed_in_each_question: true }, questions);
+    return w.facts.map((_, i) => (held[i]!.length ? readFact(a[`f${i}`], held[i]!) : null));
   }
 
   private summarize: Summarize = async (level, parts) => {
@@ -234,9 +266,34 @@ export class MemoryService {
         this.deps.log?.('memory query embedding failed', error);
       }
     }
-    const r = recall(this.db, { query: o.query, present: o.present, where: o.where, now: o.now, visibleFrom: o.visibleFrom, budget: o.recallBudget, vectors: this.vectors, queryVector });
+    const ro = { query: o.query, present: o.present, where: o.where, now: o.now, visibleFrom: o.visibleFrom, budget: o.recallBudget, vectors: this.vectors, queryVector };
+    let r = recall(this.db, ro);
+    if (this.deps.ask && r.items.length > 0) r = await this.rerank(ro);
     const s = storySoFar(this.db, o.visibleFrom, o.storyBudget);
     return { recall: r, story: { text: s.text, tokens: s.tokens } };
+  }
+
+  /**
+   * Recall with a second opinion: the decision model re-reads the best candidates against the scene, and its verdict
+   * is blended with the hybrid score before packing. Pinned facts stay pinned; no answer leaves the order as it was.
+   */
+  private async rerank(o: Parameters<typeof recall>[1]): Promise<ReturnType<typeof recall>> {
+    const scored = scoreItems(this.db, o);
+    const top = [...scored]
+      .filter((r) => !r.parts.pinned)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, RERANK_TOP);
+    if (top.length < 2) return pack(this.db, scored, o.budget);
+    const a = await this.deps.ask!('recall', { scene: o.query.slice(-1500) }, rerankQuestions(top.map((r) => r.item)));
+    const rel = readRerank(a, top.length);
+    const maxScore = Math.max(...top.map((r) => r.score), 1e-6);
+    top.forEach((r, i) => {
+      const v = rel[i];
+      if (v === null || v === undefined) return;
+      // Blend on the same footing: the hybrid score scaled to the best candidate, then Jev's 0..1.
+      r.score = maxScore * ((1 - RERANK_WEIGHT) * (r.score / maxScore) + RERANK_WEIGHT * v);
+    });
+    return pack(this.db, scored, o.budget);
   }
 
   // ---------- Journal edits ----------
@@ -276,4 +333,14 @@ export class MemoryService {
     await this.deps.storage.remove(memKey(chatId));
     await this.deps.storage.remove(vecKey(chatId));
   }
+}
+
+/** One exchange as the decision model reads it. */
+function exchangeState(x: Exchange, view: SceneView | null): Record<string, unknown> {
+  return {
+    ...(view?.where ? { place: view.where } : {}),
+    ...(view?.present.length ? { people_here: view.present.join(', ') } : {}),
+    ...(x.said.trim() ? { player_said: x.said.trim().slice(0, 1500) } : {}),
+    narrator: x.reply.trim().slice(0, 3000),
+  };
 }

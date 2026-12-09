@@ -228,6 +228,11 @@ export const spicyModule: TrackerModule = {
   about: 'Off by default. Explicit intimate scenes between willing adults, with hard limits, discovered preferences and afterglow.',
   optional: true,
   keywords: ['kiss', 'bed', 'undress', 'naked', 'intimate', 'lover', 'seduce', 'caress', 'make love', 'sex'],
+  ask: {
+    instructions: 'Is an intimate or sexual moment between the player character and someone starting or going on?',
+    true: 'Kissing, undressing, touching with desire, or sex is happening or clearly about to.',
+    false: 'No intimacy is happening; flirting from a distance, talk about love or past nights do not count.',
+  },
   defaultState: (w) => spicyState(w),
   relevance: (w) => {
     const s = spicyState(w);

@@ -104,6 +104,11 @@ export interface TrackerModule {
   relevance?(world: Readonly<World>, text: string): number;
   /** Words in the story that make the module relevant this turn. */
   keywords?: string[];
+  /**
+   * A yes/no question for a decision model (Jev) that wakes the module when the story touches it in words the
+   * keywords miss. Its answer only adds to the keywords and the state gate; it never switches a module off.
+   */
+  ask?: { instructions: string; true: string; false: string };
   delta?: ModuleDelta;
   /**
    * Macro patches this module expands when time is expanded (a travel beat becomes the walk, the clock move and the
@@ -128,10 +133,14 @@ export interface TrackerModule {
 
 /** Relevance at or above this puts an optional module into the prompt and the extraction. */
 export const RELEVANCE_THRESHOLD = 0.5;
+/** A decision model's yes (0..1) at or above this wakes a module (see TrackerModule.ask). */
+export const HINT_THRESHOLD = 0.6;
 
 export class ModuleRegistry {
   private readonly modules: TrackerModule[] = [];
   private readonly scaleMap = new Map<string, WordScale>();
+  /** A decision model's answers per text it judged (newest last, a few kept): module id -> probability. */
+  private readonly hintCache = new Map<string, Record<string, number>>();
   readonly patches: PatchRegistry = createCoreRegistry();
   readonly scheduler = new Scheduler();
 
@@ -174,11 +183,29 @@ export class ModuleRegistry {
    */
   relevant(world: Readonly<World>, text = ''): TrackerModule[] {
     const t = text.toLowerCase();
+    const hints = this.hintCache.get(text);
     return this.active(world).filter((m) => {
       if (!m.optional) return true;
       if (m.keywords?.some((k) => new RegExp(`\\b${k.toLowerCase()}`).test(t))) return true;
+      if ((hints?.[m.id] ?? 0) >= HINT_THRESHOLD) return true;
       return (m.relevance?.(world, text) ?? 0) >= RELEVANCE_THRESHOLD;
     });
+  }
+
+  /** Switched-on optional modules that have a question for the decision model. */
+  askable(world: Readonly<World>): TrackerModule[] {
+    return this.active(world).filter((m) => m.optional && m.ask);
+  }
+
+  /** Remember a decision model's answers for this exact text (used by relevant()). */
+  setHints(text: string, hints: Record<string, number>): void {
+    this.hintCache.delete(text);
+    this.hintCache.set(text, hints);
+    while (this.hintCache.size > 8) this.hintCache.delete(this.hintCache.keys().next().value!);
+  }
+
+  hasHints(text: string): boolean {
+    return this.hintCache.has(text);
   }
 
   /** Catch-up patches from every active module after the clock moved. */

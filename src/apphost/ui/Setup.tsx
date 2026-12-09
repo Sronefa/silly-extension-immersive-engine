@@ -5,8 +5,8 @@ import type { AppHost } from '../host';
 import { DEFAULT_BASE, KIND_LABEL, SUGGESTED_MODELS } from '../providers';
 import type { ProviderConfig, ProviderKind } from '../providers';
 
-const KINDS: ProviderKind[] = ['openai', 'anthropic', 'gemini'];
-const KIND_NAME: Record<ProviderKind, string> = { openai: 'OpenRouter', anthropic: 'Anthropic', gemini: 'Gemini' };
+const KINDS: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'decisions'];
+const KIND_NAME: Record<ProviderKind, string> = { openai: 'OpenRouter', anthropic: 'Anthropic', gemini: 'Gemini', decisions: 'Jev' };
 
 const newProviderId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
@@ -118,6 +118,12 @@ function ProviderForm({ host, initial, onDone, onCancel }: { host: AppHost; init
           data-testid="app-provider-url"
         />
         {d.kind === 'openai' && <small>OpenRouter by default. For OpenAI use https://api.openai.com/v1; for a local server its address, e.g. http://192.168.1.20:1234/v1.</small>}
+        {d.kind === 'decisions' && (
+          <small>
+            NanoGPT by default (model typesafe/jev-latest). OpenRouter: https://openrouter.ai (model typesafe/jev-1.14); TypeSafe: https://api.typesafe.ai (model jev-latest); AI/ML API:
+            https://api.aimlapi.com/v1 (model typesafe/jev). Then pick it as the Decider below.
+          </small>
+        )}
       </label>
       <label class="iee-app-field">
         <span>API key {d.hasKey && <em class="iee-app-ok">saved</em>}</span>
@@ -196,8 +202,8 @@ function ProviderForm({ host, initial, onDone, onCancel }: { host: AppHost; init
   );
 }
 
-export function ProfileSelect({ host, value, onChange, empty, testid }: { host: AppHost; value: string; onChange: (v: string) => void; empty?: string; testid: string }) {
-  const profiles = host.ai.profiles();
+export function ProfileSelect({ host, value, onChange, empty, testid, decider }: { host: AppHost; value: string; onChange: (v: string) => void; empty?: string; testid: string; decider?: boolean }) {
+  const profiles = decider ? host.ai.deciderProfiles() : host.ai.profiles();
   return (
     <select value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)} data-testid={testid}>
       {empty !== undefined && <option value="">{empty}</option>}
@@ -222,9 +228,12 @@ export function AiSetup({ host, onSideChange, firstRun }: { host: AppHost; onSid
   const saved = (p: ProviderConfig) => {
     const providers = cfg.providers.some((x) => x.id === p.id) ? cfg.providers.map((x) => (x.id === p.id ? p : x)) : [...cfg.providers, p];
     const valid = new Set(providers.flatMap((x) => x.models.map((m) => profileId(x.id, m))));
-    const story = valid.has(cfg.story) ? cfg.story : p.models[0] ? profileId(p.id, p.models[0]) : '';
-    const side = valid.has(cfg.side) ? cfg.side : p.models[1] ? profileId(p.id, p.models[1]) : '';
-    save({ ...cfg, providers, story, side });
+    const writes = p.kind !== 'decisions';
+    const story = valid.has(cfg.story) ? cfg.story : writes && p.models[0] ? profileId(p.id, p.models[0]) : '';
+    const side = valid.has(cfg.side) ? cfg.side : writes && p.models[1] ? profileId(p.id, p.models[1]) : '';
+    // A new decision model goes straight into the decider slot when it is free.
+    const decider = !writes && !cfg.decider && p.models[0] ? profileId(p.id, p.models[0]) : valid.has(cfg.decider) ? cfg.decider : '';
+    save({ ...cfg, providers, story, side, decider });
     if (side !== cfg.side) onSideChange(side);
     setEditing(null);
   };
@@ -294,8 +303,14 @@ export function AiSetup({ host, onSideChange, firstRun }: { host: AppHost; onSid
             />
           </label>
           <label class="iee-app-field">
-            <span>Decider (memory writing, what a move needs): a small fast model such as Jev</span>
-            <ProfileSelect host={host} value={cfg.decider} empty="Same as the side jobs" onChange={(decider) => save({ ...cfg, decider })} testid="app-role-decider" />
+            <span>Decider (what a move needs, what the memory keeps, which trackers wake): a decision model such as Jev</span>
+            <ProfileSelect host={host} value={cfg.decider} empty="Same as the side jobs" onChange={(decider) => save({ ...cfg, decider })} testid="app-role-decider" decider />
+            {host.ai.isDecisionProfile(cfg.decider) && (
+              <small data-testid="app-role-decider-note">
+                Jev answers the quick questions in a fraction of a second: plain moves skip the side model, clear checks and fights are settled at once, and the memory scores and re-reads what it
+                keeps. Anything that needs words (memory notes, social moves, spells) still goes to the side model.
+              </small>
+            )}
           </label>
           <div class="iee-app-row">
             <label class="iee-app-field">

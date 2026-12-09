@@ -3,6 +3,7 @@ import type { MemoryDb } from './db';
 import type { FactInput } from './db';
 import { firstSentences } from './text';
 import type { SceneView } from './types';
+import type { FactVerdict } from '../ai/jev';
 
 export const MEMORY_MARKER = '[Immersive Engine · memory]';
 
@@ -110,7 +111,7 @@ export function fallbackWrite(x: Exchange): WriteResult {
  * Write one exchange into the memory: the engine's own records first (a move, new faces, what the rules decided),
  * then the writer's beat and spoken facts.
  */
-export function applyWrite(db: MemoryDb, x: Exchange, view: SceneView | null, w: WriteResult): void {
+export function applyWrite(db: MemoryDb, x: Exchange, view: SceneView | null, w: WriteResult, verdicts: (FactVerdict | null)[] = []): void {
   const at = view?.at ?? null;
   const player = view?.player || x.player;
   const last = db.doc.last;
@@ -125,8 +126,8 @@ export function applyWrite(db: MemoryDb, x: Exchange, view: SceneView | null, w:
   }
   if (x.outcome?.trim()) db.addEvent({ turn: x.turn, at, kind: 'engine', text: firstSentences(x.outcome.replace(/^\[[^\]:]*?:\s*/, '').replace(/\]$/, ''), 300), who: [player], where: view?.where ?? null, importance: 0.5 });
   db.addEvent({ turn: x.turn, at, kind: 'beat', text: w.beat, who: [...w.who, ...(view?.present ?? [])], where: view?.where ?? null, importance: w.importance / 10, emotion: w.emotion / 10 });
-  for (const f of w.facts) {
+  w.facts.forEach((f, i) => {
     const input: FactInput = { about: f.about, text: f.text, holder: f.holder ?? 'story', replaces: f.replaces ?? null, importance: f.importance / 10 };
-    db.addFact(input, x.turn, at);
-  }
+    db.addFact(input, x.turn, at, verdicts[i] ?? null);
+  });
 }

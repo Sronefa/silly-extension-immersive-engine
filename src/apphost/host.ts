@@ -1,9 +1,11 @@
 import { signal } from '@preact/signals';
+import { askSafely, validateAnswers } from '../ai/decisions';
+import type { DecisionPort } from '../ai/decisions';
 import type { CompletionRequest, ModelPort } from '../ai/ports';
 import { CONTENT_VERSION, narratorCard, NARRATOR_AVATAR, PERSONA_AVATAR, PERSONA_DESCRIPTION, PERSONA_NAME, WORLD_ENTRIES } from '../content/card';
 import type { BulkPort, HeaderPort } from '../core/ports';
 import type { ChatMessage, ContentPort, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, ImagePort, LoreBook, LorePort } from '../host/types';
-import { AiClient, DEFAULT_CONFIG } from './ai';
+import { AiClient, DEFAULT_CONFIG, splitProfile } from './ai';
 import type { AiConfig } from './ai';
 import type { Bridge } from './bridge';
 import type { Embedder } from '../memory/embed';
@@ -188,6 +190,7 @@ export class AppHost implements HostAdapter {
         ),
       view: () => this.sceneView?.() ?? Promise.resolve(null),
       embedder: () => this.currentEmbedder(),
+      ask: (purpose, state, questions) => askSafely(this.decisions(), { purpose, state, questions }, { log: (ms, error) => this.decisionLog?.(`jev:${purpose}`, ms, error) }),
       log: (msg, error) => console.warn(LOG, msg, error),
     });
     this.memory.onChange(() => (this.memoryVersion.value += 1));
@@ -287,10 +290,30 @@ export class AppHost implements HostAdapter {
     await this.store.set('guests', this.guests.value);
   }
 
-  /** The decider slot (Jev): memory writes and the engine's decider; falls back to the side model, then the story model. */
+  /**
+   * The language model for the decider slot's writing (memory beats and facts): the decider when it is a language
+   * model, else the side model, else the story model.
+   */
   deciderProfile(): string | undefined {
     const c = this.aiConfig.value;
-    return c.decider || c.side || undefined;
+    return (c.decider && !this.ai.isDecisionProfile(c.decider) ? c.decider : '') || c.side || undefined;
+  }
+
+  /** Hears every decision-model call (the engine shows them with its side jobs). */
+  decisionLog: ((type: string, ms: number, error?: string) => void) | null = null;
+
+  /** The decision model (Jev) in the decider slot, or null when the slot holds a language model or nothing. */
+  decisions(): DecisionPort | null {
+    const profile = this.aiConfig.value.decider;
+    if (!profile || !this.ai.isDecisionProfile(profile)) return null;
+    const ai = this.ai;
+    return {
+      label: splitProfile(profile)?.model ?? 'decision model',
+      async decide(request) {
+        const r = await ai.decide(profile, request.state, request.questions as Record<string, unknown>, request.signal);
+        return validateAnswers(request.questions, r.answers);
+      },
+    };
   }
 
   /** The embedder the memory uses now (null = meaning search off). */

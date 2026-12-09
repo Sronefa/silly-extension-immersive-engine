@@ -1,6 +1,10 @@
 import { batch, signal } from '@preact/signals';
 import type { TurnMessage } from './ai/extraction';
-import { extractionJob, fixJob } from './ai/extraction';
+import { askSafely } from './ai/decisions';
+import type { Answers, DecisionPort, Question } from './ai/decisions';
+import { extractionJob, fixJob, gateText } from './ai/extraction';
+import { moduleQuestions, moveQuestions, moveState, planMove, readMove } from './ai/jev';
+import type { MovePlan } from './ai/jev';
 import { AiGateway } from './ai/gateway';
 import { SPEAKER_FORMAT_PROMPT } from './ai/format';
 import { npcTickJob } from './ai/npcTick';
@@ -1147,6 +1151,7 @@ export class EngineApp {
       // A new reply answers the last message; a swipe re-writes the last reply.
       const player = last.isUser ? last : isStory(last) ? this.playerMessageBefore(chat, last.id) : null;
       if (!player || player.id < (timeline.world.tracker.trackingFrom ?? 0) || !player.text.trim()) return;
+      await this.wakeModules(this.latestText());
       const key = this.resolutionKey(player);
       let res = this.sync.resolutions[key];
       if (res === undefined) {
@@ -1154,9 +1159,20 @@ export class EngineApp {
           this.activity.value = 'Weighing the attempt';
           try {
             const before = chat.slice(0, player.id).reverse().find((m) => isStory(m))?.text ?? '';
-            const decision = await this.gateway.run(deciderJob({ world: timeline.world, playerName: this.playerName(), message: player.text, before, approach: this.approachHint.value }));
+            const approach = this.approachHint.value;
+            // The decision model reads the move first: plain moves need no language model at all, clear checks and
+            // fights are settled from its answers, and the rest go to the language model with its reading as a hint.
+            // A tapped approach chip or a talk already going on is social by definition: straight to the model.
+            const talking = Boolean(approach) || Boolean(timeline.world.mechanics.social.encounter);
+            const plan = talking ? null : await this.jevMove(timeline.world, player.text, before);
             if (this.host.getChatId() !== chatId || this.timeline !== timeline) return;
-            res = resolveDecision(timeline.world, decision, mathRandom);
+            if (plan?.use === 'skip') res = null;
+            else if (plan?.use === 'direct') res = resolveDecision(timeline.world, plan.decision, mathRandom);
+            else {
+              const decision = await this.gateway.run(deciderJob({ world: timeline.world, playerName: this.playerName(), message: player.text, before, approach, hint: plan?.hint ?? '' }));
+              if (this.host.getChatId() !== chatId || this.timeline !== timeline) return;
+              res = resolveDecision(timeline.world, decision, mathRandom);
+            }
           } catch (error) {
             console.warn(LOG, 'Decider failed', error instanceof Error ? error.message : error);
             res = null;
@@ -1258,7 +1274,9 @@ export class EngineApp {
     const count = this.settings.value.tracker.contextMessages * (bootstrap ? 2 : 1);
     this.activity.value = 'Reading the reply';
     try {
-      return await this.gateway.run(extractionJob({ world, registry: this.tracker, ctx, playerName: this.playerName(), messages: this.recent(chat, id, count) }));
+      const messages = this.recent(chat, id, count);
+      await this.wakeModules(gateText(messages));
+      return await this.gateway.run(extractionJob({ world, registry: this.tracker, ctx, playerName: this.playerName(), messages }));
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       console.warn(LOG, 'Extraction failed', msg);
@@ -1323,6 +1341,43 @@ export class EngineApp {
 
   /** More lines for the narrator from the views (the street around the player, from the living town). */
   readonly promptExtras: ((world: Readonly<World>) => string | null)[] = [];
+
+  /** The decision model (Jev) the host offers, or null. */
+  decisions(): DecisionPort | null {
+    return this.host.decisions?.() ?? null;
+  }
+
+  /** One request to the decision model, logged with the side jobs; no model or any failure means no answers. */
+  ask<Q extends Record<string, Question>>(purpose: string, state: string | Record<string, unknown>, questions: Q, timeoutMs = 4000): Promise<Answers<Q>> {
+    const port = this.decisions();
+    return askSafely(port, { purpose, state, questions }, { timeoutMs, log: (ms, error) => this.gateway.log(`jev:${purpose}`, port?.label, ms, error ? 'failed' : 'ok', error) });
+  }
+
+  /** What the decision model makes of the player's move; null when there is no model or it did not answer. */
+  private async jevMove(world: Readonly<World>, message: string, before: string): Promise<MovePlan | null> {
+    if (!this.decisions()) return null;
+    const a = await this.ask('move', moveState({ world, playerName: this.playerName(), message, before }), moveQuestions());
+    const read = readMove(a);
+    return read ? planMove(read, message) : null;
+  }
+
+  /**
+   * Let the decision model wake switched-on optional modules (bladder, spicy...) that the story touches in words their
+   * keywords miss. One request for all of them; the answers are kept for this exact text.
+   */
+  private async wakeModules(text: string): Promise<void> {
+    const world = this.timeline?.world;
+    if (!world || !text.trim() || !this.decisions() || this.tracker.hasHints(text)) return;
+    const mods = this.tracker.askable(world);
+    if (mods.length === 0) return;
+    const a = await this.ask('trackers', text.slice(-3000), moduleQuestions(Object.fromEntries(mods.map((m) => [m.id, m.ask!]))), 3000);
+    const hints: Record<string, number> = {};
+    for (const m of mods) {
+      const p = a[m.id]?.p;
+      if (typeof p === 'number') hints[m.id] = p;
+    }
+    this.tracker.setHints(text, hints);
+  }
 
   /** The latest player message and reply, for the relevance gate of optional modules. */
   latestText(): string {

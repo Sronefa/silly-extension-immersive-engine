@@ -1,3 +1,4 @@
+import type { DecisionPort } from '../ai/decisions';
 import type { CompletionRequest, ConnectionProfile, ModelPort } from '../ai/ports';
 import type { BulkPort, HeaderPort } from '../core/ports';
 import type { ChatMessage, ExtensionPromptOptions, GenerateInterceptor, HostAdapter, HostEvent, ImagePort, ImageRequest, LoreBook, LorePort } from './types';
@@ -21,6 +22,11 @@ export class FakeHost implements HostAdapter {
   readonly messages = new Map<string, ChatMessage[]>();
   names = { user: 'Ari', character: 'Narrator' };
   interceptor: GenerateInterceptor | undefined;
+  /** The decision model (Jev) tests script; null = none set up. */
+  decisionsPort: DecisionPort | null = null;
+  decisions(): DecisionPort | null {
+    return this.decisionsPort;
+  }
   /** When set, answers every model request instead of the scripted `replies` queue. */
   responder: ((req: CompletionRequest) => string | Promise<string>) | undefined;
   settings: unknown = undefined;
