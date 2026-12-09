@@ -52,12 +52,27 @@ export async function importSave(host: AppHost, text: string): Promise<string> {
   return save.chat.id;
 }
 
+const onAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
+/**
+ * Run a system file dialog. On Android a cancelled dialog rejects ("File picker cancelled") where the desktop ones
+ * resolve with null: a cancel is not an error to show.
+ */
+export async function dialog<T>(run: () => Promise<T | null>): Promise<T | null> {
+  try {
+    return await run();
+  } catch (error) {
+    if (/cancel/i.test(error instanceof Error ? error.message : String(error))) return null;
+    throw error;
+  }
+}
+
 /** Hand a file to the player: the system's save dialog in the app, a download in a browser. */
 export async function saveFileAs(name: string, text: string): Promise<boolean> {
   if (inTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
     const { writeTextFile } = await import('@tauri-apps/plugin-fs');
-    const path = await save({ defaultPath: name, filters: [{ name: 'Immersive Engine save', extensions: ['json'] }] });
+    const path = await dialog(() => save({ defaultPath: name, filters: [{ name: 'Immersive Engine save', extensions: ['json'] }] }));
     if (!path) return false;
     await writeTextFile(path, text);
     return true;
@@ -75,7 +90,9 @@ export async function openFileBytes(filter: { name: string; extensions: string[]
   if (inTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const { readFile } = await import('@tauri-apps/plugin-fs');
-    const path = await open({ multiple: false, directory: false, filters: [filter] });
+    // Android filters by file type, and many apps hand over a downloaded .json as a plain binary file, which the
+    // picker then greys out: there, any file can be picked, and the reader says when it is the wrong one.
+    const path = await dialog(() => open({ multiple: false, directory: false, ...(onAndroid() ? {} : { filters: [filter] }) }));
     return typeof path === 'string' ? readFile(path) : null;
   }
   return new Promise((resolve) => {

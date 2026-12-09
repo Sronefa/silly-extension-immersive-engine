@@ -757,6 +757,8 @@ export class AppHost implements HostAdapter {
   /** Delete message `id` and everything after it. */
   async deleteFrom(id: number): Promise<void> {
     const c = this.need();
+    // A reply being written would land after (or, for a swipe, on) messages that are gone.
+    if (this.generating.value) this.stop();
     c.messages.splice(id);
     this.touch(c);
     const saved = this.saveChat(c);

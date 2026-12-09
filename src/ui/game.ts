@@ -1008,6 +1008,13 @@ export function gameOpen(): boolean {
   return close !== null;
 }
 
+/** The phone's Back button while the game view is open (closes its topmost panel or toggles its menu). */
+export async function gameBack(): Promise<boolean> {
+  if (!close || !loading) return false;
+  (await loading).gameBack();
+  return true;
+}
+
 /** Open the isometric game view. The game code is a separate chunk, fetched the first time. */
 export async function openGame(app: EngineApp, options: OpenGameOptions = {}): Promise<void> {
   if (close) return;

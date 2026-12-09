@@ -12,19 +12,22 @@ import { pathToFileURL } from 'node:url';
 
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
 const dataUrl = (file) => `data:${MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'};base64,${readFileSync(file).toString('base64')}`;
+// Windows editors (Notepad, older Excel exports) may start UTF-8 files with a byte order mark, which JSON.parse and
+// the "keys:" line both trip on.
+const readText = (file) => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 const files = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => !f.startsWith('.')).sort() : []);
 
 export function packWorld(folder) {
-  const world = JSON.parse(readFileSync(join(folder, 'world.json'), 'utf8'));
+  const world = JSON.parse(readText(join(folder, 'world.json')));
   if (world.format !== 'immersive-engine-world') throw new Error('world.json: format must be "immersive-engine-world"');
   const lore = [...(world.lore ?? [])];
   for (const f of files(join(folder, 'lore'))) {
     const path = join(folder, 'lore', f);
     if (f.endsWith('.json')) {
-      const j = JSON.parse(readFileSync(path, 'utf8'));
+      const j = JSON.parse(readText(path));
       lore.push(...(Array.isArray(j) ? j : (j.entries ?? [])));
     } else if (f.endsWith('.md') || f.endsWith('.txt')) {
-      const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+      const text = readText(path).replace(/\r\n/g, '\n');
       const [first, ...rest] = text.split('\n');
       const m = /^keys:\s*(.*)$/i.exec(first ?? '');
       const constant = /^constant\s*$/i.test(first ?? '');

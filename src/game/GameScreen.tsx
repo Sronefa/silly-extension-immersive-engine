@@ -2327,6 +2327,22 @@ function Describe({ bridge }: { bridge?: GameBridge }) {
   );
 }
 
+/**
+ * The phone's Back button inside the game view: close the topmost panel, or open the game menu when none is open
+ * (its Leave tile goes back to the story), so a stray back swipe never drops the player out of the world.
+ */
+export function gameBack(): void {
+  if (rebinding.value || keysOpen.value) {
+    rebinding.value = null;
+    keysOpen.value = false;
+  } else if (feltOff.value) {
+    if (!feltOff.value.saving) feltOff.value = null;
+  } else if (artOpen.value) artOpen.value = false;
+  else if (describe.value) describe.value = null;
+  else if (ring.value) ring.value = null;
+  else menuOpen.value = !menuOpen.value;
+}
+
 /** Open the game view over SillyTavern. Returns a function that closes it. */
 export function mountGame(opts: GameOptions): () => void {
   const root = document.createElement('div');
