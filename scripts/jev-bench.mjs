@@ -13,6 +13,7 @@
  * Usage (needs Node 18+ and internet):
  *   node scripts/jev-bench.mjs                       asks which provider and the key (typed key is hidden)
  *   JEV_KEY=... node scripts/jev-bench.mjs --provider openrouter
+ *   node scripts/jev-bench.mjs --provider nanogpt    (also: openrouter, typesafe, aimlapi)
  *   node scripts/jev-bench.mjs --provider custom --url https://host/path --model jev-latest
  *   node scripts/jev-bench.mjs --repeat 2            ask every case twice (stability check)
  * Writes jev-bench-report.json next to where you run it. The key is never written anywhere.
@@ -21,6 +22,7 @@ import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const PROVIDERS = {
+  nanogpt: { url: 'https://nano-gpt.com/api/v1/decisions', model: 'typesafe/jev-latest', label: 'NanoGPT' },
   openrouter: { url: 'https://openrouter.ai/api/alpha/decisions', model: 'typesafe/jev-1.14', label: 'OpenRouter' },
   typesafe: { url: 'https://api.typesafe.ai/v1/systemone', model: 'jev-latest', label: 'TypeSafe (direct)' },
   aimlapi: { url: 'https://api.aimlapi.com/v1/decisions', model: 'typesafe/jev', label: 'AI/ML API' },
@@ -137,7 +139,7 @@ async function ask(cfg, key, state, questions) {
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(body).slice(0, 400)}`);
   const answers = body.answers ?? body;
   const usage = body.usage ?? {};
-  const cost = usage.cost ?? body.meta?.usage?.usd_spent ?? null;
+  const cost = usage.cost ?? usage.estimated_cost ?? body.meta?.usage?.usd_spent ?? null;
   return { answers, ms, inTok: usage.input_tokens ?? null, cost, model: body.model ?? null };
 }
 
@@ -282,8 +284,8 @@ async function main() {
   if (!id) {
     console.log('Where is your Jev access?');
     Object.entries(PROVIDERS).forEach(([k, p], i) => console.log(`  ${i + 1}. ${p.label} (${k})`));
-    console.log('  4. Another address (custom)');
-    const n = await prompt('Pick 1-4: ');
+    console.log('  5. Another address (custom)');
+    const n = await prompt('Pick 1-5: ');
     id = [...Object.keys(PROVIDERS), 'custom'][Number(n) - 1] ?? 'openrouter';
   }
   let cfg = PROVIDERS[id];
