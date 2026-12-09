@@ -83,6 +83,9 @@ const strip = (m: StoredMessage): ChatMessage => ({ id: m.id, isUser: m.isUser, 
  * The standalone app as the engine's host. It does what SillyTavern did for the extension: keeps chats, settings and
  * lorebooks, builds the prompt, talks to the AI providers and runs the generate cycle with the engine's interceptor.
  */
+const JEV_MAX_FAILURES = 3;
+const JEV_REST_MS = 120_000;
+
 export class AppHost implements HostAdapter {
   readonly kind = 'app' as const;
   readonly header: HeaderPort;
@@ -302,16 +305,33 @@ export class AppHost implements HostAdapter {
   /** Hears every decision-model call (the engine shows them with its side jobs). */
   decisionLog: ((type: string, ms: number, error?: string) => void) | null = null;
 
-  /** The decision model (Jev) in the decider slot, or null when the slot holds a language model or nothing. */
+  /** Decision-model failures in a row, and until when it rests after too many (no credit, service down, bad key). */
+  private jevFailures = 0;
+  private jevRestUntil = 0;
+
+  /**
+   * The decision model (Jev) in the decider slot, or null when the slot holds a language model or nothing, or while it
+   * rests: after 3 failures in a row it is left alone for 2 minutes, so a dead service does not slow every turn.
+   */
   decisions(): DecisionPort | null {
     const profile = this.aiConfig.value.decider;
-    if (!profile || !this.ai.isDecisionProfile(profile)) return null;
+    if (!profile || !this.ai.isDecisionProfile(profile) || Date.now() < this.jevRestUntil) return null;
     const ai = this.ai;
     return {
       label: splitProfile(profile)?.model ?? 'decision model',
-      async decide(request) {
-        const r = await ai.decide(profile, request.state, request.questions as Record<string, unknown>, request.signal);
-        return validateAnswers(request.questions, r.answers);
+      decide: async (request) => {
+        try {
+          const r = await ai.decide(profile, request.state, request.questions as Record<string, unknown>, request.signal);
+          this.jevFailures = 0;
+          return validateAnswers(request.questions, r.answers);
+        } catch (error) {
+          if (++this.jevFailures >= JEV_MAX_FAILURES) {
+            this.jevFailures = 0;
+            this.jevRestUntil = Date.now() + JEV_REST_MS;
+            console.warn(LOG, `decision model failed ${JEV_MAX_FAILURES} times in a row; the side model decides alone for 2 minutes`);
+          }
+          throw error;
+        }
       },
     };
   }

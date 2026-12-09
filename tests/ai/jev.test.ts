@@ -107,7 +107,7 @@ describe('memory questions', () => {
     expect(readFact({ choice: 'same_2', confidence: 0.9 }, held)).toEqual({ kind: 'same', target: 'f2' });
     expect(readFact({ choice: 'add', confidence: 0.9 }, held)).toEqual({ kind: 'add' });
     // Unsure or unknown: the memory's own matching decides.
-    expect(readFact({ choice: 'changes_1', confidence: 0.3 }, held)).toBeNull();
+    expect(readFact({ choice: 'changes_1', confidence: 0.2 }, held)).toBeNull();
     expect(readFact({ choice: 'changes_9', confidence: 0.9 }, held)).toBeNull();
   });
 

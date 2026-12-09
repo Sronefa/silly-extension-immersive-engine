@@ -255,8 +255,12 @@ export function readMemory(a: Answers<MemoryQuestions>): { importance: number | 
 /** What a new fact does to what is already held about the same thing. */
 export type FactVerdict = { kind: 'add' } | { kind: 'same'; target: string } | { kind: 'update'; target: string };
 
-/** A verdict needs at least this confidence; below it the memory's own word matching decides. */
-export const FACT_CONF = 0.55;
+/**
+ * A verdict needs at least this confidence; below it the memory's own word matching decides. With "same" and "changes"
+ * options for every held fact the probability splits between near neighbours, so right answers often sit at 0.3-0.45
+ * on the bench (and the wrong ones were not lower): the bar is set just under them.
+ */
+export const FACT_CONF = 0.28;
 
 /** One choice per new fact: new, the same as a held fact, or a change to one. Held facts are listed by number. */
 export function factQuestion(newFact: string, held: { id: string; text: string }[]): ChoiceQuestion {

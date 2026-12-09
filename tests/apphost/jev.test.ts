@@ -67,3 +67,14 @@ describe('Jev in the decider slot of the app', () => {
     expect(host.decisions()).toBeNull();
   });
 });
+
+describe('a failing decision service', () => {
+  it('rests for a while after 3 failures in a row, so turns are not slowed by a dead service', async () => {
+    const bridge = memoryBridge(() => ({ status: 402, body: JSON.stringify({ error: { message: 'Insufficient credits' } }) }));
+    const host = await AppHost.create(bridge, { app: new MemoryKV(), bulk: new MemoryKV() });
+    host.setAiConfig({ providers: [{ id: 'j1', kind: 'decisions', name: 'Jev', baseUrl: '', hasKey: true, models: ['typesafe/jev-latest'] }], story: '', side: '', decider: 'j1::typesafe/jev-latest', context: 8000, reply: 300, stream: false });
+    const q = { x: { type: 'noul' as const, instructions: 'x' } };
+    for (let i = 0; i < 3; i++) await expect(host.decisions()!.decide({ purpose: 't', state: 's', questions: q })).rejects.toThrow(/402/);
+    expect(host.decisions()).toBeNull();
+  });
+});
