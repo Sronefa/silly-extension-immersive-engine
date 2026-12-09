@@ -46,13 +46,28 @@ debug-signed Android APK on every push that touches the app, as workflow artifac
 `src/memory/` is the story's own memory, host-free and tested on its own:
 
 - `db.ts`: raw events (never rewritten), dated facts (superseded, not overwritten; held by the story or by one person), entities and a link graph. Everything a reply made is taken back when it is swiped, edited or deleted.
-- `writer.ts`: one call per reply on the decider slot (AI setup → Decider, e.g. Jev; falls back to the side model, then the storyteller) writes a beat and only the facts people say; the engine adds moves, new faces and its outcome notes itself.
+- `writer.ts`: one call per reply writes a beat and only the facts people say (on the decider slot when it holds a language model, else the side model, then the storyteller); the engine adds moves, new faces and its outcome notes itself. With Jev in the decider slot, Jev scores importance and feeling, judges each new fact against what is held, and re-reads the recall candidates (see below).
 - `recall.ts`: hybrid recall (BM25 + vectors when on + spreading activation over links), scored with importance, recency and emotion, important facts about who is present pinned, packed into a token budget.
 - `story.ts`: beats roll up into scenes (new place, long gap, 8 beats), chapters and arcs; "the story so far" covers what no longer fits the prompt. Consolidation runs after replies, on sleep, when the app is hidden and after 3 quiet minutes.
 - `service.ts`: per-story queue and storage (`iee:mem:<chatId>`, vectors at `iee:memvec:<chatId>`; both travel in save files).
 - Meaning search: off, on the device (`Xenova/multilingual-e5-small` through transformers.js on WebAssembly; runtime in `app/dist/ort/`, model downloaded once), or a provider's embeddings API (OpenAI-compatible or Gemini).
 - Settings → Journal shows the story tree and facts: edit, write a summary again, forget a fact, close the scene, rebuild.
 - Bench: `npm run memory:bench` (`IEE_BENCH_MODEL_DIR` adds a real embedding model).
+
+## Jev, the decision model
+
+AI setup → Add a provider → "Decision model (Jev …)": NanoGPT by default (`https://nano-gpt.com/api/v1/decisions`, model `typesafe/jev-latest`); OpenRouter (`typesafe/jev-1.14`), TypeSafe (`jev-latest`) and AI/ML API work from their bare address too (`decisionsUrl` in `providers.ts`). The key stays in the keychain; calls go through `provider_request` like any other. Pick it as the Decider.
+
+Jev answers typed questions only (`src/ai/decisions.ts`: noul, choice, score, checked by `validateAnswers`; `askSafely` turns any failure or a 4 s timeout into "no answers"). The engine's questions and thresholds are in `src/ai/jev.ts`:
+
+| Job | What Jev answers | What happens |
+| --- | --- | --- |
+| A player move | kind, skill, attribute, difficulty, situation, hands, sight, game, social game (one request) | sure "nothing to resolve" skips the side model; clear checks and fights are settled from the answers; the rest go to the side model with Jev's reading as a hint. Tapped approach chips and talks in progress go straight to the side model. |
+| Optional trackers | one yes/no per switched-on module with an `ask` (bladder, spicy) | a yes ≥ 0.6 wakes the module for that text, next to its keywords and state gate |
+| Memory | importance, feeling, spoken fact; per new fact add / same as #n / changes #n | Jev's scores replace the writer's; verdicts replace word matching (`MemoryDb.addFact`) |
+| Recall | a relevance score per top-16 candidate | blended 50/50 with the hybrid score before packing; pinned facts stay pinned |
+
+Every call shows in the job list as `jev:<purpose>`. Tune thresholds only with the live bench: `JEV_KEY=... npm run jev:bench` (`JEV_URL`, `JEV_MODEL`, `JEV_REPEAT`; writes `jev-bench-report.json`).
 
 ## Worlds (phase D)
 
